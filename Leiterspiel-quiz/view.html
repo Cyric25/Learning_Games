@@ -483,19 +483,24 @@ let qTimerInterval = null;
 let qTimerRemaining = 0;
 let qResolved = false;
 let _closingAfterResult = false;
-let sessionGuard = null;   // js/game-session.js (sgCreateGuard) — Beitritt erst nach Start, Reset → Abmeldung
 
 function showWait(msg) {
   showScreen('screen-wait');
   document.getElementById('wait-msg').textContent = msg;
 }
 
-function makeSessionGuard() {
-  return sgCreateGuard({
+// Team-Beitritt: Kern gsCreateTeamSeat (js/game-session.js). storage = Kern-Objekt _lsCore
+// (nicht der Wrapper LsStorage). Nicht exklusiv (Entscheidung E2: exklusiver Beitritt folgt in
+// AP-3.7) und ohne gespeicherte Teamwahl (savedKey:null) — Verhalten wie bisher; der Sitz
+// liefert hier den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
+const seat = gsCreateTeamSeat({
+  storage: _lsCore,
+  exclusive: false,
+  savedKey: null,
+  guard: {
     // 'dice-order' zählt bereits als gestartet (Teams stehen fest)
     isStarted: s => s.phase !== 'setup',
     loginUrl: 'view.html',            // ohne ?code → Code-Eingabe
-    storageKeys: () => [],            // Leiterspiel speichert keine Teamwahl lokal
     onKick: () => {
       if (sub) { sub.unsubscribe(); sub = null; }
       clearQTimer();
@@ -504,8 +509,8 @@ function makeSessionGuard() {
       myTeamIdxSpectator = false;
     },
     showMessage: msg => showWait(msg)
-  });
-}
+  }
+});
 
 // ── Init ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -560,7 +565,7 @@ async function joinGame() {
   lastGs = gs;
   myTeamIdx = null;
   myTeamIdxSpectator = false;
-  sessionGuard = makeSessionGuard();
+  seat.join(code);   // frischer Guard für diesen Beitritt
   // Sofort abonnieren: im Setup wartet das Gerät, die Teamwahl erscheint
   // erst, wenn die Lehrkraft startet
   if (sub) sub.unsubscribe();
@@ -592,6 +597,7 @@ function showTeamSelect(gs) {
 }
 
 function selectTeam(idx) {
+  seat.claim(gameCode, idx);   // nicht exklusiv: nur lokal merken (kein Storage-Aufruf)
   myTeamIdx = idx;
   myTeamIdxSpectator = false;
   startGame(lastGs);
@@ -611,7 +617,6 @@ function leaveGame() {
   myTeamIdxSpectator = false;
   gameCode = null;
   lastGs = null;
-  sessionGuard = null;
   LsStorage.setCode(null);
   // Brett verwerfen — beim nächsten Beitritt wird das neue Board gebaut
   const grid = document.getElementById('board-grid');
@@ -621,9 +626,9 @@ function leaveGame() {
 
 // ── SSE Update Handler ────────────────────────────────────
 function onUpdate(gs) {
-  if (!gameCode || !sessionGuard) return;
+  if (!gameCode) return;
   // Guard ZUERST: Reset durch die Lehrkraft → abmelden + Code-Eingabe
-  const r = sessionGuard.check(gs);
+  const r = seat.check(gs);
   if (r === 'kicked') return;
   lastGs = gs;
   if (r === 'waiting') { showWait(SG_WAIT_TEXT); return; }

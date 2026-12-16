@@ -78,20 +78,9 @@ function copyCode(el) {
 window.copyCode = copyCode;
 
 // ── Spielwähler onclick-Exports ──────────────────────────────
-// window._gsEnter/_gsDelete werden nach den Funktionsdeklarationen gesetzt (s.u.)
-// createNewGame ist eine hoisted function declaration → automatisch window.createNewGame
-
-function joinAsStudent() {
-  const input = document.getElementById('gs-code-input');
-  const errEl = document.getElementById('gs-join-error');
-  const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if (errEl) errEl.textContent = '';
-  if (!code || code.length < 4) {
-    if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.';
-    return;
-  }
-  window.location.href = 'view.html?code=' + code;
-}
+// Spielwähler-Logik: Kern gsCreateSelector (s. „Spielwähler" unten); die öffentlichen
+// Namen (joinAsStudent, createNewGame, _gsEnter, _gsDelete …) bleiben Function Declarations,
+// window._gsEnter/_gsDelete werden nach den Deklarationen gesetzt.
 
 // ── Constants ────────────────────────────────────────────────
 const FIELD_COUNT = 100;
@@ -1999,126 +1988,95 @@ function escapeHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-async function showGameSelector() {
-  showScreen('game-selector');
-  const list = document.getElementById('gs-game-list');
-  list.innerHTML = '<p style="color:var(--text-secondary);font-style:italic;">Lade Spiele…</p>';
-  const registry = await LsStorage.loadGamesRegistry();
-  const entries = Object.entries(registry);
-  if (entries.length === 0) {
-    list.innerHTML = '<p style="color:var(--text-secondary);font-style:italic;">Noch keine Spiele vorhanden.</p>';
-    return;
-  }
-  entries.sort((a,b) => (b[1].updatedAt||b[1].createdAt||'').localeCompare(a[1].updatedAt||a[1].createdAt||''));
-  list.innerHTML = entries.map(([code, info]) => {
-    const statusLabel = info.status==='playing' ? '🟢 Läuft' :
-                        info.status==='finished' ? '🏁 Beendet' :
-                        info.status==='dice-order' ? '🎲 Startreihe' : '⚙ Setup';
-    const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-    let expiryHint = '';
-    const ts = info.updatedAt || info.createdAt;
-    if (ts) {
-      const remaining = 24*60*60*1000 - (Date.now() - new Date(ts).getTime());
-      if (remaining > 0) {
-        const h = Math.floor(remaining/3600000);
-        const m = Math.floor((remaining%3600000)/60000);
-        expiryHint = ` · ${h}h ${m}m übrig`;
-      }
-    }
-    return `<div class="gs-game-card" onclick="window._gsEnter('${code}')">
-      <div class="gs-game-code">${code}</div>
-      <div class="gs-game-info">
-        <div class="gs-game-title">${escapeHtml(info.title||'Schlangen & Leitern')}</div>
-        <div class="gs-game-meta">${statusLabel} · ${date}${expiryHint}</div>
-      </div>
-      <div class="gs-game-actions">
-        <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${code}')">✕</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-async function _gsEnter(code) {
-  LsStorage.setCode(code);
-  const gs = await LsStorage.load(code);
-  if (!gs) { alert('Spiel nicht gefunden.'); showGameSelector(); return; }
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  gameState = gs;
-
-  // Restore custom board from server/localStorage if this game used one
-  if (gs.customBoardId) {
-    const boards = await _lsBoardsLoad();
-    _customBoard = boards.find(b => b.id === gs.customBoardId) || null;
-  } else {
-    _customBoard = null;
-  }
-
-  if (gs.phase === 'playing') {
-    if (gs.activeCategoryIds && fragenBank) {
-      selectedCategoryIds = new Set(gs.activeCategoryIds);
-      activeFragenBank = fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie));
-    } else if (fragenBank && !activeFragenBank) {
-      // Alt-Spielstand ohne activeCategoryIds: alle Fragen statt Deadlock
-      activeFragenBank = fragenBank.fragen;
-    }
-    showScreen('game-screen');
-    renderBoard();
-    renderTeamList();
-    updateActiveBanner();
-    showCodeBanner();
-    if (!_customBoard) { drawLaddersAndSnakes(); window.addEventListener('resize', drawLaddersAndSnakes); }
-    // Nach Reload: laufende Frage wiederherstellen statt Würfel dauerhaft zu sperren
-    if (gs.liveQuestion && !gs.liveQuestion.resolved) {
-      _lastSSELiveQId = gs.liveQuestion.id;
-      questionResolved = false;
-      currentQuestion = gs.liveQuestion.question;
-      updateDiceButton(false);
-      askQuestion(gs.liveQuestion.question);
-    } else {
-      // Hängengebliebene aufgelöste Frage verwerfen und Würfeln erlauben
-      if (gs.liveQuestion) { gameState.liveQuestion = null; LsStorage.save(gameState); }
-      updateDiceButton(true);
-    }
-    startSSESubscription();
-
-  } else if (gs.phase === 'dice-order') {
-    if (gs.activeCategoryIds && fragenBank) {
-      selectedCategoryIds = new Set(gs.activeCategoryIds);
-      activeFragenBank = fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie));
-    }
-    showScreen('dice-order-screen');
-    initDiceOrder();
-    showCodeBanner();
-    startSSESubscription();
-
-  } else {
-    // phase='setup' oder unbekannt → Setup-Screen
-    showScreen('setup-screen');
-    const titleEl = document.getElementById('setup-game-title');
-    if (titleEl && gs.meta && gs.meta.title && gs.meta.title !== 'Schlangen & Leitern') titleEl.value = gs.meta.title;
-    showCodeBanner();
-  }
-}
-
-async function _gsDelete(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await LsStorage.deleteGame(code);
-  showGameSelector();
-}
-
-async function createNewGame() {
-  const code = LsStorage.generateCode();
-  LsStorage.setCode(code);
-  const skeleton = {
+// Spielwähler: Kern gsCreateSelector (../js/game-session.js). storage = Kern-Objekt
+// _lsCore (nicht der Wrapper LsStorage: dessen mutate(code,fn) ≠ Kern mutate(fn,{code})).
+// Die öffentlichen Namen bleiben Function Declarations (Hoisting-Regel, CLAUDE.md);
+// die Logik liegt im Kern. Spielspezifisch: Skeleton, onCreated, onEnter, Code-Badge.
+// Das Lehrermodus-Gate (body.teacher, .gs-teacher-action) liegt im Markup/CSS von index.html.
+const selector = gsCreateSelector({
+  storage: _lsCore,
+  defaultTitle: 'Schlangen & Leitern',
+  statusLabels: { playing: '🟢 Läuft', finished: '🏁 Beendet', 'dice-order': '🎲 Startreihe' },
+  createSkeleton: code => ({
     meta: { gameCode: code, title: 'Schlangen & Leitern', createdAt: new Date().toISOString() },
     phase: 'setup', teams: [], usedQuestionIds: new Set(), liveQuestion: null
-  };
-  await LsStorage.save(skeleton);
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  showScreen('setup-screen');
-  document.getElementById('setup-game-title').value = '';
-  showCodeBanner();
-}
+  }),
+  onCreated: async () => {
+    showScreen('setup-screen');
+    document.getElementById('setup-game-title').value = '';
+    showCodeBanner();
+  },
+  onEnter: async (code, gs) => {
+    gameState = gs;
+
+    // Restore custom board from server/localStorage if this game used one
+    if (gs.customBoardId) {
+      const boards = await _lsBoardsLoad();
+      _customBoard = boards.find(b => b.id === gs.customBoardId) || null;
+    } else {
+      _customBoard = null;
+    }
+
+    if (gs.phase === 'playing') {
+      if (gs.activeCategoryIds && fragenBank) {
+        selectedCategoryIds = new Set(gs.activeCategoryIds);
+        activeFragenBank = fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie));
+      } else if (fragenBank && !activeFragenBank) {
+        // Alt-Spielstand ohne activeCategoryIds: alle Fragen statt Deadlock
+        activeFragenBank = fragenBank.fragen;
+      }
+      showScreen('game-screen');
+      renderBoard();
+      renderTeamList();
+      updateActiveBanner();
+      showCodeBanner();
+      if (!_customBoard) { drawLaddersAndSnakes(); window.addEventListener('resize', drawLaddersAndSnakes); }
+      // Nach Reload: laufende Frage wiederherstellen statt Würfel dauerhaft zu sperren
+      if (gs.liveQuestion && !gs.liveQuestion.resolved) {
+        _lastSSELiveQId = gs.liveQuestion.id;
+        questionResolved = false;
+        currentQuestion = gs.liveQuestion.question;
+        updateDiceButton(false);
+        askQuestion(gs.liveQuestion.question);
+      } else {
+        // Hängengebliebene aufgelöste Frage verwerfen und Würfeln erlauben
+        if (gs.liveQuestion) { gameState.liveQuestion = null; LsStorage.save(gameState); }
+        updateDiceButton(true);
+      }
+      startSSESubscription();
+
+    } else if (gs.phase === 'dice-order') {
+      if (gs.activeCategoryIds && fragenBank) {
+        selectedCategoryIds = new Set(gs.activeCategoryIds);
+        activeFragenBank = fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie));
+      }
+      showScreen('dice-order-screen');
+      initDiceOrder();
+      showCodeBanner();
+      startSSESubscription();
+
+    } else {
+      // phase='setup' oder unbekannt → Setup-Screen
+      showScreen('setup-screen');
+      const titleEl = document.getElementById('setup-game-title');
+      if (titleEl && gs.meta && gs.meta.title && gs.meta.title !== 'Schlangen & Leitern') titleEl.value = gs.meta.title;
+      showCodeBanner();
+    }
+  },
+  // Code-Badge wie bisher (id ls-code-banner, Inline-Stil, Link zur Schüleransicht)
+  bannerId: 'ls-code-banner',
+  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-field,#2d4a7a);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:0.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;',
+  renderBanner: code =>
+    '<span>📱 Schüler:</span>' +
+    '<strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
+    '<a href="view.html?code=' + code + '" target="_blank" style="color:var(--accent,#e94560);font-size:0.8rem;text-decoration:none">Link ↗</a>'
+});
+
+function showGameSelector() { return selector.show(); }
+function joinAsStudent() { selector.joinAsStudent(); }
+async function createNewGame() { return selector.create(); }
+async function _gsEnter(code) { return selector.enter(code); }
+async function _gsDelete(code) { return selector.remove(code); }
 
 // ── Custom Board Picker ───────────────────────────────────────
 async function openCustomBoardPicker() {
@@ -2182,7 +2140,6 @@ function resetToSetup() {
   gameState.usedQuestionIds = new Set();
   gameState.pendingDice = null;
   gameState.liveQuestion = null;
-  LsStorage.setCode(null);
   window.removeEventListener('resize', drawLaddersAndSnakes);
   // Clean up custom board state
   _customBoard = null;
@@ -2194,10 +2151,8 @@ function resetToSetup() {
   }
   const grid = document.getElementById('board-grid');
   if (grid) grid.style.display = '';
-  const banner = document.getElementById('ls-code-banner');
-  if (banner) banner.remove();
-  window.history.replaceState({}, '', 'index.html');
-  showGameSelector();
+  // Code löschen, URL zurücksetzen, Code-Badge entfernen, Spielwähler zeigen
+  selector.resetToSelector();
 }
 
 function confirmQuit() {
@@ -2221,22 +2176,7 @@ function confirmQuit() {
 
 // ── Multi-Player: SSE + Code-Banner ──────────────────────────
 
-function showCodeBanner() {
-  const code = LsStorage.getCode();
-  if (!code) return;
-  const existing = document.getElementById('ls-code-banner');
-  if (existing) { existing.querySelector('.ls-code-val').textContent = code; return; }
-
-  const banner = document.createElement('div');
-  banner.id = 'ls-code-banner';
-  banner.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-field,#2d4a7a);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:0.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;';
-  const viewUrl = 'view.html?code=' + code;
-  banner.innerHTML =
-    '<span>📱 Schüler:</span>' +
-    '<strong class="ls-code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
-    '<a href="' + viewUrl + '" target="_blank" style="color:var(--accent,#e94560);font-size:0.8rem;text-decoration:none">Link ↗</a>';
-  document.body.appendChild(banner);
-}
+function showCodeBanner() { selector.showCodeBanner(); }
 
 function startSSESubscription() {
   const code = LsStorage.getCode();
