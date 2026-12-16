@@ -319,6 +319,12 @@ async function _gsEnter(code) {
     if (state.activeQuestion?.questionResult === null) updateTeacherQuestionPanel(state.activeQuestion, state);
     GameSync.subscribe(code, applyRemoteState);
   } else {
+    // Bereits gestartetes/beendetes Spiel zurück ins Setup = Zurücksetzen:
+    // Schülergeräte werden per session-guard abgemeldet (→ Code-Eingabe),
+    // takenTeams wird geleert (via mutate, da save() das Feld nicht sendet).
+    if (state.phase && state.phase !== 'setup') {
+      gameState = await resetGameToSetup(code) || gameState;
+    }
     showScreen('setup-screen');
     buildSetupUI();
     const t = document.getElementById('setup-game-title'); if (t) t.value = state.meta.title || '';

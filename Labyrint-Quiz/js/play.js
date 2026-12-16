@@ -431,7 +431,13 @@ function applyStateToGrid(grid, symbols) {
 }
 
 function onRemoteUpdate(data) {
-  // Kick-Erkennung immer zuerst
+  // Reset durch die Lehrkraft (session-guard) VOR der takenTeams-Kick-Prüfung:
+  // sgMarkReset leert takenTeams — sonst landete man in der Teamwahl-Schleife
+  const g = guardCheck(data);
+  if (g === 'kicked') return;
+  if (g === 'waiting') return; // ohne Guard nicht erreichbar; nichts rendern
+
+  // Kick-Erkennung (Lehrkraft hat Team freigegeben)
   if (myTeamId !== null && Array.isArray(data.takenTeams) &&
       !data.takenTeams.includes(myTeamId)) {
     handleKicked();
@@ -481,19 +487,17 @@ function handleKicked() {
     '</div>';
 
   setTimeout(async () => {
+    if (sessionGuard && sessionGuard.isKicked()) return; // Reset-Abmeldung läuft bereits
     const state = await GameSync.load(gameCode);
     if (state?.meta) {
+      const r = guardCheck(state);
+      if (r === 'kicked') return;
       remoteState = state;
-      showTeamSelect(state);
+      if (r === 'waiting') showWaitStart();
+      else showTeamSelect(state);
       // Wieder abonnieren (wie nach joinGame): sonst sieht der Gekickte
-      // weder neu belegte Teams noch den Spielstart
-      GameSync.subscribe(gameCode, (data) => {
-        if (myTeamId !== null) return;
-        remoteState = data;
-        if (document.getElementById('team-select-screen')?.classList.contains('active')) {
-          showTeamSelect(data);
-        }
-      });
+      // weder neu belegte Teams noch den Spielstart / einen Reset
+      GameSync.subscribe(gameCode, onLobbyUpdate);
     }
     else showScreen('join-screen');
   }, 1500);
