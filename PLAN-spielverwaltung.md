@@ -1796,7 +1796,7 @@ Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
 
 ### AP-5.2: Risiko-Quiz – Spielwähler auf `gsCreateSelector`
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.1
@@ -2085,7 +2085,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ☑ | AP-4.rev | Commit a16895a; M1 (`'*'` vor erstem Load), G2 (`!myPlayerId` → return), +6 Roster-Tests (147/147) |
 | AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☑ | AP-4.doc | Commit a58ba88 (rot: eb96367); `_rqCore`, Kern-Option `cacheLoads`, `sseRetryMs:10000`, `game-session.js?v=4` überall |
-| AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
+| AP-5.2 | Risiko Spielwähler | sonnet | ◐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
 | AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.4 | |
