@@ -884,7 +884,7 @@ Neue Dateien und Fabriken beschreiben (Zweck, Einbindung, Kurzbeispiel aus 4.6),
 
 **Akzeptanzkriterien:**
 - [x] Alle genannten Dateien aktualisiert; Datei-Map vollständig für Phase-1-Dateien.
-- [ ] Danach: Orchestrator merged `sv-phase-1` nach `main`, pusht, erstellt ZIP.
+- [x] Danach: Orchestrator merged `sv-phase-1` nach `main`, pusht, erstellt ZIP.
 
 **Tests:**
 - Links in `docs/` zeigen auf existierende Abschnitte.
