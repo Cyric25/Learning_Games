@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.2 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -942,7 +942,7 @@ wird von `schiffeversenken/index.html`, `view.html` und `board.html` genutzt.
 
 ### AP-2.2: Spielwähler Schiffeversenken auf `gsCreateSelector`
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-2.1
@@ -963,13 +963,18 @@ Skeleton-State) gehen in `onEnter`/`createSkeleton`/`onCreated`.
 **Hinweis aus AP-1.rev:** Code-Badge: `bannerId`/`bannerStyle: null` nutzen, damit `#code-banner` aus `schiffeversenken/css/game.css` wirkt (Review M4).
 
 **Akzeptanzkriterien:**
-- [ ] T1, T6, T8 bestanden; Kartenliste optisch identisch (Screenshot vorher/nachher in Übergabenotiz beschreiben).
-- [ ] Keine Konsolenfehler; Kern-Tests grün; Datei-Map aktualisiert.
+- [x] T1, T6, T8 bestanden; Kartenliste optisch identisch (Screenshot vorher/nachher in Übergabenotiz beschreiben).
+- [x] Keine Konsolenfehler; Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - Inline-Skripte parsen; Klickpfade T1, T6, T8.
 
 **Übergabenotiz:**
+- Geändert: nur `schiffeversenken/index.html` (Commit 3c206bd; 56 Zeilen neu, 97 entfernt). Block „Spielwähler JS“ ersetzt durch `const selector = gsCreateSelector({...})` plus delegierende **Function Declarations** `showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`, `showCodeBanner`, `resetToSelector` (+ bestehende `window.`-Exporte `joinAsStudent`, `_gsEnter`, `_gsDelete`, `resetToSelector`). Entfallen: die eigene Kartenlisten-/Registry-/Datums-/Ablauf-Logik, `joinAsStudent`-Prüfung, Skeleton-Speichern, Lade-/Löschlogik, Banner-Erzeugung. Bleibt im Spiel: `showCodeBannerInline` (eigenes `#setup-code-banner`, „Spielcode: XXXX (klicken zum Kopieren)“, `copyCode` – kein Teil des Bausteins), Lehrermodus-Gate, `escapeHtml` (wird anderswo noch gebraucht).
+- **Verwendete Optionen:** `storage: BsStorage`, `defaultTitle:'Spiel'`, `createSkeleton` (heutiger Skeleton, Titel „Schiffeversenken“), `onCreated` (Teams/Kategorien rendern, `setup-screen`, `showCodeBannerInline`), `onEnter` (setzt `gameState`, wählt Game-/Setup-Screen wie bisher), `onReset` (`bsSub.unsubscribe()`, `gameState = null`), `bannerId:'code-banner'`, `bannerStyle:null` (CSS `#code-banner` in `css/game.css` gilt), `renderBanner` (heutiges inneres HTML: `📱 Schüler:`, `.code-val` mit Inline-`font-family:monospace`, Link „Link ↗“ mit Inline-Stil – `bannerStyle:null` allein hätte die Inline-Stile an `.code-val`/Link weggelassen). Defaults genügen für `statusLabels`, `dateOptions`, `expiryHint` (`true`), `viewUrl`, `pageUrl`, `confirmDelete`, `showScreen` (globales `showScreen`).
+- **Vorher/Nachher (Testserver, L=localhost):** Karten-HTML und Code-Banner (`outerHTML`) vor dem Sync (Stand AP-2.1) und nach dem Sync (AP-2.2) verglichen: Banner `<div id="code-banner"><span>📱 Schüler:</span><strong class="code-val" style="font-family:monospace;">4AHM</strong><a href="view.html?code=4AHM" …>Link ↗</a></div>` identisch; Karten identisch bis auf Leerraum zwischen Tags (Kern zerlegt das Markup mehrzeilig), Statuslabel „🟢 Läuft“/„⚙ Setup“, Datum „16.12.26, 13:33“, Ablaufhinweis „· 23h 55m übrig“ gleich; Screenshot des Spielwählers (Code-Feld, „Beitreten“, Karten, „+ Neues Spiel erstellen“, „Solo spielen“) optisch gleich.
+- **Tests:** `node --check` n/a (nur HTML); 3 Inline-Skripte von `index.html` per `new Function` geparst; `node tests/run-tests.js` 101/101. **T1** ✓ (Spiel 2PNZ erstellt → Setup-Screen, URL `?code=2PNZ`, Eintrag in Liste und Server-Registry `bs-games`, Inline-Banner „Spielcode: 2PNZ (klicken zum Kopieren)“, Kopieren-Klick ohne Fehler; `resetToSelector` entfernt Banner/URL-Code; S1 auf 127.0.0.1: „ab1“ → „Bitte 4-stelligen Code eingeben.“, „2PNZ“ → `view.html?code=2PNZ` mit „⏳ Warte auf den Spielstart…“); **T6** ✓ (Node-Static-Server 127.0.0.1:8099 ohne PHP, danach gestoppt: Spiel WZWY erstellt, Reload → in Liste, `bs_gs_WZWY` im localStorage, Löschen entfernt Eintrag und Schlüssel); **T8** ✓ (Löschen per ✕ auf dem Testserver: Eintrag aus Liste und Registry weg, `2PNZ.json` fehlt, nur `.lock`). Konsole: keine JS-Fehler (nur Netzwerkmeldungen: 404 favicon, `ERR_EMPTY_RESPONSE` für das absichtlich verweigerte `api.php` im Offline-Test).
+- Hinweise für AP-2.3 und Phase 3: Der Baustein ersetzt `showGameSelector` komplett; `selector` ist `const` auf Top-Level der Inline-Skripts (Function Declarations rufen es erst nach dem Laden auf → kein Hoisting-Problem). `window.confirm` im Test überschreiben, sonst blockiert der Dialog. Für QuizPfad/Labyrinth gilt dasselbe Muster: eigenes Banner-Markup per `renderBanner` exakt nachbauen, `bannerStyle:null`, wenn das Spiel-CSS die Positionierung liefert. Die alte Sortierung nutzte nur `updatedAt`, der Baustein `updatedAt||createdAt` – Server-Registry hat immer `updatedAt`, daher verhaltensgleich. Die Testserver-Datei `spiele-test/schiffeversenken/data/games/` enthält die Testspiele 4AHM/BQ6L. Offene Punkte: keine.
 
 ---
 
@@ -1777,7 +1782,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☑ | AP-1.rev | Commit d85f73b (rot: 64eca47); M1, M2, M4, M5, G5, G8, G9, G11, G12, Testserver-CSP |
 | AP-1.doc | Doku Phase 1 | sonnet | ☑ | AP-1.fix1 | Commit 020f19a; Merge/ZIP durch Orchestrator offen |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit 4c745eb; BsStorage 9 Z. Wrapper |
-| AP-2.2 | Schiffeversenken Spielwähler | sonnet | ◐ | AP-2.1 | |
+| AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☑ | AP-2.1 | Commit 3c206bd; `gsCreateSelector` mit `renderBanner` + `bannerStyle:null` |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
 | AP-2.rev | Review Phase 2 | opus | ☐ | AP-2.1–2.3 | |
 | AP-2.doc | Doku Phase 2 | sonnet | ☐ | AP-2.rev | |
@@ -1821,6 +1826,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.doc | `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen; Link-Prüfung per Grep: `../js/game-session.js` existiert, Anker `entwicklung.md#tests` (neu gesetzt) vorhanden, `.zip-baseline` = `main`; Datei-Map vollständig | bestanden | Sonnet-Agent |
 | 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
 | 2026-12-16 | AP-2.1 | `node --check shared.js` ok; Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync, L=localhost, S1=127.0.0.1, S2=localhost (anderer Tab), B=board.html: **T1** Spiel YSMD erstellt (Liste, Banner „Spielcode: YSMD“, Registry), S1 gibt Code im Selector ein → view.html, „⏳ Warte auf den Spielstart…“ ✓; **T2** Blau belegt (disabled „belegt“) bei S2, L grüner Punkt ✓; **T3** ✕ bei Blau → `takenTeams` [1], S1 zurück in Teamwahl, `bs_myteam_4AHM` weg ✓; **T4** Reset (startGame auf laufendem Spiel): Server `takenTeams` [] / resetCount 1, S1+S2 landen nach ~30 s (SSE-Pufferung Testserver) auf Code-Eingabe, myteam-Schlüssel weg ✓; **T5** F5 bei S1 → direkt wieder Team Blau ✓; **T6** Offline per Node-Static-Server (kein api.php): Spiel V9ZT erstellt, nach Reload in Liste, bs_gs_V9ZT ✓ (file:// selbst nicht per Werkzeug steuerbar); **T7** Altstände 4AHM (mit alter Version angelegt, Team Blau belegt, bs_myteam gesetzt) und BQ6L: laden unverändert, S1 Reconnect ohne Wahl, L zeigt Punkt ✓; **T8** YSMD löschen → Liste/Registry ohne Eintrag, `YSMD.json` fehlt (nur .lock) ✓; Board zeigt Spielstand ✓. Schnelle Sync: MC-Antwort S1 → L 43 ms (Poll 500 ms). Konsole: keine JS-Fehler (nur Netzwerkmeldungen der Offline-Attrappe/404 favicon) | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-2.2 | Inline-Skripte `schiffeversenken/index.html` parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync: Vorher/Nachher-Vergleich Karten-HTML + `#code-banner` identisch; **T1** Spiel erstellt (Liste, Registry, Inline-Banner „Spielcode: … (klicken zum Kopieren)“, Kopieren ohne Fehler), S1 (127.0.0.1) Code „ab1“ → Fehlertext, „2PNZ“ → `view.html` „⏳ Warte auf den Spielstart…“ ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, localStorage ✓, Löschen ✓; **T8** Löschen auf Testserver: Liste/Registry/Datei weg ✓. Konsole ohne JS-Fehler | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
