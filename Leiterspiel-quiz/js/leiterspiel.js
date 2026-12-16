@@ -12,144 +12,28 @@ function correctSet(q) {
     ? q.correctIndices : [q.correctIndex ?? 0]);
 }
 
-// ── LsStorage: Server-Sync für Multi-Game ────────────────────
+// ── LsStorage ────────────────────────────────────────────────
+// Kern: js/game-session.js (gsCreateStorage); LsStorage = dünner Kompatibilitäts-Wrapper
+// Spielspezifische Hooks für den Kern (usedQuestionIds: Set <-> Array, Emoji-Klemmung)
+function _lsSer(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]}; }
+function _lsDeser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; }
+// XSS-Schutz: emoji aus Remote-State klemmen (State ist per Code beschreibbar)
+function _lsSanitizeTeams(st) {
+  if (st && Array.isArray(st.teams)) st.teams.forEach(t => {
+    if (t && 'emoji' in t) { const e = String(t.emoji == null ? '' : t.emoji); t.emoji = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
+  });
+  return st;
+}
+const _lsCore = gsCreateStorage({ apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c, lsScanPrefix:'ls_gs_',
+  serialize:_lsSer, deserialize:_lsDeser, sanitize:_lsSanitizeTeams, sseRetryMs:0, defaultTitle:'Schlangen & Leitern' });
 const LsStorage = {
-  _code: null,
-  _serverOk: null,
-  _sub: null,
-
-  setCode(c) { this._code = c ? c.toUpperCase() : null; },
-  getCode() { return this._code; },
-
-  generateCode() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    return Array.from({length:4}, () => ch[Math.floor(Math.random()*ch.length)]).join('');
-  },
-
-  async checkServer() {
-    if (window.location.protocol === 'file:') return false;
-    // Positiv dauerhaft cachen; negativ nur 15s — ein einzelner Timeout im
-    // Schul-WLAN darf das Gerät nicht dauerhaft offline schalten
-    if (this._serverOk === true) return true;
-    if (this._serverOk === false && Date.now() - (this._serverCheckedAt || 0) < 15000) return false;
-    try {
-      await fetch('../api.php?f=ls-game&code=PING', {method:'HEAD', signal:AbortSignal.timeout(2000)});
-      this._serverOk = true;
-    } catch { this._serverOk = false; this._serverCheckedAt = Date.now(); }
-    return this._serverOk;
-  },
-
-  _ser(gs) {
-    return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]};
-  },
-  _deser(d) {
-    const st = {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])};
-    // XSS-Schutz: emoji aus Remote-State klemmen (State ist per Code beschreibbar)
-    if (Array.isArray(st.teams)) st.teams.forEach(t => {
-      if (t && 'emoji' in t) { const e = String(t.emoji == null ? '' : t.emoji); t.emoji = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
-    });
-    return st;
-  },
-
-  async save(gs) {
-    if (!this._code) return;
-    const code = this._code; // gegen Code-Wechsel während await binden
-    const full = this._ser(gs);
-    localStorage.setItem('ls_gs_'+code, JSON.stringify(full));
-    if (await this.checkServer()) {
-      // takenTeams wird server-seitig gemerged (Zukunftssicherheit,
-      // falls Leiterspiel exklusiven Team-Beitritt bekommt)
-      const { takenTeams, ...payload } = full;
-      try { await fetch('../api.php?f=ls-game&code='+code, {method:'POST', body:JSON.stringify(payload), headers:{'Content-Type':'application/json'}}); } catch {}
-    }
-  },
-
-  async loadGamesRegistry() {
-    if (await this.checkServer()) {
-      try {
-        const r = await fetch('../api.php?f=ls-games');
-        if (r.ok) return await r.json();
-      } catch {}
-    }
-    const reg = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('ls_gs_')) {
-        const code = k.slice(6);
-        try {
-          const d = JSON.parse(localStorage.getItem(k));
-          if (d && d.meta) reg[code] = { title: d.meta.title || 'Schlangen & Leitern', status: d.phase || 'setup', updatedAt: d.meta.createdAt || '' };
-        } catch {}
-      }
-    }
-    return reg;
-  },
-
-  async deleteGame(code) {
-    localStorage.removeItem('ls_gs_' + code.toUpperCase());
-    if (await this.checkServer()) {
-      try { await fetch('../api.php?f=ls-game&code='+code, {method:'DELETE', headers:{'X-Admin-Key': 'LP-Spiele-2026'}}); } catch {}
-    }
-  },
-
-  async load(code) {
-    code = (code||this._code||'').toUpperCase();
-    if (!code) return null;
-    if (await this.checkServer()) {
-      try {
-        const r = await fetch('../api.php?f=ls-game&code='+code);
-        if (r.ok) { const d = await r.json(); if (d&&d.meta) return this._deser(d); }
-      } catch {}
-    }
-    const s = localStorage.getItem('ls_gs_'+code);
-    if (s) try { return this._deser(JSON.parse(s)); } catch {}
-    return null;
-  },
-
-  subscribe(code, cb) {
-    code = code.toUpperCase();
-    let stopped = false, src = null, timer = null, lastJson = '';
-
-    // Nur bei tatsächlicher Änderung weiterreichen (verhindert Dauer-Re-Renders)
-    const emit = (raw) => {
-      if (raw === lastJson) return;
-      lastJson = raw;
-      try { const d = JSON.parse(raw); if (d && d.meta) cb(this._deser(d)); } catch {}
-    };
-
-    const startSSE = () => {
-      if (stopped) return;
-      src = new EventSource('../api.php?f=ls-sse&code='+code);
-      src.onmessage = e => { if (!stopped) emit(e.data); };
-      src.addEventListener('reconnect', () => { src&&src.close(); src=null; if(!stopped) setTimeout(startSSE,500); });
-      src.onerror = () => { src&&src.close(); src=null; if(!stopped) startPoll(); };
-    };
-    const startPoll = () => {
-      if (stopped||timer) return;
-      const fn = async () => {
-        if (stopped) return;
-        try {
-          const r = await fetch('../api.php?f=ls-game&code='+code);
-          if (r.ok) emit(await r.text());
-        } catch {}
-      };
-      fn(); timer = setInterval(fn, 1000);
-    };
-    const startLocalPoll = () => {
-      if (stopped||timer) return;
-      let last='';
-      timer = setInterval(() => {
-        if (stopped) return;
-        const s = localStorage.getItem('ls_gs_'+code);
-        if (s&&s!==last) { last=s; try { const d=JSON.parse(s); if(d&&d.meta) cb(this._deser(d)); } catch {} }
-
-      }, 300);
-    };
-
-    (async () => { if (await this.checkServer()) startSSE(); else startLocalPoll(); })();
-
-    return { unsubscribe() { stopped=true; src&&src.close(); timer&&clearInterval(timer); } };
-  }
+  setCode: c => _lsCore.setCode(c), getCode: () => _lsCore.getCode(),
+  generateCode: () => _lsCore.generateCode(), checkServer: () => _lsCore.checkServer(),
+  save: (gs, opts) => _lsCore.save(gs, opts),
+  mutate: (code, fn, tries) => _lsCore.mutate(fn, { code, tries }),
+  load: c => _lsCore.load(c),
+  loadGamesRegistry: () => _lsCore.loadGamesRegistry(), deleteGame: c => _lsCore.deleteGame(c),
+  subscribe: (c, cb) => _lsCore.subscribe(c, cb)
 };
 
 // ── Board Library Storage (API + localStorage Fallback) ──────
@@ -2320,7 +2204,7 @@ function confirmQuit() {
   if (confirm('Spiel wirklich beenden?')) {
     // Laufendes Spiel beenden = zurücksetzen: Stand mit phase='setup' und
     // erhöhtem resetCount speichern → alle Schülergeräte werden abgemeldet
-    // (js/session-guard.js) und landen wieder auf der Code-Eingabe.
+    // (js/game-session.js, Guard) und landen wieder auf der Code-Eingabe.
     if (gameState && LsStorage.getCode()) {
       const ns = {
         ...gameState,

@@ -272,7 +272,7 @@
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
   <script src="../js/mc-utils.js"></script>
-  <script src="../js/session-guard.js"></script>
+  <script src="../js/game-session.js"></script>
 </head>
 <body>
 
@@ -376,86 +376,26 @@ const LADDER_SNAKE_FIELDS = new Set([
   ...Object.keys(SNAKES).map(Number),  ...Object.values(SNAKES)
 ]);
 
-// ── LsStorage ─────────────────────────────────────────── (identical to leiterspiel.js)
+// ── LsStorage ───────────────────────────────────────────
+// Kern: js/game-session.js (gsCreateStorage); LsStorage = dünner Kompatibilitäts-Wrapper
+function _lsSer(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]}; }
+function _lsDeser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; }
+// XSS-Schutz: emoji aus Remote-State klemmen (State ist per Code beschreibbar)
+function _lsSanitizeTeams(st) {
+  if (st && Array.isArray(st.teams)) st.teams.forEach(t => {
+    if (t && 'emoji' in t) { const e = String(t.emoji == null ? '' : t.emoji); t.emoji = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
+  });
+  return st;
+}
+const _lsCore = gsCreateStorage({ apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c, lsScanPrefix:'ls_gs_',
+  serialize:_lsSer, deserialize:_lsDeser, sanitize:_lsSanitizeTeams, sseRetryMs:0, defaultTitle:'Schlangen & Leitern' });
 const LsStorage = {
-  _code: null, _serverOk: null,
-  setCode(c) { this._code = c ? c.toUpperCase() : null; },
-  getCode()  { return this._code; },
-  _ser(gs) {
-    return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]};
-  },
-  _deser(d) {
-    const st = {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])};
-    // XSS-Schutz: emoji aus Remote-State klemmen (per Code beschreibbar)
-    if (Array.isArray(st.teams)) st.teams.forEach(t => {
-      if (t && 'emoji' in t) { const e = String(t.emoji == null ? '' : t.emoji); t.emoji = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
-    });
-    return st;
-  },
-  async checkServer() {
-    if (window.location.protocol === 'file:') return false;
-    // Positiv dauerhaft cachen; negativ nur 15s — ein einzelner Timeout im
-    // Schul-WLAN darf das Gerät nicht dauerhaft offline schalten
-    if (this._serverOk === true) return true;
-    if (this._serverOk === false && Date.now() - (this._serverCheckedAt || 0) < 15000) return false;
-    try { await fetch('../api.php?f=ls-game&code=PING', {method:'HEAD', signal:AbortSignal.timeout(2000)}); this._serverOk = true; }
-    catch { this._serverOk = false; this._serverCheckedAt = Date.now(); }
-    return this._serverOk;
-  },
-  async save(gs) {
-    if (!this._code) return;
-    const code = this._code; // gegen Code-Wechsel während await binden
-    const full = this._ser(gs);
-    localStorage.setItem('ls_gs_'+code, JSON.stringify(full));
-    if (await this.checkServer()) {
-      // takenTeams wird server-seitig gemerged (nur mutate/Beitritt schreibt es)
-      const { takenTeams, ...payload } = full;
-      try { await fetch('../api.php?f=ls-game&code='+code, {method:'POST', body:JSON.stringify(payload), headers:{'Content-Type':'application/json'}}); } catch {}
-    }
-  },
-  async load(code) {
-    code = (code||this._code||'').toUpperCase();
-    if (!code) return null;
-    if (await this.checkServer()) {
-      try {
-        const r = await fetch('../api.php?f=ls-game&code='+code);
-        if (r.ok) { const d = await r.json(); if (d&&d.meta) return this._deser(d); }
-      } catch {}
-    }
-    const s = localStorage.getItem('ls_gs_'+code);
-    if (s) try { return this._deser(JSON.parse(s)); } catch {}
-    return null;
-  },
-  subscribe(code, cb) {
-    code = code.toUpperCase();
-    let stopped=false, src=null, timer=null, lastJson='';
-    // Nur bei tatsächlicher Änderung weiterreichen — sonst rendert der
-    // Poll-Fallback jede Sekunde das komplette Board neu (Flackern)
-    const emit = (raw) => {
-      if (raw === lastJson) return;
-      lastJson = raw;
-      try { const d = JSON.parse(raw); if (d && d.meta) cb(this._deser(d)); } catch {}
-    };
-    const startSSE = () => {
-      if (stopped) return;
-      src = new EventSource('../api.php?f=ls-sse&code='+code);
-      src.onmessage = e => { if(!stopped) emit(e.data); };
-      src.addEventListener('reconnect', () => { src&&src.close(); src=null; if(!stopped) setTimeout(startSSE,500); });
-      src.onerror = () => { src&&src.close(); src=null; if(!stopped) startPoll(); };
-    };
-    const startPoll = () => {
-      if(stopped||timer) return;
-      const fn = async () => { if(stopped) return; try { const r=await fetch('../api.php?f=ls-game&code='+code); if(r.ok) emit(await r.text()); } catch {} };
-      fn(); timer = setInterval(fn,1000);
-    };
-    const startLocalPoll = () => {
-      if(stopped||timer) return;
-      let last='';
-      timer = setInterval(()=>{ if(stopped) return; const s=localStorage.getItem('ls_gs_'+code); if(s&&s!==last){last=s; try{const d=JSON.parse(s); if(d&&d.meta) cb(this._deser(d));}catch{}} }, 500);
-    };
-    (async()=>{ if(await this.checkServer()) startSSE(); else startLocalPoll(); })();
-    return { unsubscribe() { stopped=true; src&&src.close(); timer&&clearInterval(timer); } };
-  }
+  setCode: c => _lsCore.setCode(c), getCode: () => _lsCore.getCode(),
+  checkServer: () => _lsCore.checkServer(),
+  save: (gs, opts) => _lsCore.save(gs, opts),
+  mutate: (code, fn, tries) => _lsCore.mutate(fn, { code, tries }),
+  load: c => _lsCore.load(c),
+  subscribe: (c, cb) => _lsCore.subscribe(c, cb)
 };
 
 // ── Question Bank ─────────────────────────────────────────
@@ -543,7 +483,7 @@ let qTimerInterval = null;
 let qTimerRemaining = 0;
 let qResolved = false;
 let _closingAfterResult = false;
-let sessionGuard = null;   // js/session-guard.js — Beitritt erst nach Start, Reset → Abmeldung
+let sessionGuard = null;   // js/game-session.js (sgCreateGuard) — Beitritt erst nach Start, Reset → Abmeldung
 
 function showWait(msg) {
   showScreen('screen-wait');
