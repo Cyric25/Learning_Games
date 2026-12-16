@@ -37,68 +37,61 @@ function shuffleArray(arr) {
   return a;
 }
 
-// ── Spielwähler ─────────────────────────────────────────────────────
-async function showGameSelector() {
-  showScreen('game-selector');
-  const list = document.getElementById('gs-game-list');
-  list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
-  const registry = await HsStorage.loadGamesRegistry();
-  const entries = Object.entries(registry);
-  if (entries.length === 0) {
-    list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>';
-    return;
-  }
-  entries.sort((a, b) => (b[1].updatedAt || b[1].createdAt || '').localeCompare(a[1].updatedAt || a[1].createdAt || ''));
-  const statusLabel = { lobby: '🕓 Warteraum', playing: '🟢 Läuft', finished: '🏁 Beendet' };
-  list.innerHTML = entries.map(([code, info]) => {
-    const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    return `<div class="gs-game-card" onclick="window._gsEnter('${code}')">
-      <div class="gs-game-code">${code}</div>
-      <div class="gs-game-info">
-        <div class="gs-game-title">${escHtml(info.title || 'Spiel')}</div>
-        <div class="gs-game-meta">${statusLabel[info.status] || '⚙ Setup'} · ${date}</div>
-      </div>
-      <div class="gs-game-actions">
-        <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${code}')">✕</button>
-      </div>
-    </div>`;
-  }).join('');
-}
+// ── Spielwähler (Kern: js/game-session.js, gsCreateSelector) ───────────
+// Hochstapler zeigt kein Code-Badge unten rechts (eigener Inline-Banner im Setup)
+// und keinen Ablaufhinweis; Datum ohne Jahr (wie bisher).
+const selector = gsCreateSelector({
+  storage: _hsCore,
+  defaultTitle: 'Spiel',
+  expiryHint: false,
+  statusLabels: { lobby: '🕓 Warteraum', playing: '🟢 Läuft', finished: '🏁 Beendet' },
+  dateOptions: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
+  createSkeleton: code => {
+    gameState = {
+      meta: { gameCode: code, title: 'Hochstapler', createdAt: new Date().toISOString() },
+      phase: 'setup',
+      players: [],
+      activeCategoryIds: [],
+      usedWordIds: [],
+      settings: { hintRounds: 2, twoImpostors: false },
+      roundsPlayed: 0,
+      results: { honest: 0, impostor: 0 },
+      roundHistory: [],
+      currentRound: null
+    };
+    return gameState;
+  },
+  onCreated: () => {
+    showScreen('setup-screen');
+    document.getElementById('setup-game-title').value = '';
+    renderSettingsRows();
+    showCodeBannerInline();
+  },
+  onEnter: (code, gs) => {
+    gameState = gs;
+    selectedSubcatIds = new Set(gs.activeCategoryIds || []);
 
-function joinAsStudent() {
-  const input = document.getElementById('gs-code-input');
-  const errEl = document.getElementById('gs-join-error');
-  const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (errEl) errEl.textContent = '';
-  if (!code || code.length < 4) {
-    if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.';
-    return;
-  }
-  window.location.href = 'view.html?code=' + code;
-}
+    if (gs.phase === 'lobby') {
+      showLobbyScreen();
+      subscribeGame(code);
+    } else if (gs.phase === 'playing' || gs.phase === 'finished') {
+      showScreen('game-screen');
+      renderGameScreen(gs);
+      if (gs.phase === 'playing') subscribeGame(code);
+    } else {
+      showScreen('setup-screen');
+      document.getElementById('setup-game-title').value = gs.meta.title === 'Hochstapler' ? '' : gs.meta.title;
+      renderSettingsRows();
+      showCodeBannerInline();
+    }
+  },
+  onReset: () => { if (gameSub) { gameSub.unsubscribe(); gameSub = null; } }
+});
 
-async function createNewGame() {
-  const code = HsStorage.generateCode();
-  HsStorage.setCode(code);
-  gameState = {
-    meta: { gameCode: code, title: 'Hochstapler', createdAt: new Date().toISOString() },
-    phase: 'setup',
-    players: [],
-    activeCategoryIds: [],
-    usedWordIds: [],
-    settings: { hintRounds: 2, twoImpostors: false },
-    roundsPlayed: 0,
-    results: { honest: 0, impostor: 0 },
-    roundHistory: [],
-    currentRound: null
-  };
-  await HsStorage.save(gameState);
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  showScreen('setup-screen');
-  document.getElementById('setup-game-title').value = '';
-  renderSettingsRows();
-  showCodeBannerInline();
-}
+// Öffentliche Namen bleiben Function Declarations (Hoisting für inline onclick)
+async function showGameSelector() { return selector.show(); }
+function joinAsStudent() { selector.joinAsStudent(); }
+async function createNewGame() { return selector.create(); }
 
 // ── Setup ───────────────────────────────────────────────────────────
 function renderSettingsRows() {
@@ -258,27 +251,36 @@ function renderPlayerChips(containerId, players, withKick) {
   ).join('') || '<span class="player-count-hint">Noch niemand beigetreten.</span>';
 }
 
-async function kickPlayer(playerId) {
-  const ns = await HsStorage.mutate(draft => {
-    draft.players = (draft.players || []).filter(p => p.id !== playerId);
+// Beitritt/Kick über den Kern (gsCreateRoster); Hochstapler hat kein turnOrder
+// (turnOrder:false). Der currentRound-Teil des Kicks bleibt spielspezifisch
+// (onKick läuft im selben mutate).
+const roster = gsCreateRoster({
+  storage: _hsCore,
+  idKey: c => 'hs_playerId_' + c,
+  turnOrder: false,
+  onKick: (draft, id) => {
     const r = draft.currentRound;
     if (r) {
-      r.impostorIds = (r.impostorIds || []).filter(id => id !== playerId);
+      r.impostorIds = (r.impostorIds || []).filter(x => x !== id);
       if (!r.impostorIds.length) {
         // Kein Hochstapler mehr übrig → Runde kann nicht fortgesetzt werden
         draft.currentRound = null;
       } else {
-        r.speakOrder = (r.speakOrder || []).filter(id => id !== playerId);
+        r.speakOrder = (r.speakOrder || []).filter(x => x !== id);
         if (r.votes) {
-          delete r.votes[playerId];
+          delete r.votes[id];
           for (const voterId in r.votes) {
-            if (r.votes[voterId] === playerId) delete r.votes[voterId];
+            if (r.votes[voterId] === id) delete r.votes[voterId];
           }
         }
-        if (r.runoffIds) r.runoffIds = r.runoffIds.filter(id => id !== playerId);
+        if (r.runoffIds) r.runoffIds = r.runoffIds.filter(x => x !== id);
       }
     }
-  });
+  }
+});
+
+async function kickPlayer(playerId) {
+  const ns = await roster.kick(HsStorage.getCode(), playerId);
   if (ns) {
     gameState = ns;
     onGameStateUpdate(ns);
@@ -598,35 +600,10 @@ function renderFinishedHtml(state) {
 }
 
 // ── Spielwähler-Aktionen ────────────────────────────────────────────
-async function _gsEnter(code) {
-  HsStorage.setCode(code);
-  const gs = await HsStorage.load(code);
-  if (!gs) { alert('Spiel nicht gefunden.'); showGameSelector(); return; }
-  gameState = gs;
-  selectedSubcatIds = new Set(gs.activeCategoryIds || []);
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-
-  if (gs.phase === 'lobby') {
-    showLobbyScreen();
-    subscribeGame(code);
-  } else if (gs.phase === 'playing' || gs.phase === 'finished') {
-    showScreen('game-screen');
-    renderGameScreen(gs);
-    if (gs.phase === 'playing') subscribeGame(code);
-  } else {
-    showScreen('setup-screen');
-    document.getElementById('setup-game-title').value = gs.meta.title === 'Hochstapler' ? '' : gs.meta.title;
-    renderSettingsRows();
-    showCodeBannerInline();
-  }
-}
+async function _gsEnter(code) { return selector.enter(code); }
 window._gsEnter = _gsEnter;
 
-async function _gsDelete(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await HsStorage.deleteGame(code);
-  showGameSelector();
-}
+async function _gsDelete(code) { return selector.remove(code); }
 window._gsDelete = _gsDelete;
 
 function confirmAbandonLobby() {
@@ -634,14 +611,7 @@ function confirmAbandonLobby() {
   resetToSelector();
 }
 
-function resetToSelector() {
-  if (gameSub) { gameSub.unsubscribe(); gameSub = null; }
-  HsStorage.setCode(null);
-  window.history.replaceState({}, '', 'index.html');
-  const banner = document.getElementById('code-banner');
-  if (banner) banner.remove();
-  showGameSelector();
-}
+function resetToSelector() { return selector.resetToSelector(); }
 
 // ── Code-Anzeige ────────────────────────────────────────────────────
 function showCodeBannerInline() {
