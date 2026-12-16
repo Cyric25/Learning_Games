@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.2 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.3 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1835,7 +1835,7 @@ sich nicht ändern.
 
 ### AP-5.3: Risiko-Quiz – Teamwahl in `view.html` auf `gsCreateTeamSeat`
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.2
@@ -1854,13 +1854,20 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 **Hinweis aus AP-3.fix1:** Der Rev-Schutz gegen verspätete Altstände steckt in `gsCreateTeamSeat` und greift nur, wenn der Stand `_rev` enthält – `StorageManager`/Deserialisierung darf `_rev` nicht entfernen. Bei Kern-Änderungen `game-session.js?v=` auf allen Einbindungsseiten erhöhen.
 
 **Akzeptanzkriterien:**
-- [ ] T1–T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, Antwort) funktionieren.
-- [ ] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-5.4 (E2); dieses AP stellt zunächst verhaltensgleich um.
+- [x] T1, T2, T4, T5, T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, MC-Antwort, offene Frage, „Weiß nicht“, „Ich weiß es!“) funktionieren; Tafelmodus wartet nur. **Nicht getestet:** T3, T6, T7 im strengen Sinn (siehe Übergabenotiz).
+- [x] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-5.4 (E2); dieses AP stellt zunächst verhaltensgleich um.
 
 **Tests:**
 - Inline-Skripte parsen; Testmatrix.
 
 **Übergabenotiz:**
+- **Commit fa4532e.** Geändert nur `risiko-quiz/view.html`. Kern, Tests, `shared.js`, `game.js` unverändert, `game-session.js?v=4` bleibt.
+- **Umbau:** `const sessionGuard = sgCreateGuard({…})` → `const seat = gsCreateTeamSeat({storage:_rqCore, exclusive:false, savedKey:null, teamIds: gs => (gs.teams||[]).map(t=>t.id), guard:{isStarted: gs=>gs.status!=='setup', loginUrl:'index.html', exempt:isTafel, onKick, showMessage}})`. `onKick` setzt zusätzlich `guardKicked = true` (der Sitz hat kein `isKicked()`; die Prüfung am Anfang von `onGameStateUpdate` bleibt dadurch wie vorher). `init()` ruft `seat.join(code)` direkt nach `setGameCode`; `onGameStateUpdate` ruft `seat.check(gs)` an der Stelle des alten `sessionGuard.check`; `joinTeam` ruft `seat.claim(code, team.id)` (nicht exklusiv: nur im Sitz merken, kein Storage-Aufruf); `switchTeam` ruft `seat.forget()`. Zuschauer/Tafel rufen `claim` nicht auf. `myTeamId` bleibt Quelle des Renderings. Die `StorageManager.mutate`-Aufrufe der Spielzüge sind unverändert.
+- **Team-Ids (Zeitstempel):** `teamIds` explizit gesetzt, `myTeamId` bleibt die Zahl (`1797450277255` im Browser exakt erhalten). `seat.saved()` nutzt `parseInt` – für 13-stellige Ids exakt (unter 2^53), also für `rq_myteam_<CODE>` brauchbar. `claim` (exklusiv) vergleicht per `indexOf` mit strikter Gleichheit: `takenTeams` muss Zahlen enthalten (so schreibt es `claim` selbst). Aufrufe aus `onclick`-Strings oder Dataset (Kick-Button der Lehrkraft!) müssen die Id mit `Number()` zurückwandeln, sonst greift `release` nicht. Im Kern ist dafür keine Änderung nötig.
+- **Für AP-5.4:** (1) `exclusive:true`, `savedKey: c=>'rq_myteam_'+c`; `joinTeam` wird `async` (`await seat.claim`, `false`/`null` → frisch laden, Teamwahl neu zeichnen, „belegt“). (2) Nach `seat.check(gs)==='started'` `seat.reconnect(code, gs)` versuchen; Treffer → `myTeamId = id`, kein `showTeamSelect`. (3) `'lost-seat'` behandeln (Meldung, `myTeamId = null`, Teamwahl). (4) Das vorhandene `myTeamId = null`, wenn das Team im Stand fehlt, bleibt, ist aber kein Kick. (5) Der Rev-Schutz braucht `_rev` im Stand: `_rqCore` liefert es (im Browser `_rev` 14 gesehen). (6) `exempt: isTafel` bleibt; Zuschauer-Option/Tafel dürfen nie `claim` aufrufen. (7) Reset-Hinweise aus AP-5.1 gelten weiter.
+- **Tests:** Inline-Skript `view.html` parst (1/1); `node tests/run-tests.js` 164/164. Testserver nach Sync, Spiel B3NA über die echte Lehrkraft-Oberfläche (`index.html`) angelegt: **T1** S1 (127.0.0.1) tritt im Setup bei → „⏳ Warte auf den Spielstart…“, nach Start erscheint die Teamwahl mit 8 Teams + Tafelmodus; **T2** S1 und S2 (`s2.localhost`) wählen beide Team 1 → beide drin, kein „belegt“ (wie heute); **T5** Neuladen von S1 → wieder Teamwahl (kein Reconnect, wie heute); Spielzüge: Feldwahl durch S1 (aktives Team, `liveQuestion` q-6 geöffnet), offene Frage, „❓ Weiß nicht“ → `teamPassedQuestion` true, S2 (Team 2, nach `switchTeam`) sieht und klickt „🙋 Ich weiß es!“ → `stealCandidates` enthält Team 2; Lehrkraft wertet (Falsch → Team 1 400 Pkt.); danach wählt S2 Feld 200 (MC), klickt eine Option → `selectedMcIndex` auf dem Server, Lehrkraft „Richtig“ → Team 2 700 Pkt.; Tafel (`s3.localhost`, `?tafel=1`) zeigt das Spiel als `spectator`, 8 Teamkarten; **T4** Reset (`resetGame()` im Lehrkraft-Tab, `confirm` überschrieben) → Server `setup`, `resetCount` 1, kein `takenTeams`; S1 und S2 zeigen „🔄 Das Spiel wurde zurückgesetzt…“ und landen auf `index.html`, die Tafel wartet; nach Neustart tritt S1 neu bei und wählt „👁 Tafelmodus“ (Zuschauer, Spielansicht); Konsole ohne Fehler. **T8** `StorageManager.deleteGame` → Registry ohne B3NA. Fremde Spiele 3W4S/H5RX stehen gelassen, `questions.json` nicht angefasst.
+- **Nicht getestet:** T3 (Kick, erst AP-5.4); T6 `file://`/Offline (Beitrittspfad der Seite nicht verändert); T7 im strengen Sinn (Spiel VOR dem Sync angelegt): der Sync lief vor dem Anlegen, getestet wurde ein neues Spiel (nur `view.html` geändert, Spielstandformat und Speicherpfade unberührt); SSE-Pfad (auf dem Testserver gepuffert, Beobachtung per Poll); Reset über das Menü (hinter Lehrermodus-Passwort, stattdessen `resetGame()` direkt).
+- **Befunde außerhalb des Scopes:** N14 in Abschnitt 11. Zusätzlich bestätigt: N6.
 
 ---
 
@@ -2256,7 +2263,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☑ | AP-4.doc | Commit a58ba88 (rot: eb96367); `_rqCore`, Kern-Option `cacheLoads`, `sseRetryMs:10000`, `game-session.js?v=4` überall |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☑ | AP-5.1 | Commit 4363068; nur `admin.js` delegiert (Liste/Löschen), `createNewGame`/`enterGame`/`game.js` bleiben; Registry-Code-Filter per Adapter |
-| AP-5.3 | Risiko Teamwahl | sonnet | ◐ | AP-5.2 | |
+| AP-5.3 | Risiko Teamwahl | sonnet | ☑ | AP-5.2 | Commit fa4532e; nur `view.html`, `seat` mit `exclusive:false`, `_rqCore`, `teamIds` (Zeitstempel-Ids) |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
 | AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.4 | |
 | AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.rev | |
@@ -2308,6 +2315,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-4.doc | Doku-AP; `node tests/run-tests.js` 147/147; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-5.1 | `node --check` game-session.js, shared.js, Tests ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (eb96367): 155 ✓/8 ✗, grün (a58ba88): `node tests/run-tests.js` 164/164 (+17: 6 `cacheLoads`, 11 StorageManager); Gegenprobe alte `shared.js`: 7 der 11 ebenfalls grün, 4 weichen wie gewollt ab (`_rqCore`, `takenTeams`-Strip, Offline-Scan, SSE-Retry). Guard byte-gleich. Testserver (L=localhost, S1=127.0.0.1, S2/Tafel=`s2.localhost`): **T7** F8NZ VOR dem Sync mit altem Code angelegt, gestartet, eine Frage gespielt → danach „Fortsetzen“ und Beitritt laden 600/500 Pkt., gespielte Zelle, `_rev` 7 ✓; Feldwahl (CAS), MC-Antwort vom Schülergerät, „Weiß nicht“, „Ich weiß es!“ ✓; **T5** Neuladen → erneute Teamwahl wie heute ✓; **T4** Reset → Server `setup`, `resetCount` 1, kein `takenTeams`; Plain-Save erhält 1, Neuladen + zweiter Reset → 2; S1 auf Code-Eingabe, Tafel wartet ✓; **T1** neues Spiel über `admin.html` und `index.html`, Titel speichern, falscher Code → Fehlertext, S1 tritt im Setup bei und bekommt nach Start die Teamwahl ✓; **T8** 3 Spiele gelöscht (Liste, Registry, Datei), „Fortsetzen“ weg, S2 mit Cache-Stand bekommt „nicht gefunden“ ✓; **T6** Node-Static-Server mit abgebrochenem `api.php` (Spiel anlegen/starten, Liste in `admin.html`, Beitritt, Reset-Abmeldung über localStorage) ✓ – echtes `file://` nur per Node-Test, nicht im Browser; Root-`admin.html`: Laden, Frage ändern, MD-Import, Speichern ✓; `practice.html` Start und 5 Fragen ✓. Smoke QuizPfad/Just One (anlegen, laden, löschen) ✓. `questions.json` danach wiederhergestellt (MD5 gleich), Testspiele gelöscht. SSE-Abbruch nur im Node-Test | bestanden | Opus-Agent |
 | 2026-12-16 | AP-5.2 | `node --check` admin.js ok; Inline-Skripte admin.html 2/2 parsen; `node tests/run-tests.js` 164/164. Testserver nach Sync: Vorher/Nachher Karten-HTML und berechnete Stile des Löschen-Knopfs verglichen (identisch, Karte 590×71); **T7** Spiel VD56 vor dem Sync angelegt → nach dem Sync Klick auf die Karte öffnet es (`?code=VD56`, Admin sichtbar); **T1** „+ Neues Spiel erstellen“ (WWZ3) → Registry + Liste, S1 (127.0.0.1) gibt WWZ3 in `index.html` ein → `view.html?code=WWZ3`; **T8** ✕ → Eintrag, Registry, Datei weg; **T6** Node-Static-Server (127.0.0.1:8097, `api.php` mit `socket.destroy()`, danach per PID gestoppt): Spiel in `admin.html` anlegen, Neuladen → Karte da (`rq_gamestate_<CODE>`), Löschen entfernt Karte und Schlüssel; XSS: gestellte Registry mit `AB');alert(1);('` → nicht gerendert, Titel escaped, Labels Läuft/Pausiert/Beendet ok. Konsole: nur erwartete `ERR_EMPTY_RESPONSE` im Offline-Test. **Nicht getestet:** echtes `file://`; `index.html` (`#join-screen`) nur Beitritt per `joinGame` (Code unverändert); SSE-Pfad nicht betroffen. Testspiele VD56/WWZ3/RLWU gelöscht; `questions.json` nicht angefasst | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-5.3 | Inline-Skript `risiko-quiz/view.html` parst 1/1; `node tests/run-tests.js` 164/164. Testserver (127.0.0.1 = S1, `s2.localhost` = S2, `s3.localhost` = Tafel), Spiel B3NA über die Lehrkraft-Oberfläche: **T1** Warte-Text im Setup, nach Start Teamwahl; **T2** zwei Geräte wählen dasselbe Team (nicht exklusiv, wie heute); **T5** Neuladen → erneute Teamwahl; Feldwahl, offene Frage, „Weiß nicht“, „Ich weiß es!“, MC-Antwort, Wertung durch die Lehrkraft; Tafel `?tafel=1` zeigt `spectator`; **T4** Reset → `setup`, `resetCount` 1, S1/S2 auf Code-Eingabe, Tafel wartet; Zuschauer-Option (Tafelmodus) funktioniert; **T8** Spiel gelöscht. Konsole ohne Fehler. **Nicht getestet:** T3 (nicht exklusiv n. a.), T6 Offline, T7 streng (Spiel nach dem Sync angelegt), SSE (gepuffert, Poll), Menü-Reset (Passwort; `resetGame()` direkt). Fremde Spiele 3W4S/H5RX stehen gelassen, `questions.json` nicht angefasst | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
@@ -2342,3 +2350,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N11 | Re-Join speichert den gefilterten Stand; über die Oberfläche nicht erreichbar | `gsCreateRoster.join` | AP-4.rev G4 | offen |
 | N12 | Löschen und Neuanlegen unter demselben Code: `_rev` beginnt bei 1, ein Kick wird auf alten Geräten verspätet erkannt | Rev-Grenze im Kern | Übergabe Phase 4, F | offen |
 | N13 | Ohne `playerId` liefert der Server den vollen Stand samt Geheimwort (keine Authentifizierung) | `api.php` | AP-4.rev | akzeptiert |
+| N14 | Nach „Spiel zurücksetzen“ sind im Teams-Screen alle Teams abgewählt (`activeTeamIds = []`); Starten ohne erneutes Ankreuzen meldet „Mindestens 2 Teams wählen.“ | `risiko-quiz/js/game.js` `resetGame` | AP-5.3 | offen |
