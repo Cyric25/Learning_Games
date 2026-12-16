@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.fix1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -865,7 +865,7 @@ Das Review (Übergabenotiz AP-1.rev) fand keine kritischen, aber mittlere Befund
 
 ### AP-1.doc: Dokumentation Phase 1
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-1.rev, AP-1.fix1
@@ -883,13 +883,17 @@ Doku auf Phasenstand bringen. Vor dem Merge `.zip-baseline` auf den Stand von `m
 Neue Dateien und Fabriken beschreiben (Zweck, Einbindung, Kurzbeispiel aus 4.6), nicht nur anhängen. Hinweis, dass noch kein Spiel migriert ist.
 
 **Akzeptanzkriterien:**
-- [ ] Alle genannten Dateien aktualisiert; Datei-Map vollständig für Phase-1-Dateien.
+- [x] Alle genannten Dateien aktualisiert; Datei-Map vollständig für Phase-1-Dateien.
 - [ ] Danach: Orchestrator merged `sv-phase-1` nach `main`, pusht, erstellt ZIP.
 
 **Tests:**
 - Links in `docs/` zeigen auf existierende Abschnitte.
 
 **Übergabenotiz:**
+- Commit 020f19a. `docs/architektur.md` §7: neuer Unterabschnitt „Gemeinsamer Kern `js/game-session.js` (im Aufbau)" (Zweck, vier Bausteine, Optionen mit Standardwerten inkl. `sseRetryMs` 0, `stripTakenTeams`/`withTakenTeams`, `viewerFilter`, `expiryHint`/`bannerId`/`bannerStyle`/`renderBanner`, Einbindung, Kurzbeispiel 4.6, Hinweis „noch kein Spiel migriert", Parallelbetrieb mit `session-guard.js` bis Phase 6). `docs/entwicklung.md`: §3 „Tests" (Anker `#tests`) um Testlauf, `TEST_TIMEOUT_MS`/`TEST_DIR`, Exit-Codes, `fake-env.js`, `sync-testserver.ps1` inkl. CSP-Override-Grund und `plan-status.ps1` erweitert. `CLAUDE.md`: Baum um `js/game-session.js`, `tests/`, `tools/`; Hinweis im Abschnitt Beitritt-nach-Start/Reset.
+- Datei-Map (`reference_file_map.md`) geprüft: alle Phase-1-Dateien (game-session.js, run-tests.js, fake-env.js, alle Tests, beide Tools) vorhanden, Zeilennummern stimmen (80/318/486/494/560); keine Änderung nötig.
+- `.zip-baseline` per `git checkout main -- .zip-baseline` auf den Stand von `main` gesetzt (Review G10), im selben Commit.
+- Offene Punkte: Merge nach `main`, Push und ZIP durch den Orchestrator.
 
 ---
 
@@ -1765,7 +1769,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
 | AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
 | AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☑ | AP-1.rev | Commit d85f73b (rot: 64eca47); M1, M2, M4, M5, G5, G8, G9, G11, G12, Testserver-CSP |
-| AP-1.doc | Doku Phase 1 | sonnet | ◐ | AP-1.fix1 | |
+| AP-1.doc | Doku Phase 1 | sonnet | ☑ | AP-1.fix1 | Commit 020f19a; Merge/ZIP durch Orchestrator offen |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
@@ -1808,6 +1812,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.5 | `node --check` js/game-session.js + beide neuen Testdateien ok; rot (6f5e22d): 49 bestanden, 37 fehlgeschlagen; Guard-Tests vorab gegen `session-guard.js` validiert; grün (f139bc3): `node tests/run-tests.js` → 86 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 11 Guard + 27 TeamSeat + 5 Selbsttests); `git diff main -- js/session-guard.js` leer; Grep: keine Seite bindet `game-session.js` ein; `git diff --stat main` ohne Spieldateien; Smoke Testserver: `spiele.html`, `Labyrint-Quiz/index.html` → 200 | bestanden | Opus-Agent |
 | 2026-12-16 | AP-1.rev | Review nur lesend, `node tests/run-tests.js` 86/86 grün, 26 Mutationen (21 erkannt, 5 Lücken → AP-1.fix1) | bestanden (0 kritisch) | Opus-Agent |
 | 2026-12-16 | AP-1.fix1 | `node --check` js/game-session.js, tests/run-tests.js, alle tests/*.test.js ok; rot (64eca47): 91 bestanden, 10 fehlgeschlagen; grün (d85f73b): `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen, Exit 0 (18 Storage + 36 Selector + 11 Guard + 27 TeamSeat + 9 Selbsttests); Filter ohne Treffer → Exit 1; 5 Mutationen erkannt; Guard-Abschnitt byte-gleich zu `js/session-guard.js`; `git diff --stat main` ohne Spieldateien/`api.php`/`js/session-guard.js`; Sync zweimal: `curl -sI …/spiele-test/spiele.html` 200 ohne `Content-Security-Policy`, `…/spiele-test/.git` → 404, Override-Block in Ziel-`.htaccess` genau einmal | bestanden | Opus-Agent |
+| 2026-12-16 | AP-1.doc | `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen; Link-Prüfung per Grep: `../js/game-session.js` existiert, Anker `entwicklung.md#tests` (neu gesetzt) vorhanden, `.zip-baseline` = `main`; Datei-Map vollständig | bestanden | Sonnet-Agent |
 | 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
 
 ## 10. Dokumentation
