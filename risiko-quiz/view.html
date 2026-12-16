@@ -372,6 +372,7 @@ async function init() {
   }
 
   StorageManager.setGameCode(code);
+  seat.join(code);   // frischer Guard für diesen Beitritt
 
   // Tafelansicht (Button in der Spielleiter-Ansicht): direkt Zuschauermodus
   if (params.get('tafel') === '1') {
@@ -404,16 +405,29 @@ let endScreenShown = false;
 // neuen Spiel gar nicht gibt. Die Tafel (?tafel=1) wartet stattdessen.
 // Regel zentral in ../js/game-session.js (gilt für alle Team-Spiele).
 const isTafel = new URLSearchParams(window.location.search).get('tafel') === '1';
-const sessionGuard = sgCreateGuard({
-  isStarted: gs => gs.status !== 'setup',
-  loginUrl: 'index.html',
-  exempt: isTafel,
-  onKick: () => {
-    myTeamId = null;
-    if (sseSubscription) { sseSubscription.unsubscribe(); sseSubscription = null; }
-    if (offlinePollInterval) { clearInterval(offlinePollInterval); offlinePollInterval = null; }
-  },
-  showMessage: msg => showNoGame(msg),
+// Team-Beitritt: Kern gsCreateTeamSeat (js/game-session.js). storage = Kern-Objekt _rqCore
+// (nicht StorageManager). Nicht exklusiv (Entscheidung E2: exklusiver Beitritt folgt in
+// AP-5.4) und ohne gespeicherte Teamwahl (savedKey:null) — Verhalten wie bisher; der Sitz
+// liefert hier den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
+// Team-Ids sind bei Risiko-Quiz Zeitstempel (team.id), keine Array-Indizes → teamIds.
+let guardKicked = false;
+const seat = gsCreateTeamSeat({
+  storage: _rqCore,
+  exclusive: false,
+  savedKey: null,
+  teamIds: gs => (gs.teams || []).map(t => t.id),
+  guard: {
+    isStarted: gs => gs.status !== 'setup',
+    loginUrl: 'index.html',
+    exempt: isTafel,
+    onKick: () => {
+      guardKicked = true;
+      myTeamId = null;
+      if (sseSubscription) { sseSubscription.unsubscribe(); sseSubscription = null; }
+      if (offlinePollInterval) { clearInterval(offlinePollInterval); offlinePollInterval = null; }
+    },
+    showMessage: msg => showNoGame(msg),
+  }
 });
 
 // ── SSE-Callback ────────────────────────────────────────────────
@@ -421,9 +435,9 @@ function onGameStateUpdate(gs) {
   try {
     document.getElementById('poll-dot').classList.remove('err');
 
-    if (sessionGuard.isKicked()) return;
+    if (guardKicked) return;
     if (!gs?.meta) { myTeamId = null; showNoGame('Warte auf Spielstart…'); return; }
-    const guardState = sessionGuard.check(gs);
+    const guardState = seat.check(gs);
     if (guardState === 'kicked') return;
     if (gs.status === 'finished') {
       if (endScreenShown) return; // idempotent: kein DOM-Rebuild pro Tick
@@ -526,6 +540,7 @@ function showTeamSelect(gs) {
 }
 
 function joinTeam(team, gs) {
+  seat.claim(StorageManager.getGameCode(), team.id);   // nicht exklusiv: nur im Sitz merken (kein Storage-Aufruf)
   myTeamId = team.id;
   document.body.classList.remove('spectator-view');
   if (gs.status === 'running') showGame(gs);
@@ -550,6 +565,7 @@ function leaveGame() {
 }
 
 function switchTeam() {
+  seat.forget();
   myTeamId = null;
   document.body.classList.remove('spectator-view');
   if (viewData) showTeamSelect(viewData);
