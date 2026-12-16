@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.2 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.3 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -597,7 +597,7 @@ Tests laufen lassen, Fehlschlag bestätigen (Datei fehlt), rote Tests committen.
 
 ### AP-1.3: Storage-Fabrik `gsCreateStorage` implementieren
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-1.2
@@ -622,15 +622,21 @@ deutsche Kommentare.
 4. Tests NICHT ändern. Bis grün iterieren.
 
 **Akzeptanzkriterien:**
-- [ ] `node tests/run-tests.js` vollständig grün.
-- [ ] `node --check js/game-session.js` ok.
-- [ ] Keine Seite im Repo bindet `game-session.js` bisher ein (Grep).
-- [ ] Datei-Map: Eintrag `js/game-session.js` mit Funktion `gsCreateStorage`.
+- [x] `node tests/run-tests.js` vollständig grün (19/19).
+- [x] `node --check js/game-session.js` ok.
+- [x] Keine Seite im Repo bindet `game-session.js` bisher ein (Grep).
+- [x] Datei-Map: Eintrag `js/game-session.js` mit Funktion `gsCreateStorage`.
 
 **Tests:**
 - Kern-Tests; Smoke: `spiele.html` und ein Spiel auf dem Testserver öffnen (unverändert lauffähig).
 
 **Übergabenotiz:**
+- Neu: `js/game-session.js` (Commit 6a29b7d), ~270 Zeilen. Einzige top-level Deklaration: `function gsCreateStorage(cfg)` (Function Declaration, im vm-Kontext und im Browser global). Tests unverändert, 19/19 grün beim ersten Lauf.
+- **Öffentliche API** (Rückgabeobjekt): `setCode`, `getCode`, `setViewerId`, `generateCode`, `checkServer`, `save(gs,{code,withTakenTeams})`, `load(code)`, `mutate(fn,{code,tries})`, `loadGamesRegistry()`, `deleteGame(code)`, `subscribe(code,cb)` → `{unsubscribe()}` – Verhalten exakt nach 4.2 und den Auslegungen der Übergabenotiz AP-1.2.
+- **Interne Hilfen** (Closure in `gsCreateStorage`, nicht global): `base()` (apiBase je Aufruf), `url(f, code)` (`<base>?f=<prefix><f>&code=<code>`), `vp()` (`&playerId=…` nur bei `viewerFilter` + gesetzter Id), `norm()` (Großbuchstaben/null), `isFile()`, `inState(d)` = `sanitize(deserialize(d))`, `lsWrite(code, gs)`, `postJson(url, payload)`; in `subscribe`: `emit` (gemeinsamer Dedup per Rohstring für SSE, Polling und localStorage-Poll), `startSSE`, `startPoll`, `startLocalPoll`, Timer `pollTimer`/`retryTimer`/`reconnectTimer`.
+- **Entscheidungen:** `checkServer` übernimmt die 15-s-Regel von `QpStorage` für negative Ergebnisse (Date.now) und teilt sich bei gleichzeitigen Aufrufen ein laufendes HEAD-Promise (verhindert Doppel-HEADs; im Vorbild nicht vorhanden, verhaltensneutral). `AbortSignal.timeout(2000)` nur, wenn vorhanden. Konstante Werte: localStorage-Poll 500 ms (Vorbild Qp hatte 300 ms – laut 4.2/Tests 500), Reconnect 500 ms, Admin-Key `LP-Spiele-2026`. Ohne `lsScanPrefix` liefert der Registry-Fallback `{}`. `mutate` gibt offline den (unsanitierten) Draft zurück wie `JoStorage`/`QpStorage`; online `sanitize(draft)`. `save` liefert bei OK-Antwort mit nicht-parsbarem Body `null`.
+- **Für AP-1.4/AP-1.5 (gleiche Datei):** neue Fabriken als weitere top-level Function Declarations unterhalb von `gsCreateStorage` anhängen; den Kopfkommentar (Abschnitt „Folgt in späteren APs") nachziehen. `gsCreateSelector` nutzt nur die öffentliche API (`loadGamesRegistry`, `save`, `load`, `deleteGame`, `setCode`, `getCode`, `generateCode`). AP-1.5: Guard-Code aus `js/session-guard.js` unverändert übernehmen (`var SG_WAIT_TEXT`/`SG_RESET_TEXT` dürfen top-level `var` sein); `seat.claim/release` über `storage.mutate(fn,{code})` – `return false` im `fn` bricht ohne POST ab.
+- Offene Punkte: keine. Smoke auf dem Testserver ok (siehe Testprotokoll).
 
 ---
 
@@ -1649,7 +1655,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 |---|---|---|---|---|---|
 | AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☑ | – | Commit 0a49752 |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☑ | AP-1.1 | Commit e146f1a |
-| AP-1.3 | `gsCreateStorage` | opus | ◐ | AP-1.2 | |
+| AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☐ | AP-1.4 | |
 | AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
@@ -1691,6 +1697,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 |---|---|---|---|---|
 | 2026-12-16 | AP-1.1 | `node --check` (run-tests, fake-env, selftest) ok; `node tests/run-tests.js` 5/5 grün, Exit 0; absichtlich falscher Test → Exit 1 (danach gelöscht); `tools/sync-testserver.ps1` ausgeführt, `curl http://localhost:8080/spiele-test/spiele.html` → 200; `create-zip.ps1`-Diff zeigt `\tests\`/`\tools\`; Datei-Map ergänzt | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-1.2 | `node --check tests/game-session.storage.test.js` ok; `node tests/run-tests.js` → 14 neue Tests ✗ (`ENOENT: no such file or directory, open '…\js\game-session.js'`), 5 Selbsttests ✓, Summe „5 bestanden, 14 fehlgeschlagen", Exit-Code 1 (rot wie erwartet); Gegenprobe mit Wegwerf-Referenzimplementierung außerhalb des Repos 19/19 grün, 7 Mutationen je erkannt | bestanden (rot erwartet) | Opus-Agent |
+| 2026-12-16 | AP-1.3 | `node --check js/game-session.js` ok; `node tests/run-tests.js` → 19 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage-Tests + 5 Selbsttests; Tests unverändert); Grep: keine `.html`/`.js` außerhalb `tests/` bindet `game-session.js` ein; `tools/sync-testserver.ps1` ausgeführt, `curl` → `spiele-test/spiele.html` 200, `spiele-test/quizpfad/index.html` 200 | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
