@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.4 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.fix1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1940,7 +1940,7 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 
 ### AP-5.fix1: Korrekturen aus Review Phase 5
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** opus
 **Abhängigkeiten:** AP-5.rev
@@ -1959,15 +1959,24 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 - `js/game-session.js`, `tests/game-session.cache.test.js`, `risiko-quiz/view.html`, `risiko-quiz/js/game.js`, `risiko-quiz/css/game.css`, alle Einbindungsseiten (nur `?v=`)
 
 **Akzeptanzkriterien:**
-- [ ] M1: Zuschauer und Geräte in der Teamwahl überstehen einen kurzen Aussetzer (Node und Browser).
-- [ ] M2: Nach „Nochmal spielen“ landet ein altes Gerät in der Teamwahl, nie im belegten Team.
-- [ ] Reset und Kick melden weiterhin zuverlässig ab; andere Spiele unverändert.
-- [ ] Kern-Tests grün, Guard byte-gleich, `?v=` einheitlich.
+- [x] M1: Zuschauer und Geräte in der Teamwahl überstehen einen kurzen Aussetzer (Node und Browser).
+- [x] M2: Nach „Nochmal spielen“ landet ein altes Gerät in der Teamwahl, nie im belegten Team.
+- [x] Reset und Kick melden weiterhin zuverlässig ab; andere Spiele unverändert.
+- [x] Kern-Tests grün, Guard byte-gleich, `?v=` einheitlich.
 
 **Tests:**
 - Kern-Tests; Browser mit Lehrkraft + zwei Schülergeräten.
 
 **Übergabenotiz:**
+- **Commits:** 3833ff3 (Tests; rot: 167 ✓/2 ✗), 146f28b (Umsetzung, 169/169 grün). `practice.html` bekam zusätzlich `game.css?v=3` (vorher ohne `?v=`). `api.php`, `shared.js`, `js/session-guard.js` unverändert.
+- **M1 (`js/game-session.js`, `subscribe`):** neuer Helfer `mirrorRaw(raw)` spiegelt nur Stände mit `meta`; genutzt in `src.onmessage` (nur bei `cacheLoads` und nicht `stopped`) und im Poll. Damit ist der Cache im Poll-Rückfall nicht mehr älter als der zuletzt per SSE gemeldete Stand. Ohne `cacheLoads` schreibt `onmessage` wie bisher nichts (eigener Test). Ein echter Reset während des Aussetzers wird erkannt, sobald Poll oder SSE wieder antworten (beide Wege im Test, im Browser über den Poll).
+- **M2 (`view.html`):** im Zweig `finished` einmalig `seat.forget()` (nicht für die Tafel). `myTeamId` bleibt stehen, der Endbildschirm ist unverändert. `takenTeams` auf dem Server bleibt bis „Nochmal spielen“ stehen und wird dort geleert. Ein Gerät, das beim Spielende geschlossen war, behält seinen Schlüssel: gleicher Restfall wie N17.
+- **G1 (`game.css`):** Dunkel: Punkt `#4ade80` (7,2:1), ✕ und Rahmen `#ff8a80` (5,5:1). Hell: Punkt `#15803d` (4,6:1), ✕ und Rahmen `#c81e1e` (5,3:1). Knopf 24 px, Hover rot gefüllt mit weißem ✕. Bei ausgeschiedenen, aber belegten Teams wird nur noch der Inhalt abgeblendet und durchgestrichen, Punkt und ✕ nicht.
+- **G2 (`game.js`):** `stopTakenTeamsPoll()` in `showEndScreen`, `replayGame`, `resetGame`; Start nur in `startGame()` (auch „Fortsetzen“). Eine noch laufende Anfrage eines gestoppten Polls wird verworfen (Handle-Vergleich), sonst könnte sie nach dem Reset alte Belegung zurückschreiben.
+- **G4:** Test „HTTP-Fehler (500) im Poll“: Cache gilt, Inhalt der Fehlerantwort wird weder gemeldet noch gespiegelt.
+- **Nicht getestet:** echtes `file://`; ungepuffertes SSE (Testserver puffert etwa 30 s); Aussetzer nur simuliert (Fehler-Ereignis am `EventSource`, abgewiesene `fetch`-Aufrufe), nicht mit echt getrenntem Netz; Reset über das Menü (stattdessen `resetGame()`); Spielende über die letzte gespielte Frage (stattdessen `showEndScreen()`); Hover des ✕ nicht per Screenshot; übrige fünf Spiele nur über Kern-Tests und `?v=`; Root-`admin.html` nur Inline-Parse.
+- **Für AP-5.doc:** (1) `docs/architektur.md` §7: `cacheLoads` spiegelt jetzt load, Poll **und** SSE. (2) `docs/spiele/risiko-quiz.md`: gespeicherte Teamwahl endet mit dem Spielende; Belegungs-Poll (1,5 s) nur während des Spiels. (3) `?v=`-Stände: `game-session.js?v=5`, `risiko-quiz/js/game.js?v=3`, `risiko-quiz/css/game.css?v=3`. (4) Kern-Tests jetzt 169.
+- **Neue Einträge in Abschnitt 11:** keine.
 
 ---
 
@@ -2318,7 +2327,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.3 | Risiko Teamwahl | sonnet | ☑ | AP-5.2 | Commit fa4532e; nur `view.html`, `seat` mit `exclusive:false`, `_rqCore`, `teamIds` (Zeitstempel-Ids) |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☑ | AP-5.3 | Commit 3d680bd; `view.html` exklusiv (`rq_myteam_<CODE>`), Kick/Verbindungspunkt in `game.js`, Start/Reset leeren `takenTeams`; Phasen-Integration bestanden |
 | AP-5.rev | Review Phase 5 | opus | ☑ | AP-5.1–5.4 | 0 kritisch, M1/M2/G1/G2/G4 → AP-5.fix1, N17/N18 |
-| AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ◐ | AP-5.rev | M1, M2, G1, G2, G4 |
+| AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ☑ | AP-5.rev | Commit 146f28b (rot: 3833ff3); M1, M2, G1, G2, G4; `game-session.js?v=5` |
 | AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.fix1 | |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
@@ -2372,6 +2381,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-5.4 | `node --check` game.js ok; Inline-Skripte view/index parsen; `node tests/run-tests.js` 164/164. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`): T7 (laufendes Altspiel ohne `takenTeams` vor dem Sync, kein falscher Kick), T1–T5, T8 exklusiv (Race über drei Sitze, Kick bleibt nach Lehrkraft-Plain-Save erhalten, F5-Reconnect, Teamwechsel gibt Platz frei, zwei Resets + `replayGame` leeren `takenTeams`), Zuschauer/Tafel belegen nichts, Spielzüge (Feldwahl, MC, offen, „Weiß nicht“, „Ich weiß es!“); T6 über Node-Static-Server (Spielliste offline ok, Beitritt bei toter API nicht möglich) | bestanden (T6 eingeschränkt, `file://` nicht getestet) | Sonnet-Agent |
 | 2026-12-16 | Phase 5 Integration | Kurzdurchlauf T1/T3/T5 für Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler auf dem Testserver (Beitritt über Spielwähler, Wartescreen im Setup bzw. Lobby, Teamwahl/Namen, F5-Reconnect, Kick mit Rückkehr zur Teamwahl/Namenseingabe); Risiko-Quiz komplett (siehe AP-5.4) | bestanden (Leiterspiel: Setup-Wartescreen nicht erneut geprüft) | Sonnet-Agent |
 | 2026-12-16 | AP-5.rev | Review nur lesend; 164/164; Inline-Parse aller 25 geänderten Seiten; 15 Mutationsproben (14 erkannt); Browser Lehrkraft + zwei Geräte (Warten, belegt, Kick mitten in der Frage, Wiedereintritt, beide Resets); M1 und M2 reproduziert. Nicht geprüft: echtes `file://`, ungepuffertes SSE, Root-`admin.html` Speichern/Import (nur Codevergleich) | bestanden (0 kritisch, M1/M2 → AP-5.fix1) | Opus-Agent |
+| 2026-12-16 | AP-5.fix1 | `node --check` game-session.js, game.js, cache-Test ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (3833ff3) 167/2, grün (146f28b) `node tests/run-tests.js` 169/169 (+5); Guard byte-gleich; `?v=5` auf allen 25 Seiten. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`), Spiel RALY: **M1** Cache `setup` → `running` per SSE → SSE-Fehler + `fetch`-Fehler (simuliert): Zuschauer 12,5 s und Teamwahl 3,5 s ohne Abmeldung, danach normal weiter; **Reset während des Aussetzers** → S1 (Teamwahl) und S2 (im Team) nach Wiederkehr auf der Code-Eingabe, `resetCount` 2; **M2** S1 Team 1 → Ende (Rangliste ok, Schlüssel weg) → „Nochmal spielen“ → S2 wählt Team 1 → S1 öffnet neu: Teamwahl, Team 1 „belegt“; **G2** Abfragen der Lehrkraft: im Spiel 9 in 4 s, nach Ende 0, nach Reset 0, nach Start und „Fortsetzen“ läuft der Poll, Belegung live; **G1** Screenshots dunkel/hell, Kontrast gemessen 4,6–7,2:1; Kick per ✕ und F5-Reconnect ok. QuizPfad (QBBX) und Just One (BDQP): Beitritt, F5, Kick ok. Testspiele gelöscht, Fragen-DB unverändert (Prüfsumme). Konsole ohne JS-Fehler | bestanden (`file://` und ungepuffertes SSE nicht getestet) | Opus-Agent |
 
 ## 10. Dokumentation
 
