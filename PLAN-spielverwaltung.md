@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.fix1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1449,7 +1449,7 @@ Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTe
 
 ### AP-3.doc: Dokumentation Phase 3
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-3.rev
@@ -1461,13 +1461,15 @@ jetzt `js/game-session.js` → `gsCreateTeamSeat`, Codebeispiele auf Kern-Aufruf
 kürzen); Datei-Map. Danach Merge, Push, ZIP.
 
 **Akzeptanzkriterien:**
-- [ ] Doku und CLAUDE.md beschreiben den neuen Stand; Datei-Map aktuell.
+- [x] Doku und CLAUDE.md beschreiben den neuen Stand; Datei-Map aktuell.
 
 **Tests:**
 - entfällt; Links prüfen.
 
 **Übergabenotiz:**
-
+- Commit 085a804. `docs/architektur.md` §7: Storage-Tabelle (Kern + Wrapper für Leiterspiel/QuizPfad/Labyrinth), Kern-Stand (Phase 2+3, `_bsCore/_qpCore/_labCore/_lsCore`), neue Absätze **Rev-Grenze in `gsCreateTeamSeat`**, **resetCount-Falle**, **Cache-Bust** (`game-session.js?v=2`). `docs/spiele/quizpfad.md`, `labyrinth.md`, `leiterspiel.md`: Abschnitt „Aufbau über den gemeinsamen Kern“ (Storage/Spielwähler/Team-Beitritt), Verhaltensdeltas inkl. G7, QuizPfad-`resetCount`-Fix, Labyrinth-`play.html`-Fix, Leiterspiel exklusiver Beitritt (`ls_myteam_<CODE>`, Kick, `withTakenTeams`), Bekannte Einschränkungen (G4-Rest, G5, G6; Labyrinth-Badge). `docs/entwicklung.md`: Cache-Bust-Regel. `CLAUDE.md`: Projektbaum-Kommentare (`game-session.js`, `session-guard.js`), Abschnitt „Exklusiver Team-Beitritt“ auf Kern-Aufrufe gekürzt (CSS-Klassen bleiben), Leiterspiel-Eintrag, Tabelle Spielverwaltung (Labyrinth), Guard-Stand-Hinweis (nur Risiko-Quiz bindet noch `session-guard.js`).
+- Datei-Map (außerhalb des Repos) war durch die APs schon aktuell; korrigiert: QuizPfad-Selector `storage:_qpCore` (G1). Rev-Grenze steht bereits im Kopfkommentar von `js/game-session.js`.
+- `node tests/run-tests.js` 109/109; Relativlinks/Anker der geänderten Docs per Skript geprüft (keine fehlenden Ziele). Offen: Merge nach `main`, Push, ZIP (Orchestrator).
 ---
 
 ### Phase 4: Roster-Spiele (Just One, Insider, Hochstapler)
@@ -1957,7 +1959,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☑ | AP-3.6 | Commit b0a5f3e; `seat` exklusiv (`ls_myteam_<CODE>`), Kick + Verbindungspunkt, Reset/Start mit `withTakenTeams` |
 | AP-3.rev | Review Phase 3 | opus | ☑ | AP-3.1–3.7 | 0 kritisch, M1 + G1–G7 → AP-3.fix1 |
 | AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ☑ | AP-3.rev | Commits 8351d4e (M1, rot: 7d471f5), ba6078f (G1–G4); Plan 1a38da1, fc3ecb0; Fixture-Korrektur `_rev:3` freigegeben |
-| AP-3.doc | Doku Phase 3 | sonnet | ◐ | AP-3.fix1 | |
+| AP-3.doc | Doku Phase 3 | sonnet | ☑ | AP-3.fix1 | Commit 085a804 |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
 | AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
@@ -2002,6 +2004,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-3.rev | Review nur lesend; 101/101; `node --check` + Inline-Parse aller geänderten Dateien; Browser-Kurzmatrix QuizPfad/Labyrinth/Leiterspiel/Schiffeversenken (Beitritt, belegt, Kick, Reset, Zug danach rc stabil, Löschen) | bestanden (0 kritisch, M1 → AP-3.fix1) | Opus-Agent |
 | 2026-12-16 | AP-3.fix1 | `node --check` teamseat-Test ok; rot (7d471f5): 106 bestanden, 3 fehlgeschlagen (M1 a, b2, e); mit Implementierung (Patch `C:\tmp\ap3fix1-m1-impl.patch`) 107/2 – zwei BESTEHENDE Tests (Kick-Stand `GAME({takenTeams:[0]})` mit Fixture-`_rev 1`) widersprechen Vorgehen 1a; Gegenprobe mit diesen zwei Stellen auf `_rev: 3` (Testkopie außerhalb des Repos) 109/0. Implementierung zurückgenommen, G1–G4 und Browser nicht durchgeführt | blockiert (✗) | Opus-Agent |
 | 2026-12-16 | AP-3.fix1 (Abschluss) | Nach Freigabe: `node --check` game-session.js, quizpfad.js, labyrinth.js, leiterspiel.js ok; Inline-Skripte aller 11 geänderten HTML parsen (QuizPfad 3/3, 2/2, 2/2; Labyrinth 2/2, 0/0, 1/1; Leiterspiel 2/2, 2/2; Schiffeversenken 3/3, 2/2, 2/2); grün (8351d4e) `node tests/run-tests.js` 109/109; Guard byte-gleich. Testserver nach Sync (L=localhost, S1=127.0.0.1, JS-Cache per `fetch(…,{cache:'reload'})` + neue `?v=`): **M1 Leiterspiel** JT5E: Schülerseite neu geladen, nach ~2 s Gruppe 1 gewählt, 72 s beobachtet → `ls_myteam_JT5E`=0 durchgehend, Server `takenTeams` [0], Warte-Screen; gezielter Aufruf `seat.check` mit Altstand (`_rev` 2 < 3, ohne eigene Id) → `started`, Sitz bleibt; **G4** Startreihe gewürfelt, „Spiel starten“ → `takenTeams` [] → [0], Punkt + ✕ nach < 1 s (vorher erst mit SSE-Stand); **T5** F5 → direkt `screen-game`, Team 0; **T3** ✕ → Server [] (rev 5), S1 nach 16 s Meldung → Teamwahl, Schlüssel weg; **T4** `confirmQuit` → Server setup, [] , rc 1; S1 → `view.html` ohne Code, Schlüssel weg. **M1 QuizPfad** YGUY: neu geladen, sofort Team 1 gewählt, 64 s beobachtet → `qp_myteam_YGUY`=0, `screen-game` durchgehend; L Punkt + ✕; **T5** F5 → direkt Team; **T3** ✕ → Server [] , S1 nach 18 s Teamwahl, Schlüssel weg; **T4** Reset (`startGame` auf laufendem Spiel) → Server [] , rc 2; S1 → `view.html` Code-Eingabe. **G1** QuizPfad + Schiffeversenken (Live-Skript mit Kern-Objekt geprüft): Spiel erstellen, in Liste, `_gsEnter` (Screen, Banner, `?code=`), Löschen → Liste/Registry/localStorage ohne Eintrag. **Labyrinth** Y47Y: Reset (`resetGameToSetup`) leert `takenTeams` [0,1] → [] (rc 1); **G3** gezielt mit `GameSync.mutate`→`null`: Rückfall-Save → Server `takenTeams` [] , phase setup, rc 2. Testspiele JT5E, YGUY, Y47Y, DARU, CLUR gelöscht, Schlüssel entfernt. Konsole: keine JS-Fehler (nur 409-CAS) | bestanden | Opus-Agent |
+| 2026-12-16 | AP-3.doc | Doku-AP; `node tests/run-tests.js` 109/109; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
