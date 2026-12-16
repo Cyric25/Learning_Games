@@ -33,10 +33,31 @@
  *   viewerFilter (false) · stripTakenTeams (true) · pollMs (1000) · sseRetryMs (10000)
  *   defaultTitle
  *
- * Folgt in späteren APs: gsCreateSelector (AP-1.4), Session-Guard +
- * gsCreateTeamSeat (AP-1.5), gsCreateRoster (AP-4.1).
- * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2; Tests:
- * tests/game-session.storage.test.js (node tests/run-tests.js).
+ * Spielwähler gsCreateSelector(cfg) — Lehrkraft-Startscreen auf dem kanonischen Markup
+ * (#game-selector.gs-screen, #gs-game-list, #gs-code-input, #gs-join-error):
+ *   const selector = gsCreateSelector({
+ *     storage: _qpCore,                              // Pflicht: Ergebnis von gsCreateStorage
+ *     viewUrl: c => 'view.html?code=' + c,           // Ziel von joinAsStudent
+ *     pageUrl: c => 'index.html' + (c ? '?code=' + c : ''),
+ *     statusLabels: { playing:'🟢 Läuft', finished:'🏁 Beendet' },  // Rest: '⚙ Setup'
+ *     createSkeleton: code => ({ meta:{gameCode:code,title:'QuizPfad',createdAt:new Date().toISOString()}, phase:'setup', … }),
+ *     onCreated: async (code, gs) => { … },          // Setup-Screen zeigen (+ selector.showCodeBanner())
+ *     onEnter:   async (code, gs) => { … },          // Screen wählen, rendern, abonnieren
+ *     showScreen: id => showScreen(id),              // optional, sonst globales showScreen
+ *     confirmDelete: code => confirm('…'),           // optional
+ *     onReset: () => { sub && sub.unsubscribe(); },  // optional, vor resetToSelector
+ *     defaultTitle: 'QuizPfad', dateOptions: {…}, bannerLinks: [{label, url: code => …}]  // optional
+ *   });
+ *   Methoden: show() · create() · enter(code) · remove(code) · joinAsStudent() ·
+ *             showCodeBanner() · resetToSelector()
+ * Die öffentlichen Namen bleiben im Spiel als Function Declarations, die nur delegieren
+ * (Hoisting, onclick-Handler): async function createNewGame(){ return selector.create(); },
+ * function joinAsStudent(){ selector.joinAsStudent(); }, window._gsEnter = _gsEnter; usw.
+ * Das Lehrermodus-Gate (body.teacher) bleibt im Markup/CSS des Spiels.
+ *
+ * Folgt in späteren APs: Session-Guard + gsCreateTeamSeat (AP-1.5), gsCreateRoster (AP-4.1).
+ * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2/4.3; Tests:
+ * tests/game-session.storage.test.js, tests/game-session.selector.test.js (node tests/run-tests.js).
  * ========================================================================== */
 
 /** Storage-Fabrik: Code, save/load, CAS-mutate, Registry, SSE/Polling, localStorage-Fallback. */
@@ -271,6 +292,126 @@ function gsCreateStorage(cfg) {
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
         }
       };
+    }
+  };
+  return api;
+}
+
+/** Spielwähler (Lehrkraft-Startscreen): Spielliste, Code-Beitritt, Neu/Öffnen/Löschen, Code-Badge. */
+function gsCreateSelector(cfg) {
+  cfg = cfg || {};
+  const storage = cfg.storage;
+  if (!storage || typeof storage.loadGamesRegistry !== 'function') {
+    throw new Error('gsCreateSelector: storage (Ergebnis von gsCreateStorage) fehlt');
+  }
+  const viewUrl = typeof cfg.viewUrl === 'function' ? cfg.viewUrl : c => 'view.html?code=' + c;
+  const pageUrl = typeof cfg.pageUrl === 'function' ? cfg.pageUrl : c => 'index.html' + (c ? '?code=' + c : '');
+  const statusLabels = cfg.statusLabels || { playing: '🟢 Läuft', finished: '🏁 Beendet' };
+  const defaultTitle = cfg.defaultTitle || 'Spiel';
+  const dateOpts = cfg.dateOptions || { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' };
+  const bannerLinks = Array.isArray(cfg.bannerLinks) && cfg.bannerLinks.length
+    ? cfg.bannerLinks : [{ label: 'Link ↗', url: viewUrl }];
+  const TTL_MS = 24 * 3600000; // Auto-Cleanup der Spiele (api.php): 24 h nach letztem Update
+
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const screen = id => {
+    if (typeof cfg.showScreen === 'function') cfg.showScreen(id);
+    else if (typeof showScreen === 'function') showScreen(id);
+  };
+  const confirmDelete = typeof cfg.confirmDelete === 'function'
+    ? cfg.confirmDelete : code => confirm('Spiel ' + code + ' wirklich löschen?');
+
+  const api = {
+    /** Spielwähler-Screen zeigen und Kartenliste aus der Registry rendern. */
+    async show() {
+      screen('game-selector');
+      const list = document.getElementById('gs-game-list');
+      list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
+      const registry = await storage.loadGamesRegistry();
+      const entries = Object.entries(registry || {});
+      if (entries.length === 0) { list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>'; return; }
+      entries.sort((a, b) => (b[1].updatedAt || b[1].createdAt || '').localeCompare(a[1].updatedAt || a[1].createdAt || ''));
+      list.innerHTML = entries.map(([code, info]) => {
+        const statusLabel = statusLabels[info.status] || '⚙ Setup';
+        const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT', dateOpts) : '';
+        const ts = info.updatedAt || info.createdAt;
+        let expiryHint = '';
+        if (ts) {
+          const rem = TTL_MS - (Date.now() - new Date(ts).getTime());
+          if (rem > 0) { const h = Math.floor(rem / 3600000), m = Math.floor((rem % 3600000) / 60000); expiryHint = ` · ${h}h ${m}m übrig`; }
+        }
+        const c = esc(code);
+        return `<div class="gs-game-card" onclick="window._gsEnter('${c}')">
+      <div class="gs-game-code">${c}</div>
+      <div class="gs-game-info">
+        <div class="gs-game-title">${esc(info.title || defaultTitle)}</div>
+        <div class="gs-game-meta">${statusLabel} · ${date}${expiryHint}</div>
+      </div>
+      <div class="gs-game-actions">
+        <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${c}')">✕</button>
+      </div>
+    </div>`;
+      }).join('');
+    },
+
+    /** Schüler: Code aus #gs-code-input prüfen und zur Schüleransicht navigieren. */
+    joinAsStudent() {
+      const input = document.getElementById('gs-code-input');
+      const errEl = document.getElementById('gs-join-error');
+      const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (errEl) errEl.textContent = '';
+      if (!code || code.length < 4) { if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.'; return; }
+      window.location.href = viewUrl(code);
+    },
+
+    /** Lehrkraft: neues Spiel anlegen (Code + Skeleton speichern), dann onCreated. */
+    async create() {
+      const code = storage.generateCode();
+      storage.setCode(code);
+      const gs = typeof cfg.createSkeleton === 'function' ? cfg.createSkeleton(code) : { meta: { gameCode: code, title: defaultTitle, createdAt: new Date().toISOString() }, phase: 'setup' };
+      await storage.save(gs);
+      window.history.replaceState({}, '', pageUrl(code));
+      if (typeof cfg.onCreated === 'function') await cfg.onCreated(code, gs);
+      return code;
+    },
+
+    /** Lehrkraft: bestehendes Spiel öffnen; fehlt es, Hinweis + Spielwähler. */
+    async enter(code) {
+      storage.setCode(code);
+      const gs = await storage.load(code);
+      if (!gs) { alert('Spiel nicht gefunden.'); await api.show(); return; }
+      window.history.replaceState({}, '', pageUrl(code));
+      if (typeof cfg.onEnter === 'function') await cfg.onEnter(code, gs);
+    },
+
+    /** Lehrkraft: Spiel nach Rückfrage löschen, Liste neu rendern. */
+    async remove(code) {
+      if (!confirmDelete(code)) return;
+      await storage.deleteGame(code);
+      await api.show();
+    },
+
+    /** Fixiertes Code-Badge unten rechts (einmalig; danach nur .code-val aktualisieren). */
+    showCodeBanner() {
+      const code = storage.getCode(); if (!code) return;
+      const existing = document.getElementById('code-banner');
+      const val = existing && existing.parentNode ? existing.querySelector('.code-val') : null;
+      if (val) { val.textContent = code; return; }
+      const b = document.createElement('div');
+      b.id = 'code-banner';
+      b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1a2744);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;';
+      b.innerHTML = '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
+        bannerLinks.map(l => '<a href="' + l.url(code) + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">' + l.label + '</a>').join('');
+      document.body.appendChild(b);
+    },
+
+    /** Zurück zum Spielwähler: onReset (z. B. Abo beenden), Code löschen, URL, Banner weg. */
+    async resetToSelector() {
+      if (typeof cfg.onReset === 'function') cfg.onReset();
+      storage.setCode(null);
+      window.history.replaceState({}, '', pageUrl(null));
+      const banner = document.getElementById('code-banner'); if (banner) banner.remove();
+      await api.show();
     }
   };
   return api;
