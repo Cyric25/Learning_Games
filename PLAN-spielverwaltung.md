@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.2 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.3 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -980,7 +980,7 @@ Skeleton-State) gehen in `onEnter`/`createSkeleton`/`onCreated`.
 
 ### AP-2.3: Team-Beitritt/Kick Schiffeversenken auf `gsCreateTeamSeat`
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-2.2
@@ -999,14 +999,21 @@ Guard-Aufbau (`sgCreateGuard` ~Z. 452) in `schiffeversenken/view.html` sowie
 **Hinweis aus AP-1.rev:** `seat.claim` liefert bei belegtem Team `false` ohne Stand → selbst `load()` und Teamliste neu zeichnen; immer zuerst `seat.join(code)` (Review G3, G5).
 
 **Akzeptanzkriterien:**
-- [ ] Volle Testmatrix T1–T8 bestanden (Phasen-Integrationstest).
-- [ ] Keine eigene takenTeams-Lese-/Schreiblogik mehr in `view.html` außer Rendering.
-- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+- [x] Volle Testmatrix T1–T8 bestanden (Phasen-Integrationstest).
+- [x] Keine eigene takenTeams-Lese-/Schreiblogik mehr in `view.html` außer Rendering.
+- [x] Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - Inline-Skripte parsen; Testmatrix; Regressionscheck: Smoke aller anderen 7 Spiele (unverändert).
 
 **Übergabenotiz:**
+- Commit 2e5e980. Geändert: `schiffeversenken/view.html` (101 Zeilen Diff, netto −25) und `schiffeversenken/index.html` (nur `kickTeam` + `const seat`). Keine anderen Dateien, Kern/Tests unverändert.
+- **view.html:** `createSessionGuard`/`sessionGuard` entfallen; stattdessen `const seat = gsCreateTeamSeat({storage:_bsCore, exclusive:true, savedKey:c=>'bs_myteam_'+c, guard:{isStarted, loginUrl:'view.html', onKick (gleiche UI-Aufräumarbeit wie vorher), showMessage}})`. `doJoin`: `seat.join(code)` + `seat.check(state)`; `enterStartedGame`: `seat.reconnect(gameCode,state)` (ersetzt die handgeschriebene stillOurs-Logik); `selectTeam`: `seat.claim` – bei `false` (belegt) oder `null` (Fehler) frisch `BsStorage.load` (Fallback `stateHint`) + `showTeamSelect`; `onRemoteUpdate`: ein `seat.check(data)` ersetzt Guard-Prüfung und takenTeams-Kick-Erkennung ('kicked'/'waiting'/'lost-seat'; Reihenfolge Guard → Kick wie vorher, der „gerade gestartet“-Zweig liegt jetzt nach der Kick-Prüfung, was bei `myTeamId===null` gleichwertig ist). `handleKicked` behält UI-Teil (Meldung, 1500-ms-Timer, Re-Subscribe) + `seat.forget`. `showTeamSelect` (Rendering) unverändert, `myTeamId` bleibt als Spielvariable. Meldungen, Zeiten, Schlüssel `bs_myteam_<CODE>` unverändert; Solo-Modus nutzt keinen Sitz.
+- **index.html:** `kickTeam` ruft `seat.release(BsStorage.getCode(), teamId)` (eigener Sitz ohne Guard, `savedKey` gesetzt); Reset-Pfad (`sgMarkReset` + `mutate`) blieb unverändert.
+- **WICHTIG für Folge-APs (3.2, 3.4, 3.7, 5.3, 5.4):** `gsCreateTeamSeat` braucht als `storage` den **Kern** (`_bsCore`, Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`BsStorage.mutate(code,fn,tries)`). Mit dem Wrapper schlug `claim` still fehl (HTTP 400 „invalid code“, Ergebnis `null`, Teamliste bleibt unverändert) – im Test sofort aufgefallen. Der Kern-Name ist als Top-Level-`const` aus `shared.js` global erreichbar.
+- Lehrkraft-Fenster nach Codeänderung neu laden (alte Seite hält die alte Seat-Konfiguration).
+- **Tests:** `node --check` n/a (nur HTML); Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync, L=localhost (tab-1), S1=127.0.0.1 (tab-5), S2=localhost (tab-3), B=board.html. Spiel WATS neu erstellt. **T1** S1 gibt Code im Spielwähler ein → view.html; S1 und S2 zeigen vor Start „⏳ Warte auf den Spielstart…“; nach Start (L `startGame()`) erscheint bei beiden nach ~30 s (SSE-Pufferung) die Teamwahl ✓. **Race:** beide Geräte klicken zur gleichen Millisekunde-Marke (±14 ms) „Team Blau“ → Server `takenTeams` [0]; S2 gewinnt (Spielansicht, `bs_myteam_WATS`=0), S1 sieht Blau „belegt“ (disabled) ✓. Zusätzlich im selben Tab 3 gleichzeitige `claim` auf Team Rot von zwei Sitzen → genau einer gewinnt (`[Stand, false, false]`), Server [0,1]. (Konsole: erwartete 409-CAS-Konflikte.) **T2** Blau belegt bei S1 (disabled „belegt“), L zeigt 2 grüne Punkte/2 Kick-Buttons ✓. **T3** ✕ bei Rot → Server [0]; S1 zeigt nach ~19 s (Polling/SSE) „Du wurdest vom Spielleiter getrennt…“, nach 1,5 s Teamwahl, `bs_myteam_WATS` weg, Rot wieder frei und wählbar ✓. **T4** Reset (`showScreen('setup-screen'); startGame()`): Server `takenTeams` [] / resetCount 1; S1 und S2 landen auf `view.html` ohne Code (Code-Eingabe), Schlüssel weg ✓. **T5** F5 bei S1 (Team Rot) → direkt wieder Spielansicht „Team Rot“ ✓. **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen, view.html wartet, nach Start per localStorage Teamwahl + Claim (takenTeams [0], `bs_myteam_VDX7`), Liste zeigt Spiel, Punkt + Kick (takenTeams []), Löschen entfernt `bs_gs_VDX7` ✓ (`file://` selbst nicht steuerbar; Kernpfad durch Kern-Tests). **T7** Bestand 4AHM (Datei mit alter Version angelegt): veralteter Schlüssel + leeres takenTeams → Schlüssel verworfen, Teamwahl; Blau gewählt, F5 → Reconnect ohne Wahl ✓. **T8** WATS löschen: Liste/Registry ohne Eintrag, `WATS.json` fehlt ✓. Board lädt (Spielstand, Teams) ✓. Konsole: keine JS-Fehler (nur Netzwerkmeldungen: 409 CAS, 404 favicon, absichtlich verweigertes api.php offline; 400er stammen aus dem ersten Versuch mit dem Wrapper vor der Korrektur).
+- Hinweise Phase 3: `seat.check` liefert 'lost-seat' nur bei `myTeamId`-Kopplung über `claim`/`reconnect` – das Spiel muss danach `myTeamId` selbst setzen. Testserver-Spiele WATS gelöscht; BQ6L/4AHM bleiben. Offene Punkte: keine.
 
 ---
 
@@ -1783,7 +1790,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.doc | Doku Phase 1 | sonnet | ☑ | AP-1.fix1 | Commit 020f19a; Merge/ZIP durch Orchestrator offen |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit 4c745eb; BsStorage 9 Z. Wrapper |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☑ | AP-2.1 | Commit 3c206bd; `gsCreateSelector` mit `renderBanner` + `bannerStyle:null` |
-| AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ◐ | AP-2.2 | |
+| AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☑ | AP-2.2 | Commit 2e5e980; `storage: _bsCore` (nicht Wrapper) |
 | AP-2.rev | Review Phase 2 | opus | ☐ | AP-2.1–2.3 | |
 | AP-2.doc | Doku Phase 2 | sonnet | ☐ | AP-2.rev | |
 | AP-3.1 | QuizPfad Storage | sonnet | ☐ | AP-2.doc | |
@@ -1827,6 +1834,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
 | 2026-12-16 | AP-2.1 | `node --check shared.js` ok; Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync, L=localhost, S1=127.0.0.1, S2=localhost (anderer Tab), B=board.html: **T1** Spiel YSMD erstellt (Liste, Banner „Spielcode: YSMD“, Registry), S1 gibt Code im Selector ein → view.html, „⏳ Warte auf den Spielstart…“ ✓; **T2** Blau belegt (disabled „belegt“) bei S2, L grüner Punkt ✓; **T3** ✕ bei Blau → `takenTeams` [1], S1 zurück in Teamwahl, `bs_myteam_4AHM` weg ✓; **T4** Reset (startGame auf laufendem Spiel): Server `takenTeams` [] / resetCount 1, S1+S2 landen nach ~30 s (SSE-Pufferung Testserver) auf Code-Eingabe, myteam-Schlüssel weg ✓; **T5** F5 bei S1 → direkt wieder Team Blau ✓; **T6** Offline per Node-Static-Server (kein api.php): Spiel V9ZT erstellt, nach Reload in Liste, bs_gs_V9ZT ✓ (file:// selbst nicht per Werkzeug steuerbar); **T7** Altstände 4AHM (mit alter Version angelegt, Team Blau belegt, bs_myteam gesetzt) und BQ6L: laden unverändert, S1 Reconnect ohne Wahl, L zeigt Punkt ✓; **T8** YSMD löschen → Liste/Registry ohne Eintrag, `YSMD.json` fehlt (nur .lock) ✓; Board zeigt Spielstand ✓. Schnelle Sync: MC-Antwort S1 → L 43 ms (Poll 500 ms). Konsole: keine JS-Fehler (nur Netzwerkmeldungen der Offline-Attrappe/404 favicon) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-2.2 | Inline-Skripte `schiffeversenken/index.html` parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync: Vorher/Nachher-Vergleich Karten-HTML + `#code-banner` identisch; **T1** Spiel erstellt (Liste, Registry, Inline-Banner „Spielcode: … (klicken zum Kopieren)“, Kopieren ohne Fehler), S1 (127.0.0.1) Code „ab1“ → Fehlertext, „2PNZ“ → `view.html` „⏳ Warte auf den Spielstart…“ ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, localStorage ✓, Löschen ✓; **T8** Löschen auf Testserver: Liste/Registry/Datei weg ✓. Konsole ohne JS-Fehler | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-2.3 | Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver (L/S1/S2/B): **T1** ✓, **Race** zwei Geräte gleichzeitig Team Blau → genau eines gewinnt (Server [0]), dazu 3 parallele claim im Tab → einer gewinnt, **T2** belegt/Punkt ✓, **T3** Kick → S1 Meldung + Teamwahl, Schlüssel weg ✓, **T4** Reset → Server takenTeams [] resetCount 1, S1/S2 auf Code-Eingabe ✓, **T5** F5-Reconnect ✓, **T6** Node-Static-Server ohne PHP (gestoppt) ✓, **T7** Bestand 4AHM ✓, **T8** Löschen ✓; Board lädt; Konsole ohne JS-Fehler. Fund: `storage` muss der Kern sein, nicht der Wrapper (behoben vor Commit) | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
