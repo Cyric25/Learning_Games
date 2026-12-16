@@ -45,9 +45,9 @@ Fertige Templates zum Kopieren — Platzhalter `Xxx`/`xxx`/`PREFIX` durch den Sp
 #game-screen       ← Spielfeld (spielspezifisch)
 ```
 
-Screens ohne Spielverwaltung (z.B. QuizPfad):
+Screens ohne Spielverwaltung (z.B. Memory, Einzelspieler):
 ```
-#setup-screen → #category-screen → #game-screen
+#setup-screen → #game-screen → #result-screen
 ```
 
 ---

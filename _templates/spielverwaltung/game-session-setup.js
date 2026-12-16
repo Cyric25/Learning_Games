@@ -33,10 +33,11 @@
 //   • Teamwahl nach Spielende vergessen (seat.forget), sonst Auto-Reconnect in Altspiel.
 //   • Freiwilliges Verlassen/Teamwechsel: seat.forget(code) UND seat.release(code, id),
 //     sonst bleibt der Platz für alle anderen gesperrt.
-//   • Roster-Spiele: Viewer-Id '*' (Tafel/vor Beitritt) bzw. eigene playerId setzen,
-//     BEVOR das erste Mal geladen/abonniert wird (viewerFilter:true).
-//   • Roster-Spiele nach Kick: erst sub.unsubscribe(), dann roster.forget (löscht die Viewer-Id);
-//     sonst pollt das Gerät danach ungefiltert und sieht Geheimfelder.
+//   • Roster-Spiele: Schülergerät lädt/abonniert NIE ohne Viewer-Id: Erst-Load mit gespeicherter
+//     playerId bzw. '*'; Abo erst nach erfolgreichem reconnect/join (dann eigene Id). reconnect
+//     mit Ergebnis null setzt die Viewer-Id auf null → sofort wieder setViewerId('*').
+//   • Roster-Spiele nach Kick: erst sub.unsubscribe(), dann roster.forget (löscht die Viewer-Id),
+//     dann setViewerId('*'); erneuter Beitritt (xxSubmitName) abonniert wieder.
 //   • Neue Runde braucht eine NEUE currentRound.num (Geheimfeld-Schutz in api.php).
 //   • Eigener localStorage-Präfix (lsKey/lsScanPrefix) pro Spiel, nie wiederverwenden.
 //   • api.php: neuen Prefix in $gameDirs eintragen (Verzeichnis + Titel), bei
@@ -85,6 +86,18 @@ function showScreen(id) {   // Beispiel; im Spiel existiert meist schon eine eig
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
 }
 
+// Gemeinsame Übernahme für onCreated UND onEnter: ohne gameState (und Abo) würde
+// z. B. xxStartGame direkt nach „Neues Spiel" mit TypeError scheitern.
+async function xxAdopt(code, gs, restore) {
+  gameState = gs;
+  resetCount = gs.resetCount || 0;                    // fortführen, nie wieder bei 0 beginnen
+  if (restore) { /* Spielspezifischen Zustand aus gs wiederherstellen (Kategorien, Board, Teams …) */ }
+  showScreen(gs.phase === 'playing' ? 'game-screen' : 'setup-screen');
+  selector.showCodeBanner();
+  if (xxSub) xxSub.unsubscribe();
+  xxSub = XxStorage.subscribe(code, s => { gameState = s; /* rendern */ });
+}
+
 const selector = gsCreateSelector({
   storage: _xxCore,                                   // Kern-Objekt, nicht der Wrapper
   viewUrl: c => 'view.html?code=' + c,
@@ -101,16 +114,8 @@ const selector = gsCreateSelector({
       usedQuestionIds: new Set(), activeCategoryIds: [], liveQuestion: null
     };
   },
-  onCreated: async () => { showScreen('setup-screen'); selector.showCodeBanner(); },
-  onEnter: async (code, gs) => {
-    gameState = gs;
-    resetCount = gs.resetCount || 0;                  // fortführen, nie wieder bei 0 beginnen
-    // Spielspezifischen Zustand aus gs wiederherstellen (Kategorien, Board, Teams …)
-    showScreen(gs.phase === 'playing' ? 'game-screen' : 'setup-screen');
-    selector.showCodeBanner();
-    if (xxSub) xxSub.unsubscribe();
-    xxSub = XxStorage.subscribe(code, s => { gameState = s; /* rendern */ });
-  },
+  onCreated: async (code, gs) => { await xxAdopt(code, gs, false); },
+  onEnter:   async (code, gs) => { await xxAdopt(code, gs, true); },
   onReset: () => { if (xxSub) { xxSub.unsubscribe(); xxSub = null; } }
 });
 
@@ -259,28 +264,44 @@ function xxStartRound(gs) {
 }
 
 // ── Schülergerät (view.html) ──
+// Regel: dieses Gerät lädt/abonniert NIE ohne Viewer-Id (eigene playerId oder '*').
+// Abo erst nach erfolgreichem reconnect/join (Muster just-one/js/play.js).
+function xxPlayStartSub(code) {
+  if (xxSub) xxSub.unsubscribe();
+  xxSub = XxStorage.subscribe(code, xxOnRosterUpdate);   // Viewer-Id steht (reconnect/join)
+}
 async function xxPlayEnter(code) {
   _xxCore.setCode(code);
   // Viewer-Id VOR dem ersten Laden: gespeicherte playerId, sonst Sentinel '*'
   _xxCore.setViewerId(roster.saved(code) || '*');
   const gs = await XxStorage.load(code);
-  xxSub = XxStorage.subscribe(code, xxOnRosterUpdate);
-  if (gs) xxOnRosterUpdate(gs);
+  if (!gs) { /* „Spiel nicht gefunden" */ return; }
+  if (roster.reconnect(code, gs)) {                   // gültige Id → setViewerId(Id)
+    xxOnRosterUpdate(gs);
+    xxPlayStartSub(code);
+  } else {
+    // reconnect(null) setzt die Viewer-Id auf null → sofort wieder '*'; KEIN Abo vor dem Beitritt
+    _xxCore.setViewerId('*');
+    /* Namenseingabe zeigen */
+  }
 }
 function xxOnRosterUpdate(state) {
   if (roster.me() && roster.isKicked(state)) {        // Kick-Erkennung zuerst
-    // ERST den Sync beenden, DANN forget: forget löscht die Viewer-Id; ein weiterlaufendes
-    // Poll/SSE würde danach UNGEFILTERT laden (Geheimwort/Rollen sichtbar). Alternative:
-    // nach forget _xxCore.setViewerId('*') setzen, falls der Sync weiterlaufen muss.
+    // ERST den Sync beenden, DANN forget (löscht die Viewer-Id), danach '*': so lädt dieses
+    // Gerät nie ungefiltert (Geheimwort/Rollen).
     if (xxSub) { xxSub.unsubscribe(); xxSub = null; }
     roster.forget(_xxCore.getCode());                 // Schlüssel weg, Viewer-Id weg
-    /* Meldung, zurück zur Namenseingabe (danach neu: setViewerId('*') + load/subscribe) */ return;
+    _xxCore.setViewerId('*');
+    /* Meldung, zurück zur Namenseingabe (erneuter Beitritt: xxSubmitName abonniert wieder) */ return;
   }
-  if (!roster.me()) roster.reconnect(_xxCore.getCode(), state);   // Id | null
   /* rendern */
 }
 async function xxSubmitName(name) {
   const code = _xxCore.getCode();
   roster.playerId(code);                              // legt die Id an / holt sie
-  return roster.join(code, String(name).trim().slice(0, 30));   // setViewerId vor dem Laden; Stand | null
+  const ns = await roster.join(code, String(name).trim().slice(0, 30));   // setViewerId vor dem Laden; Stand | null
+  if (!ns) { /* „Beitritt fehlgeschlagen" */ return null; }
+  xxOnRosterUpdate(ns);
+  xxPlayStartSub(code);                               // erst jetzt, mit eigener Id
+  return ns;
 }

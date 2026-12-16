@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.2 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.fix1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -2123,7 +2123,7 @@ Codenames unberührt)? Nur lesend.
 
 ### AP-6.fix1: Korrekturen aus der Gesamtabnahme
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-6.rev
@@ -2138,13 +2138,22 @@ und abonniert wie `onEnter`), G2 (`_templates/README.md`, falsches Beispiel).
 - `_templates/spielverwaltung/game-session-setup.js`, `_templates/README.md`
 
 **Akzeptanzkriterien:**
-- [ ] Vorlage mit `tests/helpers/fake-env.js` ausgeführt: kein GET/SSE ohne `playerId` auf der Roster-Schülerseite vor, nach und ohne Beitritt; nach dem Beitritt läuft das Abo mit der eigenen Id.
-- [ ] Anlegen → Start ohne Neuladen funktioniert, Beitritte kommen bei der Lehrkraft an.
+- [x] Vorlage mit `tests/helpers/fake-env.js` ausgeführt: kein GET/SSE ohne `playerId` auf der Roster-Schülerseite vor, nach und ohne Beitritt; nach dem Beitritt läuft das Abo mit der eigenen Id.
+- [x] Anlegen → Start ohne Neuladen funktioniert, Beitritte kommen bei der Lehrkraft an.
 
 **Tests:**
 - `node --check`, Probelauf im Temp-Ordner, Kern-Tests.
 
 **Übergabenotiz:**
+- M1: Roster-Schülerseite (`xxPlayEnter`/`xxSubmitName`/`xxOnRosterUpdate`) lädt nur mit gespeicherter Id oder `'*'`; Abo erst nach erfolgreichem `reconnect`/`join` (Hilfsfunktion `xxPlayStartSub`). Bei `reconnect === null` wird die Viewer-Id sofort wieder auf `'*'` gesetzt, kein Abo vor dem Beitritt. Nach Kick: Sync beenden, `forget`, `setViewerId('*')`; erneuter Beitritt abonniert wieder.
+- M2: `onCreated`/`onEnter` rufen gemeinsame Hilfsfunktion `xxAdopt(code, gs, restore)` (gameState, resetCount, Screen, Abo).
+- G2: README-Beispiel „ohne Spielverwaltung“ ist jetzt Memory (`#setup-screen → #game-screen → #result-screen`); QuizPfad hat Spielverwaltung.
+- Falle-Kommentare im Kopf der Vorlage angepasst. Nur `_templates/` und Plan geändert.
+
+**Testprotokoll:**
+- Probelauf (Temp-Ordner `C:/tmp/fix1probe/probe.js`, Vorlage mit `viewerFilter:true`, `fake-env.js`, simulierter Server): alle GET- und SSE-URLs der Roster-Schülerseite enthalten `playerId` in den Fällen neues Gerät wartet (kein Abo), Beitritt (SSE mit eigener Id), gespeicherte Id gültig, gespeicherte Id ungültig (kein Abo, Schlüssel gelöscht), Kick (0 Requests danach), erneuter Beitritt.
+- Team-Teil: `selector.create()` → `xxStartGame` ohne Neuladen (phase playing), Beitritt per `seat.claim` kommt über SSE bei der Lehrkraft an (`takenTeams [0]`), `xxResetGame` (resetCount erhöht, takenTeams leer), Spielende gespeichert.
+- `node --check` ok, `node tests/run-tests.js`: 168 bestanden, 0 fehlgeschlagen.
 
 ---
 
@@ -2389,7 +2398,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☑ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
 | AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
-| AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ◐ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
+| AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.fix1 | |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
