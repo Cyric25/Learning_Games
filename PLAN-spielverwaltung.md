@@ -1645,7 +1645,7 @@ Wie AP-4.3 für `hochstapler/` (`HsStorage`, Prefix `hs-`, `hs_gs_`,
 
 ### AP-4.rev: Unabhängiges Review Phase 4
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-4.1 … AP-4.4
@@ -1656,10 +1656,51 @@ jeder GET-/SSE-/POST-URL; kein Pfad, über den ein gefiltertes Gerät einen
 ungefilterten Stand erhält; `_sanitizeState`-Verhalten identisch. Nur lesend.
 
 **Akzeptanzkriterien:**
-- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+- [x] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
 
 **Tests:**
 - entfällt.
+
+**Übergabenotiz:**
+(Orchestrator, aus dem Bericht des Opus-Review-Agenten, 2026-12-16; nur lesend.) 141/141, `node --check` + Inline-Parse aller 9 Roster-Seiten ok. Keine Regression: jeder GET/SSE/POST/Poll eines beigetretenen Geräts trägt `playerId`, Tafel `'*'` vor dem ersten Laden, Wrapper verhaltensgleich, `vote-shared.js`/`api.php`/`board.js` unverändert, AP-4.1 hat am Kern nur `gsCreateRoster` angehängt. Browser-Kurzmatrix Just One/Insider/Hochstapler bestanden (Filter je Rolle, Geheimfeld-Schutz bei Schüler-`mutate`, Kick, F5, Löschen, 3 parallele Beitritte, Kick während Abstimmung).
+- **Kritisch:** keine.
+- **M1 (mittel, Altbefund):** `enterCode` in `just-one/js/play.js`, `insider/js/play.js`, `hochstapler/js/play.js` lädt ohne gespeicherte Id ungefiltert (Geheimwort im Speicher vor dem Beitritt). → AP-4.fix1: `setViewerId(storedId || '*')`.
+- **G1 (Altbefund):** Kick eines von 2 Hochstaplern → `protectSecretRoundFields` stellt `impostorIds` wieder her („Geist", kosmetisch: „(entfernt) & Dora" im Ergebnis). Lösung braucht `api.php` (Schutz nur für gefilterte Viewer) oder Spiellogik-Entscheidung → offen, für Phase 6/eigene Entscheidung vorgemerkt.
+- **G2 (Altbefund):** gekicktes Gerät kann per manuellem Aufruf ungefiltert `votes["null"]` schreiben. → AP-4.fix1: `if (!myPlayerId) return;` in `submitVote`/`submitClue`.
+- **G3 (Altbefund):** `playerId` ungeescapt in `onclick` (Lehrkraft-Chips, Abstimmungsbuttons) → Härtung Phase 6.
+- **G4:** Re-Join speichert den gefilterten Stand (Just One ohne Geheimfeld-Schutz); über UI nicht erreichbar, vermerkt.
+- **G5:** Testlücken Roster (`kick` ohne Code, `reconnect` mit anderem Code setzt Grenze zurück, `_rev` 0/String, `me()` nach fehlgeschlagenem `join`) → AP-4.fix1 optional.
+- Grundsätzlich: Der Viewer-Filter schützt nur vor ehrlichen Clients (ohne `playerId` liefert der Server den vollen Stand – Lehrkraft-Pfad ohne Authentifizierung). In AP-4.doc dokumentieren.
+
+---
+
+### AP-4.fix1: Korrekturen aus Review Phase 4
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-4.rev
+
+**Ziel & Kontext:**
+Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (ungefilterter erster Load vor dem Beitritt), G2 (gekicktes Gerät schreibt), G5 (fehlende Roster-Tests). Kein `api.php`, kein Datenformat.
+
+**Betroffene Dateien:**
+- `just-one/js/play.js`, `insider/js/play.js`, `hochstapler/js/play.js` (+ `?v=` der Einbindung erhöhen)
+- `tests/game-session.roster.test.js` (nur ergänzen)
+- Plan, Datei-Map
+
+**Vorgehen:**
+1. M1: in `enterCode` vor dem ersten Laden `setViewerId(gespeicherteId || '*')`; `reconnect`/`join` setzen danach wie bisher die echte Id bzw. `null`. Nach `forget` (Kick) beim erneuten `enterCode` ebenso `'*'`.
+2. G2: `if (!myPlayerId) return;` (bzw. Roster-`me()`) am Anfang aller Schüler-Schreibaktionen (`submitVote`, `submitClue`, …).
+3. G5: zusätzliche Tests für die in AP-4.rev genannten Lücken (müssen gegen den heutigen Kern grün sein; deckt ein Test einen echten Fehler auf → Status ✗, berichten).
+
+**Akzeptanzkriterien:**
+- [ ] Netzwerk: erster Load eines neuen Geräts (ohne gespeicherte Id) trägt `playerId=*`, Antwort ohne Geheimfelder; Beitritt, F5, Kick funktionieren wie vorher (alle drei Spiele).
+- [ ] Gekicktes Gerät schreibt nichts mehr.
+- [ ] `node tests/run-tests.js` grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Parse, Testserver nach Sync (JS-Cache umgehen): je Spiel neues Gerät mitten in der Runde öffnen → Netzwerkantwort prüfen, beitreten, F5, Kick.
 
 **Übergabenotiz:**
 
@@ -2016,8 +2057,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.2 | Just One auf Kern | sonnet | ☑ | AP-4.1 | Commit ffeefc3; `JoStorage` 12 Z. Wrapper, `_joCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`jo_playerId_`) |
 | AP-4.3 | Insider auf Kern | sonnet | ☑ | AP-4.2 | Commit e5a9729; `InStorage` 12 Z. Wrapper, `_inCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`in_playerId_`, `onJoin`/`onKick`) |
 | AP-4.4 | Hochstapler auf Kern | sonnet | ☑ | AP-4.3 | Commit 6b9630a; `HsStorage` 12 Z. Wrapper, `_hsCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`hs_playerId_`, `turnOrder:false`, `onKick`) |
-| AP-4.rev | Review Phase 4 | opus | ◐ | AP-4.1–4.4 | |
-| AP-4.doc | Doku Phase 4 | sonnet | ☐ | AP-4.rev | |
+| AP-4.rev | Review Phase 4 | opus | ☑ | AP-4.1–4.4 | 0 kritisch, keine Regression; M1/G2/G5 → AP-4.fix1, G1/G3 offen |
+| AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ◐ | AP-4.rev | |
+| AP-4.doc | Doku Phase 4 | sonnet | ☐ | AP-4.fix1 | |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
@@ -2061,6 +2103,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-4.2 | `node --check` shared/game/play ok; Inline-Skripte index 1/1, view 1/1, board 1/1 parsen; `node tests/run-tests.js` 141/141. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`, B=board.html), JS-Cache per `fetch(…,{cache:'reload'})` umgangen. **T7** Altstand T7JO (VOR Sync mit altem Code per API: laufend, Runde `collecting`, Spieler Anna=Rater/Ben/Cara, `jo_playerId_T7JO` gesetzt): L öffnet unverändert (Spielwähler-Karte „🟢 Läuft · Datum ohne Jahr“, kein Ablaufhinweis), S1 (Ben) reconnectet direkt in die Runde und sieht das Geheimwort, S2 (Anna=Rater) sieht es nicht; **Viewer-Filter** Netzwerk: GET/SSE mit `&playerId=<Id>` bzw. `*` (Tafel); Antworten für Rater, `*` und gepufferte SSE-Nachrichten ohne `secretWord`, für Hinweisgeber und Lehrkraft mit; **Runde komplett** (Altstand): Hinweise Ben „Obst“ + Cara „obst" → beide als Duplikat gestrichen, L stellt einen wieder her → „Freigeben (1 Hinweis)“ → Rater-Ansicht mit Hinweis, „Richtig“ → Wort für alle sichtbar. **T1** neues Spiel QXLA (Liste, Inline-Banner, URL, Lobby, Code-Eingabe „ab1“ → Fehlertext), S1/S2/Tafel-Tab treten per Code-Eingabe + Namen bei (Dora/Emil/Fritz, `p-…`-Id gespeichert), Lobby zeigt alle drei, Runde gestartet; **T5** F5 bei Dora (Rater) → gleiche Id, direkt in der Runde, kein Geheimwort im Speicher; **Tafel** zeigt nur „Dora rät“; **T3** Kick Fritz mitten in der Runde → `players` + `turnOrder` ohne Fritz, Hinweis von Emil bleibt erhalten, Fritz-Gerät: Kick-Meldung → Namensscreen, `jo_playerId_QXLA` + Viewer-Id weg; Kick der Rater:in Dora → `currentRound` null, Gerät wie Fritz; **T8** Löschen per Spielwähler: Karte weg, Server-Datei gelöscht, localStorage-Eintrag weg; **Polling-Fallback (M6)** mit abgeschaltetem EventSource: Beitritt, 4,5 s Ruhe → 1 Callback, danach Serveränderung (Runde gestartet) nach ≤ 2,5 s angezeigt (2 Callbacks gesamt, kein Re-Render im Leerlauf); **T6** Node-Static-Server mit abgebrochener Verbindung für `api.php` (Port 8098, danach gestoppt): `checkServer()` false, Spiel erstellen → Liste (localStorage-Fallback), Banner, Beitritt eines zweiten Tabs (Name mit `<b>` wird roh gespeichert, Klemmung erst beim Laden durch `sanitize`, wie vorher), Kick, Löschen ohne JS-Fehler (nur erwartete Ressourcen-Fehler der abgebrochenen api-Aufrufe); Konsole auf allen Online-Tabs ohne JS-Fehler (409-CAS-Konflikte anderer Spiele-Tabs aus früheren Seitenladungen). Testspiele QXLA, T7JO, POLL, Y42P, N2JY gelöscht | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-4.3 | `node --check` shared/game/play ok; Inline-Skripte index 1/1, view 1/1, board 1/1 parsen; `node tests/run-tests.js` 141/141. Testserver (L=localhost, S1=127.0.0.1, S2/S3/S4=`s2/s3/s4.localhost`, B=board.html), JS-Cache per `fetch(…,{cache:'reload'})` umgangen. **T7** Altstand T7IN (VOR Sync mit altem Code per API: laufend, Runde `questioning`, 4 Spieler, Insider Ben, Master Anna, `in_playerId_T7IN` gesetzt): L öffnet unverändert (Spielwähler-Karte „🟢 Läuft · Datum ohne Jahr“, kein Ablaufhinweis; Runde mit Geheimwort und Insider-Id), S1 (Ben) reconnectet direkt als INSIDER mit Wort, S2 (Cara) als Bürger:in ohne Wort/Insider-Id; Tafel nur „Stellt Anna eure Fragen“, Timer läuft; **Viewer-Filter** Netzwerk (curl + Browser): Lehrkraft (kein `playerId`) `secretWord`+`insiderId`; Master nur `secretWord`; Insider beide (eigene Id); Bürger:in und Tafel (`*`) keines von beiden; SSE einer Bürgerin: 8 Nachrichten (questioning → voting ×6 → voteClosed) ohne `secretWord`/`insiderId`; **Abstimmung** (Altstand): Stimmen von zwei Schülergeräten per UI-Klick, zwei weitere per `mutate` mit gesetzter Viewer-Id → bei 2:2 Stichwahl (`runoffIds` [Ben, Dora], `votes` leer), nach Stichwahl `voteClosed`, `votedId` korrekt; **Geheimfeld-Schutz:** nach jeder Schüler-POST (gefilterte Viewer, Rev 4 bis 9) stehen `secretWord` und `insiderId` unverändert auf dem Server (ungefilterter GET); Lehrkraft deckt auf (`revealResult`): `result team`, `roundHistory` mit Wort. **T1** neues Spiel UT2D (Liste, Setup-/Kategorie-/Lobby-Screen, Inline-Banner, URL), S1 „ab1“ → Fehlertext, „ut2d“ im Spielwähler → `view.html?code=`, Namen Eva/Fred/Gina/Hans (`p-…`-Id gespeichert), Lobby zeigt alle; **T3** Kick Hans in der Lobby (✕-Button) → `players` ohne Hans, Gerät: Kick-Meldung → Namensscreen, `in_playerId_UT2D` weg, Wiederbeitritt neue Id; Spiel gestartet, Runde 2 (Master Eva, Insider Hans), **Viewer-Filter** wie oben; **Stichwahl live** mit vier parallelen Stimmabgaben (CAS) → alle vier Stimmen landen; Kick **Hans mitten in der Runde** → `players` + `turnOrder` ohne Hans, `currentTurnIdx` geklemmt, Runde bleibt, Gerät zurück; **Späteinstieg** (`onJoin`): Hans2 tritt in laufendem Spiel bei → letzte Stelle in `turnOrder`; Kick des **Masters** → `currentRound` null, Gerät zurück; **T5** F5 bei Master/Insider/Bürger:in → gleiche Id, direkt in der Runde, Rolle richtig, kein Geheimwort bei Bürger:in; **Timer** läuft auf Tafel (4:53, kein Startversatz); **T8** T7IN und UT2D über Spielwähler gelöscht → Liste, Registry, localStorage ohne Eintrag, Server `[]` (nur `.lock`); **T6** Node-Static-Server 127.0.0.1:8099 mit abgebrochener Verbindung für `api.php` (danach per PID gestoppt): `checkServer()` false, Spiel erstellen → Liste (localStorage-Fallback), Beitritt über zweiten Tab (Name `Offi<b>` roh gespeichert, Klemmung beim Laden), Kick → Gerät zurück (lokaler Poll), Löschen, ohne JS-Fehler. Konsole: keine JS-Fehler (409-CAS, einmal HTTP 500 auf einem POST bei SSE-Ablauf, `ERR_NETWORK_IO_SUSPENDED` der Hintergrund-Tabs). Testspiele T7IN, UT2D, G73E gelöscht, Test-localStorage entfernt | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-4.4 | `node --check` shared/game/play ok; Inline-Skripte index 1/1, view 1/1, board 1/1 parsen; `node tests/run-tests.js` 141/141. Testserver (L=localhost, S1..S5=`127.0.0.1`, `s2/s3/s4/s5.localhost`, B=board.html), JS-Cache durch neue `?v=` umgangen. **T7** Altstand T7HS (VOR Sync mit altem Code per API: laufend, Runde `hinting`, 5 Spieler, Hochstapler Cara, `secretWord` gesetzt): nach Sync Lehrkraft sieht alles, S1 (`hs_playerId_T7HS`=Cara-Id) reconnectet direkt ins Spiel als Hochstapler ohne Wort, S2 (Ben) sieht das Wort ✓. **T1** neues Spiel (Karten-HTML/Status/Datum wie vorher, URL `?code=`, Inline-Banner), 5 Spieler:innen treten per Code bei (`hs_playerId_<CODE>`, `players[]` mit `id,name,joinedAt`, kein `turnOrder` im Stand) ✓. **T3** Kick im Warteraum: S5 zeigt `screen-kicked` → `screen-name` (27 s SSE-Puffer), Schlüssel weg, neuer Beitritt mit neuer Id ✓. **Viewer-Filter** (Netzwerkantwort `?f=hs-game&playerId=…`): Runde 1 (1 Hochstapler): Hochstapler ohne `secretWord`, `impostorIds` = nur eigene Id; 4 andere mit Wort und `impostorIds: []`; Tafel (`*`) ohne `secretWord` und ohne Ids; Lehrkraft alles. Runde 2 (2 Hochstapler, Ben+Cara): beide ohne Wort, jeder nur die eigene Id, übrige mit Wort. **Geheimfeld-Schutz:** nach 4 und nach allen Schüler-`mutate`-POSTs (Abstimmung, Stichwahl, Schließen) liefert der Server (Lehrkraft-GET) `secretWord`+`impostorIds` unverändert ✓. **Runde komplett:** Hinweisrunden 1/2, Abstimmung, Gleichstand → Stichwahl (`runoffIds` [Cara, Dora]), Stimmen schließen im selben mutate → `voteClosed` (`votedId`=Cara), `resolveVote` → `lastChance`, `lastChanceResolve(false)` → `honest`, Ergebnis/`roundHistory` ✓; Tafel in `lastChance` ohne Wort ✓. **T5** F5 von S3 (Cara, Hochstapler) in `lastChance`: gleiche Id, Spielansicht, `impostorIds` nur eigene, kein Wort ✓. **Hochstapler-Kick** (Runde 2, hinting): Ben (S2) → Meldung + Namensscreen, Schlüssel weg; `players`/`speakOrder` bereinigt, kein `turnOrder`-Feld angelegt; `impostorIds` bleibt wegen Server-`protectSecretRoundFields` auf 2 (vorbestehend, siehe Notiz) ✓/Befund. **T8** Spiele über den Spielwähler gelöscht (Karte weg, Registry-Eintrag weg, Datei weg, GET → `[]`). **T6** Node-Static-Server, der `api.php` abbricht (Port 8096): Spiel erstellen, Spielwähler zeigt es (localStorage-Registry), neu laden + Setup, Löschen ✓; nur erwartete `ERR_EMPTY_RESPONSE` in der Konsole; sonst keine Konsolenfehler (L, S1). **Phasen-Smoke:** Just One, Insider, QuizPfad (S1 `view.html` → „⏳ Warte auf den Spielstart…“), Schiffeversenken, Labyrinth, Leiterspiel: Spiel erstellen (Setup-Screen, Registry-Eintrag) und löschen ✓; T3/T5 der Team-Spiele nicht erneut (Dateien/Kern unverändert seit AP-3.rev) | bestanden (Befund: Kick eines von 2 Hochstaplern, vorbestehend) | Sonnet-Agent |
+| 2026-12-16 | AP-4.rev | Review nur lesend; 141/141; Inline-Parse 9 Seiten; Browser Just One/Insider/Hochstapler (Filter je Rolle inkl. Tafel, Geheimfeld-Schutz, Kick, F5, Löschen, parallele Beitritte) | bestanden (0 kritisch, M1 → AP-4.fix1) | Opus-Agent |
 
 ## 10. Dokumentation
 
