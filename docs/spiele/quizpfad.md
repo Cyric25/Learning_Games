@@ -8,14 +8,45 @@ Mäander-Pfad vor (Schlangenlayout). Nutzt die zentrale Fragendatenbank.
 | Datei | Rolle |
 |-------|-------|
 | `quizpfad/index.html` | Lehrergerät (Spielwähler, Setup, Brett, Fragen) |
-| `quizpfad/js/quizpfad.js` | Spiellogik + `QpStorage` |
+| `quizpfad/js/quizpfad.js` | Spiellogik + `QpStorage`-Wrapper, Spielwähler (`selector`), Kick (`seat`) |
 | `quizpfad/view.html` | Schülergerät (Team wählen, MC beantworten) |
 | `quizpfad/board.html` | Tafelansicht (Beamer, reine Anzeige) |
 | `quizpfad/admin.html` | Verweis auf `../admin.html` |
 | `quizpfad/css/quizpfad.css` | Styles (Light-Standard „Brettspiel", `body.dark`) |
 
-`QpStorage` ist in `quizpfad.js`, `view.html` und `board.html` **dupliziert** —
-Änderungen daran in allen drei Kopien vornehmen (Prefix `qp-`, LS `qp_gs_`).
+## Aufbau über den gemeinsamen Kern (seit Phase 3)
+
+QuizPfad läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); alle drei Seiten
+binden `../js/game-session.js?v=2` ein (nicht mehr `session-guard.js`).
+
+- **Storage:** `quizpfad.js`, `view.html` und `board.html` definieren je
+  `_qpCore = gsCreateStorage({apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
+  lsScanPrefix:'qp_gs_', serialize:_qpSer, deserialize:_qpDeser,
+  sanitize:_qpSanitizeTeams, sseRetryMs:0, defaultTitle:'QuizPfad'})`.
+  `QpStorage` ist nur ein Wrapper mit den alten Signaturen (`mutate(code,fn,tries)`);
+  `board.html` hat nur `setCode,getCode,checkServer,load,subscribe`.
+- **Spielwähler (`quizpfad.js`):** `const selector = gsCreateSelector({storage:_qpCore, …})`;
+  `showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
+  `showCodeBanner`, `resetToSelector` delegieren an `selector`. Das
+  Lehrermodus-Gate bleibt in `index.html`; Code-Badge `#code-banner` mit
+  bisherigem Stil/Markup (`bannerStyle`/`renderBanner`).
+- **Team-Beitritt/Kick:** `const seat = gsCreateTeamSeat({storage:_qpCore,
+  exclusive:true, savedKey:c=>'qp_myteam_'+c, …})` in `view.html`
+  (`join`/`check`/`reconnect`/`claim`/`forget`) und `quizpfad.js`
+  (`kickTeam` → `seat.release`). **`storage` ist `_qpCore`, nicht `QpStorage`.**
+  Die Warte-Anzeige „⏳ Warte auf den Spielstart…“ und der Auto-Reconnect
+  (`qp_myteam_<CODE>`) sind unverändert.
+- **Fehlerbehebung `resetCount`:** `buildCurrentGameState()` schrieb früher
+  kein `resetCount`; ein Neustart/Plain-Save der Lehrkraft setzte es auf dem
+  Server zurück, der zweite Reset führte Schüler nur in die Teamwahl statt zur
+  Code-Eingabe. Jetzt hält `quizpfad.js` `resetCount` als Modulvariable, liest
+  es in `onEnter` aus dem Stand und schreibt es in jeden Save
+  ([architektur.md → resetCount-Falle](../architektur.md#schreibmodell)).
+- **Verhaltensdeltas (unsichtbar):** `reconnect` akzeptiert auch Altstände ohne
+  `takenTeams` (früher verworfen); ein belegtes Team löst keinen
+  überflüssigen POST aus; die Spielliste sortiert nach `updatedAt||createdAt`;
+  Offline-Poll 500 ms statt 300 ms.
 
 ## Ablauf
 

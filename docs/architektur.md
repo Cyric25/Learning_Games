@@ -160,9 +160,9 @@ Details und Protokoll: [api-referenz.md → Nebenläufigkeit](api-referenz.md#ne
 | Spiel | Objekt | API-Prefix | localStorage-Prefix | Ort |
 |-------|--------|-----------|---------------------|-----|
 | Risiko-Quiz | `StorageManager` | (keiner) | `rq_` | `risiko-quiz/js/shared.js` |
-| Leiterspiel | `LsStorage` | `ls-` | `ls_gs_` | inline in `leiterspiel.js` + `view.html` |
-| QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | inline in `quizpfad.js` + `view.html` + `board.html` |
-| Labyrinth | `GameSync` | `labyrinth-` | `lab_` | inline in `play.js` + `labyrinth.js` + `board.html` |
+| Leiterspiel | `LsStorage` | `ls-` | `ls_gs_` | Kern (`_lsCore`) + Wrapper in `leiterspiel.js` + `view.html` |
+| QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | Kern (`_qpCore`) + Wrapper in `quizpfad.js` + `view.html` + `board.html` |
+| Labyrinth | `GameSync` / `BoardSync` | `labyrinth-` | `lab_` | Kern (`_labCore`) + Wrapper in `play.js` + `labyrinth.js` + `board.html` |
 | Schiffeversenken | `BsStorage` | `bs-` | `bs_gs_` | Kern (`_bsCore` = `gsCreateStorage`) + Wrapper in `schiffeversenken/js/shared.js` |
 | Just One | `JoStorage` | `jo-` | `jo_gs_` | `just-one/js/shared.js` |
 | Insider | `InStorage` | `in-` | `in_gs_` | `insider/js/shared.js` (Duplikat von `JoStorage`) |
@@ -172,8 +172,10 @@ Details und Protokoll: [api-referenz.md → Nebenläufigkeit](api-referenz.md#ne
 Schiffeversenken ist das erste Spiel mit Kern + Wrapper: `BsStorage` ist ein
 neunzeiliger Wrapper mit den alten Methodennamen/Signaturen über `_bsCore`
 (`apiPrefix:'bs-'`, `lsKey: c=>'bs_gs_'+c`, `pollMs:500`, `sseRetryMs` Standard
-10000), die Aufrufstellen blieben unverändert. Weitere Spiele folgen in den
-Phasen 3–5.
+10000), die Aufrufstellen blieben unverändert. QuizPfad (`QpStorage`),
+Labyrinth (`GameSync`, `BoardSync`) und Leiterspiel (`LsStorage`) folgen
+demselben Muster (Phase 3); Roster-Spiele und Risiko-Quiz folgen in den
+Phasen 4–5.
 
 Alle server-synchronisierten Objekte (außer Codenames) bieten dieselbe
 Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
@@ -182,11 +184,13 @@ action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
 #### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
 
-**Stand: Schiffeversenken ist als Pilot migriert** (Phase 2): `index.html`,
-`view.html` und `board.html` binden `js/game-session.js` ein (statt
-`js/session-guard.js`); Storage, Spielwähler und Team-Beitritt/Kick laufen
-über den Kern. Alle übrigen Spiele nutzen weiter ihre eigenen Storage-Objekte
-aus der Tabelle oben. Der Kern (Plan:
+**Stand: Schiffeversenken (Phase 2), QuizPfad, Labyrinth und Leiterspiel
+(Phase 3) laufen über den Kern:** ihre Seiten (index/view|play/board) binden
+`js/game-session.js` ein (statt `js/session-guard.js`); Storage, Spielwähler
+und Team-Beitritt/Kick laufen über den Kern. Kern-Objekte: `_bsCore`,
+`_qpCore`, `_labCore`, `_lsCore`. Risiko-Quiz (`session-guard.js`) und die
+Roster-Spiele nutzen weiter ihre eigenen Storage-Objekte aus der Tabelle oben.
+Der Kern (Plan:
 `PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
 `LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
 ersetzen. Jedes Spiel behält später sein Objekt mit den heutigen
@@ -228,7 +232,29 @@ unverändert. Muster in Schiffeversenken: der Kern liegt in
 in den Seiten global erreichbar:
 `gsCreateTeamSeat({storage:_bsCore, exclusive:true, savedKey:c=>'bs_myteam_'+c, guard:{…}})`.
 Neue Spiele legen den Kern daher ebenfalls als benanntes, globales Objekt ab
-(`_qpCore`, `_lsCore`, …).
+(`_qpCore`, `_labCore`, `_lsCore`, …); dasselbe gilt für `gsCreateSelector`
+(`storage:` = Kern-Objekt).
+
+**Rev-Grenze in `gsCreateTeamSeat` (seit AP-3.fix1):** `claim` bzw. `reconnect`
+merken sich die `_rev` des Stands, der den eigenen Platz belegt. `check` meldet
+für einen **verspätet zugestellten** Stand (SSE-Puffer, Poll von vor dem
+`claim`) mit kleinerer `_rev` und ohne eigene Id kein `'lost-seat'`; ein
+Stand mit `_rev >=` Grenze (echter Kick) oder ohne `_rev` löst es weiter aus.
+Der Schutz wirkt nur, wenn die Stände `_rev` enthalten – Serialisierung und
+Hooks dürfen `_rev` nicht entfernen.
+
+**resetCount-Falle:** `api.php` mergt serverseitig nur `takenTeams`. Jeder
+Plain-Save der Lehrkraft muss `resetCount` aus dem Stand mitschicken (das
+Spiel hält ihn im lokalen State), sonst fällt er auf dem Server weg und der
+Guard erkennt einen späteren Reset nicht (Schülergeräte landen nur in der
+Teamwahl statt auf der Code-Eingabe). Reset-/Startpfade, die `takenTeams`
+leeren, müssen `mutate` oder `save(gs, {withTakenTeams:true})` nutzen.
+
+**Cache-Bust:** Der Webserver liefert JS ohne Cache-Control. Bei jeder
+Änderung an `js/game-session.js` die Version in `?v=` auf **allen**
+Einbindungsseiten erhöhen (aktuell `game-session.js?v=2`); ebenso bei
+geänderten Spielskripten (`?v=`). Neu eingebundene Seiten bekommen gleich
+`?v=`.
 
 Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
 `pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,

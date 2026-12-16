@@ -178,6 +178,11 @@ und schreibt sie als JSON für das Fortschritts-Dashboard (Plan-Regel 18a):
   bei späteren Syncs erhalten.
 - Mit `window.confirm`-Überschreibung vermeiden, dass Löschdialoge den Test
   blockieren; Testspiele danach löschen.
+- **Cache-Bust (Regel):** Der Webserver sendet JS ohne Cache-Control, Browser behalten
+  nach einem Update das alte Skript. Bei jeder Änderung an `js/game-session.js`
+  `?v=` auf allen Einbindungsseiten erhöhen (Grep `game-session.js?v=`), ebenso bei
+  geänderten Spielskripten. Im Browser-Test sonst die Seite per
+  `fetch(url,{cache:'reload'})` + Reload aktualisieren.
 
 Für alles andere gilt weiterhin der manuelle Prüfablauf:
 

@@ -33,8 +33,8 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
-    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — alle Team-Spiele
-    game-session.js             ← Gemeinsamer Kern (im Aufbau; Pilot: Schiffeversenken index/view/board binden ihn ein, die übrigen Spiele noch nicht): gsCreateStorage / gsCreateSelector / gsCreateTeamSeat + Kopie des Session-Guards (sgCreateGuard / sgMarkReset); ersetzt bis Phase 6 session-guard.js
+    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — nur noch Risiko-Quiz (index/view), sonst Kern
+    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel (alle Seiten); ersetzt bis Phase 6 session-guard.js
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -473,7 +473,7 @@ Spiele, die paralleles Spielen unterstützen, verwenden das **Spielverwaltungs-M
 | Risiko-Quiz | Ja (admin.html Spielwähler) | view.html via SSE |
 | Leiterspiel-Quiz | Ja (index.html Spielwähler) | view.html via SSE |
 | QuizPfad | Ja (index.html Spielwähler, `qp-` prefix) | view.html via SSE (Zuschauer) |
-| Labyrinth-Quiz | Nein — Einzelspiel | — |
+| Labyrinth-Quiz | Ja (index.html Spielwähler, `labyrinth-` prefix, Kern `_labCore`) | play.html via SSE + board.html (Tafel) |
 | Memory | Nein — Singleplayer | — |
 | Escape Room | Nein — eigenes Multi-Team-System | — |
 | Just One | Ja (index.html Spielwähler, `jo-` prefix, offenes Spieler-Roster statt fixer Teams) | view.html via SSE (aktiv mitspielend) + board.html (Tafel, viewer-gefiltert) |
@@ -850,7 +850,7 @@ Ein Raum wechselt in den 360°-Modus wenn `backgroundType: "360"` gesetzt ist.
 
 **Zweck:** Jedes Team kann nur von einem Gerät gleichzeitig gewählt werden. Spielleiter kann Spieler entfernen (z.B. nach Fenster-Schließen), sodass das Team wieder verfügbar wird. Spieler wird dabei automatisch zur Teamwahl zurückgeleitet und sein localStorage-Eintrag gelöscht.
 
-**Referenz-Implementierung:** `Labyrint-Quiz/js/play.js` + `Labyrint-Quiz/js/labyrinth.js`
+**Referenz-Implementierung:** `js/game-session.js` → `gsCreateTeamSeat` (Kopfkommentar = Vertrag). Genutzt von Schiffeversenken, QuizPfad, Labyrinth und Leiterspiel (Schlüssel `bs_/qp_/lab_/ls_myteam_<CODE>`). Details: `docs/architektur.md` §7.
 
 ### Spielstand-Feld
 
@@ -858,118 +858,30 @@ Ein Raum wechselt in den 360°-Modus wenn `backgroundType: "360"` gesetzt ist.
 { "takenTeams": [0, 2] }
 ```
 
-Array von Team-IDs (= Array-Indizes `0,1,2,...`). Wird von der **Spieler-Seite** geschrieben, vom **Spielleiter** zum Kick bearbeitet.
+Array von Team-IDs (= Array-Indizes `0,1,2,...`). Wird nur über `seat.claim` / `seat.release` bzw. `mutate()` geschrieben; Plain-Saves senden es nicht mit (der Server mergt es).
 
----
+### Aufrufe
 
-### Spieler-Seite
-
-**`selectTeam(id)` — mit Race-Condition-Schutz:**
 ```js
-async function selectTeam(id) {
-  // Frischen Stand laden; remoteState als Fallback wenn Load fehlschlägt
-  const fresh = (await GameSync.load(gameCode)) || remoteState;
-  if (!fresh) return;
-  const taken = new Set(fresh.takenTeams || []);
-  if (taken.has(id)) { remoteState = fresh; showTeamSelect(fresh); return; }
-  taken.add(id);
-  const newState = JSON.parse(JSON.stringify(fresh));
-  newState.takenTeams = [...taken];
-  await GameSync.save(gameCode, newState);
-  remoteState = newState;
-  myTeamId = id;
-  localStorage.setItem('SPIEL_myteam_' + gameCode, id);
-  startPlayView();
-}
+// storage = KERN-Objekt (_qpCore/_labCore/_lsCore/_bsCore), NICHT der Spiel-Wrapper
+const seat = gsCreateTeamSeat({ storage: _xxCore, exclusive: true,
+  savedKey: c => 'xx_myteam_' + c,
+  guard: { isStarted, loginUrl, onKick, showMessage } });
+
+// Schülergerät
+await seat.join(code);                       // immer zuerst
+const g = seat.check(state);                 // 'kicked'|'waiting'|'started'|'lost-seat'
+const id = await seat.reconnect(code, state);// gespeicherte Teamwahl (oder null)
+const ok = await seat.claim(code, teamId);   // Stand | false (belegt) | null (Fehler)
+seat.forget();                               // z. B. in handleKicked()
+// Lehrkraft
+await seat.release(code, teamId);            // Kick
 ```
 
-**Kick-Erkennung in `onRemoteUpdate` — ganz am Anfang, vor allen anderen Checks:**
-```js
-if (myTeamId !== null && Array.isArray(data.takenTeams) &&
-    !data.takenTeams.includes(myTeamId)) {
-  handleKicked(); return;
-}
-```
-Nur wenn `Array.isArray(data.takenTeams)` → alte Spielstände ohne das Feld lösen keinen falschen Kick aus.
-
-**`handleKicked()`:**
-```js
-function handleKicked() {
-  clearTimer();
-  document.getElementById('question-modal')?.classList.remove('active');
-  GameSync.unsubscribe();
-  localStorage.removeItem('SPIEL_myteam_' + gameCode);  // eigenes LS löschen
-  myTeamId = null;
-  // Kurze Meldung, dann zurück zur Teamwahl
-  setTimeout(async () => {
-    const state = await GameSync.load(gameCode);
-    if (state?.meta) { remoteState = state; showTeamSelect(state); }
-    else showScreen('join-screen');
-  }, 1500);
-}
-```
-
-**`showTeamSelect(state)` — belegte Teams deaktiviert:**
-```js
-function showTeamSelect(state) {
-  showScreen('team-select-screen');
-  const taken = new Set(state.takenTeams || []);
-  state.teams.forEach(t => {
-    const isTaken = taken.has(t.id);
-    const btn = document.createElement('button');
-    btn.className = 'team-select-btn' + (isTaken ? ' taken' : '');
-    btn.disabled = isTaken;
-    btn.innerHTML = `${t.emoji} ${t.name}${isTaken ? ' <span class="ts-taken">belegt</span>' : ''}`;
-    if (!isTaken) btn.onclick = () => selectTeam(t.id);
-    list.appendChild(btn);
-  });
-}
-```
-
-**Auto-Wiederverbindung in `joinGame()` — gespeicherte Teamwahl aus localStorage:**
-```js
-const saved = localStorage.getItem('SPIEL_myteam_' + code);
-if (saved !== null) {
-  const tid = parseInt(saved, 10);
-  if (state.teams[tid]) { myTeamId = tid; startPlayView(); return; }
-}
-showTeamSelect(state);
-```
-
----
-
-### Spielleiter-Seite
-
-**`renderTeamList()` — Verbindungsanzeige + Kick-Button:**
-```js
-const taken = new Set(gameState.takenTeams || []);
-gameState.teams.forEach(t => {
-  const isTaken = taken.has(t.id);
-  const connDot = isTaken ? '<span class="team-conn-dot" title="Gerät verbunden">●</span> ' : '';
-  // name-Zeile: connDot + t.name
-  if (isTaken) {
-    const kickBtn = document.createElement('button');
-    kickBtn.className = 'team-kick-btn';
-    kickBtn.title = 'Gerät trennen (Team freigeben)';
-    kickBtn.textContent = '✕';
-    kickBtn.onclick = e => { e.stopPropagation(); kickTeam(t.id); };
-    div.appendChild(kickBtn);
-  }
-});
-```
-
-**`kickTeam(teamId)`:**
-```js
-async function kickTeam(teamId) {
-  if (!gameState || !gameCode) return;
-  const newState = JSON.parse(JSON.stringify(gameState));
-  newState.takenTeams = (newState.takenTeams || []).filter(id => id !== teamId);
-  gameState = newState;
-  await GameSync.save(gameCode, newState);
-  renderTeamList();
-}
-window.kickTeam = kickTeam;
-```
+- `check` zuerst in jedem State-Update aufrufen; bei `'lost-seat'` → `handleKicked()` (Meldung, Timer/Modal beenden, `seat.forget()`, danach Teamwahl).
+- **Rev-Grenze:** Stände mit `_rev` kleiner als die `_rev` des eigenen `claim` lösen kein `'lost-seat'` aus (verspätete SSE/Poll-Stände); Stände brauchen dafür `_rev`.
+- Bei `claim` = `false`/`null` frisch laden und die Teamwahl neu zeichnen („belegt").
+- Rendering (`showTeamSelect`, `renderTeamList` mit `.team-conn-dot` und `.team-kick-btn`) bleibt spielspezifisch; es liest nur `takenTeams`.
 
 ---
 
@@ -1090,7 +1002,8 @@ function advanceTurn(ns, lq) {
 
 ### Spielverwaltung + Schüleransicht
 Nutzt das **Spielverwaltungs-Muster** → siehe `## Spielverwaltung`.
-- Storage-Objekt: `LsStorage` (Prefix `ls-` / `ls_gs_`), inline in `leiterspiel.js` und `view.html`
+- Storage: Kern-Objekt `_lsCore` (`gsCreateStorage`, Prefix `ls-` / `ls_gs_`) + Wrapper `LsStorage` in `leiterspiel.js` und `view.html`
+- Exklusiver Beitritt (`gsCreateTeamSeat`, `ls_myteam_<CODE>`), Kick-Button in der Teamliste der Lehrkraft; Reset/Start mit `save(…,{withTakenTeams:true})`
 - Spielwähler in `index.html` (erster Screen `#game-selector`)
 - Schüler-App: `view.html` — Code eingeben, Team wählen, Würfeln, MC antworten
 - Bonus-Felder (roll_again, free_move, swap) werden nur vom Lehrkraft-Device behandelt
@@ -1291,12 +1204,15 @@ Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
 
 ### Beitritt erst nach Spielstart + Reset (verbindlich, `js/session-guard.js`)
 
-> **Stand Kern-Umbau:** Der Guard (`sgCreateGuard`/`sgMarkReset`) steckt jetzt auch
-> byte-gleich in `js/game-session.js`; `js/session-guard.js` läuft bis Phase 6
-> parallel aus. Eine Seite bindet nie beide ein. Pilot ist Schiffeversenken (nutzt
-> nur den Kern); alle anderen Spiele binden noch `session-guard.js` ein.
-> `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt (z. B. `_bsCore`),
-> nicht den Spiel-Wrapper (`BsStorage.mutate(code,fn,tries)` passt nicht).
+> **Stand Kern-Umbau:** Der Guard (`sgCreateGuard`/`sgMarkReset`) steckt byte-gleich
+> in `js/game-session.js`; `js/session-guard.js` läuft bis Phase 6 parallel aus.
+> Eine Seite bindet nie beide ein. Schiffeversenken, QuizPfad, Labyrinth und
+> Leiterspiel nutzen den Kern; nur Risiko-Quiz (index/view) bindet noch
+> `session-guard.js` ein. `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt
+> (z. B. `_bsCore`), nicht den Spiel-Wrapper (`mutate(code,fn,tries)` passt nicht).
+> **Cache-Bust:** Bei jeder Änderung an `game-session.js` `?v=` auf allen
+> Einbindungsseiten erhöhen. **resetCount:** `api.php` mergt nur `takenTeams`;
+> jeder Plain-Save der Lehrkraft muss `resetCount` mitschicken.
 
 Gilt für alle Spiele mit **festen Teams** auf Schülergeräten (Risiko-Quiz,
 QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):

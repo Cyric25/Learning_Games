@@ -9,8 +9,8 @@ das Ziel erreichen.
 | Datei | Rolle |
 |-------|-------|
 | `Labyrint-Quiz/index.html` | Lehrergerät (Setup, Canvas-Board, Fragen-Bewertung) |
-| `Labyrint-Quiz/js/labyrinth.js` | Lehrer-Spiellogik + `GameSync` |
-| `Labyrint-Quiz/js/play.js` | Schülergerät (`play.html`) + eigenes `GameSync` |
+| `Labyrint-Quiz/js/labyrinth.js` | Lehrer-Spiellogik + `GameSync`-Wrapper, Spielwähler (`selector`), Kick (`seat`) |
+| `Labyrint-Quiz/js/play.js` | Schülergerät (`play.html`) + eigener `GameSync`-Wrapper, Team-Beitritt (`seat`) |
 | `Labyrint-Quiz/js/maze.js` | `SeededRNG` + `MazeGenerator` (Recursive Backtracker) |
 | `Labyrint-Quiz/js/renderer.js` | `MazeRenderer` (Canvas: Labyrinth, Figuren, Animationen) |
 | `Labyrint-Quiz/board.html` | Tafelansicht |
@@ -18,8 +18,47 @@ das Ziel erreichen.
 | `Labyrint-Quiz/designer.html` | Labyrinth-Editor (Wände/Türen setzen) |
 | `Labyrint-Quiz/admin.html` | Verweis auf `../admin.html` |
 
-**Ordnername** ist `Labyrint-Quiz` (ohne „h"). `GameSync` (Prefix `labyrinth-`,
-LS `lab_`) ist in `play.js`, `labyrinth.js` und `board.html` dupliziert.
+**Ordnername** ist `Labyrint-Quiz` (ohne „h").
+
+## Aufbau über den gemeinsamen Kern (seit Phase 3)
+
+Labyrinth läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html`,
+`play.html` und `board.html` binden `../js/game-session.js?v=2` ein.
+
+- **Storage:** `labyrinth.js`, `play.js` und `board.html` definieren je
+  `_labCore = gsCreateStorage({apiPrefix:'labyrinth-', lsKey:c=>'lab_'+c,
+  lsScanPrefix:'lab_', apiBase:…, serverCheck:'protocol', sanitize:_labSan,
+  sseRetryMs:2000, defaultTitle:'Labyrinth-Quiz'})` (`play.js` zusätzlich
+  `pollMs:500`). `GameSync` (labyrinth.js, play.js) und `BoardSync` sind dünne
+  Wrapper mit den alten code-first-Signaturen (`save(code,state)`,
+  `mutate(code,fn,tries)`, `unsubscribe()`). Der Registry-Scan über `lab_`
+  ignoriert Einträge ohne `meta` (z. B. `lab_myteam_<CODE>`).
+- **Spielwähler:** `const selector = gsCreateSelector({storage:_labCore,
+  statusLabels:{playing,rolling:'🟢 Läuft', finished:'🏁 Beendet'}, …})`;
+  die öffentlichen Namen (`showGameSelector`, `createNewGame`, `_gsEnter`, …)
+  delegieren. `statusLabels` muss `rolling` kennen (der Kern-Default nur
+  `playing`/`finished`).
+- **Team-Beitritt/Kick:** `gsCreateTeamSeat({storage:_labCore, exclusive:true,
+  savedKey:c=>'lab_myteam_'+c, …})` in `play.js` (`join`, `check`, `reconnect`,
+  `claim`, `forget`) und `labyrinth.js` (`kickTeam` → `seat.release`).
+  **`storage` ist `_labCore`, nicht `GameSync`.**
+- **Fehlerbehebung `play.html`:** Seit f8e41f7 fehlte die Zeile
+  `<div class="play-screen" id="team-select-screen">`; die Teamwahl stand
+  ungestylt oben links, blieb auf dem Spielbildschirm sichtbar und „belegt“
+  erschien erst nach Reload. Wiederhergestellt: Teamwahl gestylt, nach der
+  Wahl ausgeblendet, „belegt“ live.
+- **Reset:** `resetGameToSetup` leert `takenTeams` per `mutate`
+  (`sgMarkReset`); auch der Plain-Save-Rückfall (CAS gescheitert) schreibt
+  `{withTakenTeams:true}`.
+- **Verhaltensdeltas (unsichtbar bzw. klein):** Fehlendes Spiel meldet jetzt
+  „Spiel nicht gefunden.“ (vorher `Spiel "CODE" nicht gefunden.`); Reconnect
+  500 statt 200 ms nach SSE-`reconnect`, Offline-Poll 500 statt 1000 ms,
+  sofortiger Poll nach SSE-Fehler; Dedup über alle Kanäle; `reconnect` führt
+  ein während der Abwesenheit gekicktes Team direkt zur Teamwahl; die Kartenliste
+  sortiert nach `updatedAt||createdAt`.
+- **Bekannte Einschränkung:** Das Code-Badge erscheint wie bisher nur im
+  Setup, nicht beim Wiedereintritt in ein laufendes Spiel (dort `showGameCode`).
 
 ## Besonderheit: Labyrinth wird nicht gespeichert, sondern rekonstruiert
 
@@ -35,7 +74,7 @@ Gerät aus dem Seed neu erzeugt (`buildLocalGrid`). Das hält die Spielstände k
 | Ziel + alle Symbole | +50 Bonus |
 | Falsche Antwort | 0 |
 
-Exklusiver Team-Beitritt über `takenTeams` (Referenz-Implementierung des Musters,
+Exklusiver Team-Beitritt über `takenTeams` (jetzt `gsCreateTeamSeat` im Kern,
 siehe `CLAUDE.md → ## Exklusiver Team-Beitritt`).
 
 ## Sync-Besonderheiten (behobene Fallstricke)

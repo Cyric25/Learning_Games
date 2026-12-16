@@ -9,14 +9,56 @@ dem Designer werden unterstützt.
 | Datei | Rolle |
 |-------|-------|
 | `Leiterspiel-quiz/index.html` | Lehrergerät (Setup, Brett, Würfel, Fragen) |
-| `Leiterspiel-quiz/js/leiterspiel.js` | Spiellogik + `LsStorage` |
+| `Leiterspiel-quiz/js/leiterspiel.js` | Spiellogik + `LsStorage`-Wrapper, Spielwähler (`selector`), Kick (`seat`) |
 | `Leiterspiel-quiz/view.html` | Schülergerät (Team wählen, würfeln, MC) |
 | `Leiterspiel-quiz/solo.html` | Einzelspieler (rein lokal, Highscores) |
 | `Leiterspiel-quiz/designer.html` | Brett-Designer (Polygon-Felder, Leitern/Schlangen) |
 | `Leiterspiel-quiz/admin.html` | Verweis auf `../admin.html` |
 
-`LsStorage` ist in `leiterspiel.js` und `view.html` dupliziert (Prefix `ls-`,
-LS `ls_gs_`).
+## Aufbau über den gemeinsamen Kern (seit Phase 3)
+
+Das Leiterspiel läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
+`view.html` binden `../js/game-session.js?v=2` ein.
+
+- **Storage:** `leiterspiel.js` und `view.html` definieren je
+  `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,
+  lsScanPrefix:'ls_gs_', serialize:_lsSer, deserialize:_lsDeser,
+  sanitize:_lsSanitizeTeams, sseRetryMs:0, defaultTitle:'Schlangen & Leitern'})`
+  (Emoji-Klemmung im `sanitize`-Hook). `LsStorage` ist nur noch ein Wrapper
+  (`mutate(code,fn,tries)` neu dazugekommen).
+- **Spielwähler:** `const selector = gsCreateSelector({storage:_lsCore,
+  bannerId:'ls-code-banner', statusLabels:{…'dice-order':'🎲 Startreihe'}, …})`;
+  das Lehrermodus-Gate (`body.teacher`, `.gs-teacher-action`) bleibt in `index.html`.
+- **Exklusiver Beitritt (neu, bewusste Verhaltensänderung):** Bisher konnte jedes
+  Gerät jedes Team wählen. Jetzt `gsCreateTeamSeat({storage:_lsCore,
+  exclusive:true, savedKey:c=>'ls_myteam_'+c, …})`: belegte Teams erscheinen in
+  `view.html` als „belegt“ (`.team-select-btn.taken`/`.ts-taken`, live), die
+  Teamwahl wird in `ls_myteam_<CODE>` gemerkt (Auto-Reconnect nach F5), die
+  Zuschauer-Option belegt nichts. In der Teamliste der Lehrkraft zeigen
+  `.team-conn-dot` und `.team-kick-btn` ein verbundenes Gerät; `kickTeam` ruft
+  `seat.release`. Ein Kick führt das Schülergerät mit Meldung zurück zur
+  Teamwahl (`'lost-seat'` → `handleKicked`). **`storage` ist `_lsCore`, nicht
+  `LsStorage`.** Ein laufendes Spiel ohne `takenTeams` (Altstand) löst keinen
+  falschen Kick aus.
+- **Reset/Start:** `confirmQuit` (Reset, `sgMarkReset`) und der Spielstart
+  (`proceedFromCategories`) leeren `takenTeams` und speichern mit
+  `{withTakenTeams:true}`; alle übrigen Lehrkraft-Saves sind Plain-Saves, die
+  `resetCount` aus dem vollständig gehaltenen `gameState` mitschreiben.
+  Beim Wechsel zu „Spiel starten“ übernimmt `refreshTakenTeams()` die belegten
+  Teams per `load`.
+- **Kleine Textabweichungen (unsichtbar bis klein):** Code-Badge-Klasse
+  `code-val` statt `ls-code-val`; Leerlisten im Spielwähler als
+  `<p class="gs-empty">` statt Inline-Stil; Offline-Poll 500 statt 300 ms.
+
+### Bekannte Einschränkungen
+
+- Teamliste mit Punkt und ✕ erscheint erst ab `playing`, nicht schon in der
+  Startreihenfolge (`dice-order`; eigenes Markup, Umbau zurückgestellt).
+- Ein neues Spiel nach `confirmQuit` erbt `resetCount`/`createdAt` aus dem
+  alten `gameState` (unschädlich).
+- Bestand: `team.position` wird ungeklemmt in `innerHTML` geschrieben (XSS-Risiko,
+  Härtung einem späteren Sicherheits-AP vorbehalten).
 
 ## Standard-Brett
 
