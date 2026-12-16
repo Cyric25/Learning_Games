@@ -1680,7 +1680,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
-| AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
+| AP-1.rev | Review Phase 1 | opus | ◐ | AP-1.1–1.5 | |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
