@@ -1823,7 +1823,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.rev | Review Phase 2 | opus | ☑ | AP-2.1–2.3 | 0 kritisch, 0 mittel, 5 gering |
 | AP-2.doc | Doku Phase 2 | sonnet | ☑ | AP-2.rev | Commit 5ea78b6 |
 | AP-3.1 | QuizPfad Storage | sonnet | ☑ | AP-2.doc | Commit 3e14220; `QpStorage` 10/9/6 Z. Wrapper, `_qpCore` |
-| AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☐ | AP-3.1 | |
+| AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ◐ | AP-3.1 | |
 | AP-3.3 | Labyrinth Storage | opus | ☐ | AP-2.doc | |
 | AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☐ | AP-3.3 | |
 | AP-3.5 | Leiterspiel Storage | sonnet | ☐ | AP-2.doc | |
