@@ -957,13 +957,13 @@ function openQuestion(slot, questionId) {
     slInfoEl.style.display = 'block';
   }
 
-  // Buttons: MC → direkt Richtig/Falsch; Offen → "Lösung für alle zeigen" (Spielleiter sieht Antwort bereits oben)
-  const isMc = q.type === 'mc';
-  const isStealOpen = gameData.meta.settings.stealMode && q.type === 'open';
-  document.getElementById('btn-show-answer').style.display = isMc ? 'none' : '';
-  document.getElementById('btn-weiss-nicht').style.display = isStealOpen ? '' : 'none';
-  document.getElementById('btn-correct').style.display = isMc ? '' : 'none';
-  document.getElementById('btn-wrong').style.display = isMc ? '' : 'none';
+  // Buttons: MC UND offene Fragen → Spielleiter wertet direkt Richtig/Falsch.
+  // Die Lösung sieht vorher nur der Spielleiter (SL-Infobox oben); für alle
+  // wird sie erst nach der Wertung freigegeben (resolveQuestion bzw. nach der
+  // Klau-Phase) — sonst wäre „Ich weiß es!" sinnlos. „Weiß nicht" drückt das
+  // Team, das dran ist, auf seinem Gerät (view.html → teamPassedQuestion).
+  document.getElementById('btn-correct').style.display = '';
+  document.getElementById('btn-wrong').style.display = '';
   document.getElementById('btn-modal-close').style.display = 'none';
   document.getElementById('btn-correct').disabled = false;
   document.getElementById('btn-wrong').disabled = false;
@@ -1102,48 +1102,6 @@ async function timerExpired() {
   resolveQuestion(false);
 }
 
-function showAnswerForOpen() {
-  const q = GameModel.findQuestion(gameData, currentQuestionId);
-  if (!q) return;
-  stopTeamActionPoll();
-
-  // Bei MC: korrekte Option(en) grün, ggf. gewählte falsche Optionen rot markieren
-  if (q.type === 'mc') {
-    const cs = correctSet(q);
-    document.querySelectorAll('.mc-option:not(.mc-confirm-btn)').forEach((btn, i) => {
-      btn.classList.remove('mc-selected-pending', 'correct', 'wrong');
-      if (cs.has(i)) btn.classList.add('correct');
-      else if (selectedMcArr.includes(i)) btn.classList.add('wrong');
-    });
-  }
-
-  // Antwort-Text anzeigen (open und MC)
-  if (q.answer) {
-    const revealEl = document.getElementById('modal-answer-reveal');
-    revealEl.innerHTML = '✓ Antwort: ' + renderRichContent(q.answer);
-    revealEl.style.display = 'block';
-  }
-
-  // Ansichtsseite synchronisieren – Antwort erst jetzt sichtbar machen
-  if (gameData.liveQuestion) {
-    gameData.liveQuestion.answer = q.answer || '';
-    autosave();
-  }
-
-  // Timer stoppen – Lehrkraft entscheidet richtig/falsch
-  clearInterval(timerInterval);
-
-  // SL-Info ausblenden (öffentliche Antwort ist jetzt sichtbar)
-  const slInfoEl = document.getElementById('modal-sl-info');
-  if (slInfoEl) slInfoEl.style.display = 'none';
-
-  // Swap buttons: hide "Lösung anzeigen" + "Weiß nicht", show Richtig/Falsch
-  document.getElementById('btn-show-answer').style.display = 'none';
-  document.getElementById('btn-weiss-nicht').style.display = 'none';
-  document.getElementById('btn-correct').style.display = '';
-  document.getElementById('btn-wrong').style.display = '';
-}
-
 function weissNicht() {
   if (modalResolved) return;
   modalResolved = true;
@@ -1255,7 +1213,6 @@ function resolveQuestion(correct) {
     revealEl.style.display = 'block';
   }
 
-  document.getElementById('btn-show-answer').style.display = 'none';
   document.getElementById('btn-correct').style.display = 'none';
   document.getElementById('btn-wrong').style.display = 'none';
   document.getElementById('btn-modal-close').style.display = '';
@@ -1273,8 +1230,6 @@ function startStealPhase(originalTeamId) {
     .filter(t => t.id !== originalTeamId && GameModel.canTeamSteal(t))
     .map(t => t.id);
 
-  document.getElementById('btn-show-answer').style.display = 'none';
-  document.getElementById('btn-weiss-nicht').style.display = 'none';
   document.getElementById('btn-correct').style.display = 'none';
   document.getElementById('btn-wrong').style.display = 'none';
   document.getElementById('btn-modal-close').style.display = 'none';
@@ -1841,8 +1796,6 @@ function bindEvents() {
     showSlotScreen();
   });
 
-  document.getElementById('btn-show-answer').addEventListener('click', showAnswerForOpen);
-  document.getElementById('btn-weiss-nicht').addEventListener('click', weissNicht);
 
   document.getElementById('btn-correct').addEventListener('click', () => {
     if (stealPhase && stealCurrentTeamId !== null) resolveStealAnswer(true);

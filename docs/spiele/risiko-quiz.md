@@ -28,7 +28,11 @@ Spielen mitgenutzt — Änderungen dort wirken breit.
    Antwort anzeigen, Steal-Modus).
 3. **Spiel**: Brett aus Slots × 5 Schwierigkeiten (100–500). Team wählt Zelle,
    Frage öffnet sich. MC wird vom Schülergerät ausgewertet, offene Fragen von der
-   Lehrkraft (Richtig/Falsch).
+   Lehrkraft (Richtig/Falsch erscheinen sofort). Die Lösung sieht vorher nur die
+   Lehrkraft (SL-Infobox); für alle wird sie erst nach der Wertung (bzw. nach der
+   Klau-Phase) freigegeben — sonst wäre „Ich weiß es!" sinnlos. Einen Button
+   „Lösung für alle zeigen" gibt es nicht mehr. „Weiß nicht" drückt nur das Team
+   am Zug auf seinem Gerät (Steal-Modus), nicht die Lehrkraft.
 4. **Steal-Modus** (optional): Nach falscher Antwort dürfen Teams mit ≥100 Punkten
    „Ich weiß es!" drücken; das schnellste Team darf klauen.
 5. **Ende**: Rangliste.
