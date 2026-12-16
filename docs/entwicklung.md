@@ -113,9 +113,52 @@ HTML. Keine eigenen Formel-/Bild-Renderer bauen; pro Seite
 Callback nur bei tatsächlicher Änderung aufrufen (JSON-Vergleich), sonst
 Dauer-Re-Renders / flackernde Timer & Eingabefelder.
 
-## 3. Tests (ohne Test-Framework)
+## 3. Tests <a id="tests"></a>
 
-Es gibt kein Test-Framework. Bewährter manueller Prüfablauf nach Änderungen:
+Seit Phase 1 des Kern-Umbaus gibt es einen kleinen Node-Testlauf (ohne npm,
+nur Node-Bordmittel) für den gemeinsamen Kern `js/game-session.js`:
+
+```
+node tests/run-tests.js            # alle Tests
+node tests/run-tests.js teamseat   # nur Tests, deren "Datei Testname" den Filter enthält
+```
+
+- Gefunden werden `tests/*.test.js`; jede Datei exportiert ein Objekt
+  `{ 'Testname': async function () { … } }` (oder eine Funktion, die es liefert).
+- `TEST_TIMEOUT_MS` — Zeitlimit pro Test (Standard 5000; `0` = kein Limit).
+  `TEST_DIR` — anderer Testordner (nur für die Selbsttests des Läufers).
+- **Exit-Codes:** `0` alles grün; `1` bei Fehlschlag, Zeitüberschreitung, wenn
+  der Prozess ohne Summenzeile endet (hängende Promise, vorzeitiges
+  `process.exit`) oder wenn 0 Tests ausgeführt wurden (auch Filter ohne
+  Treffer). Der Lauf ist nie still grün.
+- `tests/helpers/fake-env.js` stellt Attrappen für die Browser-Umgebung
+  (`localStorage`, `fetch`, `EventSource`, Timer, `location`, `document`):
+  `createEnv({protocol})`, `env.load('js/game-session.js')`, globale
+  Funktionen unter `env.ctx`.
+- Die Testdateien (`game-session.storage/selector/guard/teamseat.test.js`)
+  sind der Vertrag des Kerns und werden nicht angepasst, um Fehler zu
+  „reparieren“.
+
+**Testserver (`tools/sync-testserver.ps1`):**
+`powershell -ExecutionPolicy Bypass -File tools\sync-testserver.ps1 [-Target <Pfad>]`
+spiegelt das Repo per `robocopy /MIR` nach `…\spiele-test` des lokalen
+All-Inkl-Testservers (Standard `C:\allinkl-testserver\www\htdocs\w0000001\spiele-test`;
+das Ziel muss auf `\spiele-test` enden). Nicht kopiert werden `.git`
+(`/XD`/`/XF`), `.claude`, `backups`, `dist`, `tests`, `tools` und `data\` —
+Testdaten im Ziel bleiben erhalten. Zusätzlich hängt das Skript idempotent
+einen Block `# BEGIN/END sync-testserver: CSP-Override` (`Header always unset
+Content-Security-Policy`) an die **Ziel-**`.htaccess` an. Grund: Die
+Webroot-`.htaccess` des Testservers gehört zu einem anderen Projekt und setzt
+`script-src 'self'`; das blockiert die Inline-Skripte der Spiele. Die
+`.htaccess` des Repos bleibt unverändert.
+
+**Dashboard-Export (`tools/plan-status.ps1`):** liest Statustabelle
+(Abschnitt 8) und Phasenübersicht (Abschnitt 6) aus `PLAN-spielverwaltung.md`
+und schreibt sie als JSON für das Fortschritts-Dashboard (Plan-Regel 18a):
+`powershell -ExecutionPolicy Bypass -File tools\plan-status.ps1 [-Plan …] [-Out …]`.
+`tests/` und `tools/` sind nicht Teil des Deploy-ZIPs.
+
+Für alles andere gilt weiterhin der manuelle Prüfablauf:
 
 - **PHP-Syntax:** `php -l api.php`, `php -l codenames/api.php`
 - **JS-Syntax:** `node --check <datei.js>` für jede geänderte `.js`

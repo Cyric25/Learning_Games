@@ -174,6 +174,78 @@ Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
 `deleteGame`, `checkServer` (bzw. `hasServer`). Codenames ist rein
 action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
+#### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
+
+**Stand: noch kein Spiel migriert** — keine Seite bindet die Datei ein; die
+Storage-Objekte der Tabelle oben laufen unverändert. Der Kern (Plan:
+`PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
+`LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
+ersetzen. Jedes Spiel behält später sein Objekt mit den heutigen
+Methodennamen und delegiert nur noch an den Kern (dünner Kompatibilitäts-
+Wrapper); API-URLs und localStorage-Schlüssel werden konfiguriert, nicht
+abgeleitet, damit laufende Spiele und gespeicherte Teamwahlen die Umstellung
+überleben.
+
+Vier Bausteine:
+
+| Baustein | Zweck |
+|----------|-------|
+| `gsCreateStorage(cfg)` | Code erzeugen, `save`/`load`, CAS-`mutate`, Registry, `subscribe` (SSE mit Polling-Fallback), localStorage-Fallback |
+| `gsCreateSelector(cfg)` | Spielwähler (Lehrkraft-Startscreen) auf dem kanonischen Markup `#game-selector.gs-screen`: Spielliste, Erstellen, Beitritt per Code, Löschen, Code-Badge |
+| `gsCreateTeamSeat(cfg)` | Exklusiver Team-Beitritt (`takenTeams`), Lehrkraft-Kick, Kick-Erkennung, Auto-Reconnect; nutzt den Guard |
+| `sgCreateGuard` / `sgMarkReset` | Session-Guard (Beitritt erst nach Spielstart, Reset meldet Schülergeräte ab) |
+
+Wichtige Optionen von `gsCreateStorage` (Standardwerte in Klammern):
+`apiPrefix` (Pflicht; `''` = Risiko-Quiz), `lsKey` (Pflicht, `code => Schlüssel`),
+`lsScanPrefix`, `apiBase` (`'../api.php'`, auch Funktion), `serverCheck`
+(`'head'`; `'protocol'` = nur `file:`-Prüfung, Labyrinth), `serialize` /
+`deserialize` / `sanitize` (Hooks), `viewerFilter` (`false`; sendet
+`?playerId=`), `stripTakenTeams` (`true`: Plain-Saves senden `takenTeams`
+nicht mit, nur `save(gs,{withTakenTeams:true})` und `mutate()` schreiben es),
+`pollMs` (1000), `sseRetryMs` (10000), `defaultTitle`.
+`sseRetryMs` ist die Wartezeit nach einem SSE-Fehler, bis SSE erneut versucht
+wird (dazwischen Polling); `0` = nie wieder SSE, dauerhaft Polling. Das ist
+heute je Spiel verschieden und wird im Migrations-AP gesetzt: QuizPfad, Just
+One, Insider, Hochstapler, Leiterspiel `0`; Schiffeversenken `10000`;
+Labyrinth `2000`.
+
+Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
+`pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,
+`showScreen`, `confirmDelete`, `onReset`, `bannerLinks` sowie für abweichende
+Spiele `expiryHint` (`true`; `false` = kein „· Xh Ym übrig“), `bannerId`
+(`'code-banner'`; Leiterspiel `'ls-code-banner'`), `bannerStyle` (Inline-Stil
+wie bisher; `null` = kein Inline-Stil, Spiel-CSS gilt) und `renderBanner(code)`
+(eigenes Badge-HTML, muss `.code-val` enthalten). `gsCreateTeamSeat`: `storage`
+(Pflicht), `exclusive` (`true`), `savedKey`, `teamIds`, `guard`; Reihenfolge
+immer zuerst `seat.join(code)`. Vollständige Referenz: Kopfkommentare in
+[`js/game-session.js`](../js/game-session.js), Spezifikation Plan 4.2–4.4.
+
+**Einbindung:** klassisches Skript, keine ES-Module, vor dem Spielskript:
+`<script src="../js/game-session.js"></script>`.
+
+**Kurzbeispiel** (QuizPfad, Wrapper-Muster aus Plan 4.6):
+
+```js
+const _qpCore = gsCreateStorage({ apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
+  lsScanPrefix:'qp_gs_', serialize:_qpSer, deserialize:_qpDeser,
+  defaultTitle:'QuizPfad' });
+const QpStorage = {
+  setCode: c => _qpCore.setCode(c), getCode: () => _qpCore.getCode(),
+  generateCode: () => _qpCore.generateCode(), checkServer: () => _qpCore.checkServer(),
+  save: (gs, opts) => _qpCore.save(gs, opts),
+  mutate: (code, fn, tries) => _qpCore.mutate(fn, { code, tries }),
+  load: c => _qpCore.load(c), loadGamesRegistry: () => _qpCore.loadGamesRegistry(),
+  deleteGame: c => _qpCore.deleteGame(c), subscribe: (c, cb) => _qpCore.subscribe(c, cb)
+};
+```
+
+**Parallelbetrieb mit `js/session-guard.js`:** Der Guard-Abschnitt in
+`game-session.js` ist eine byte-gleiche Kopie von `js/session-guard.js` (nur
+`var` + Function Declarations). Beide Dateien laufen bis Phase 6 (Löschung von
+`session-guard.js`) parallel; eine Seite bindet **nie beide** ein, und der
+Guard-Code wird bis dahin nicht geändert. Tests:
+[entwicklung.md → Tests](entwicklung.md#tests).
+
 ## 8. Sicherheitsmodell <a id="sicherheit"></a>
 
 Kontext: Schulnetz, Schüler haben die Spielcodes und können die
