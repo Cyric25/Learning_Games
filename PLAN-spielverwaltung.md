@@ -162,8 +162,10 @@ Verhalten bleiben unverändert.
   (`<script src>` mit globalen Funktionen, wie `js/session-guard.js`).
 - **Das Vorhaben `PLAN-datenbank.md`** (Inhalte in MySQL) wird nicht berührt;
   es klammert Live-Spielstände ausdrücklich aus – beide Pläne sind disjunkt.
-- Bekannte Fehler außerhalb von Spielverwaltung/Anmeldung werden nicht
-  behoben, nur in Übergabenotizen vermerkt.
+- Bekannte Fehler außerhalb von Spielverwaltung/Anmeldung werden in den
+  Phasen 1–6 nicht behoben, sondern in der Übergabenotiz vermerkt UND in die
+  Sammelliste (Abschnitt 11) eingetragen. Behoben werden sie in Phase 7
+  (Wunsch des Betreibers, 2026-12-16).
 
 ## 3. Kontext & Constraints
 
@@ -448,6 +450,7 @@ Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokum
 | 4 | Roster-Spiele | Just One, Insider, Hochstapler laufen über den Kern inkl. Roster-Baustein; Viewer-Filter unverändert wirksam | AP-4.1 … AP-4.4, AP-4.rev, AP-4.doc |
 | 5 | Risiko-Quiz (Master) | Risiko-Quiz-Spielstände, Spielwähler und Schülerbeitritt (jetzt exklusiv, mit Kick) über den Kern; Fragen-DB-Methoden unverändert | AP-5.1 … AP-5.4, AP-5.rev, AP-5.doc |
 | 6 | Abschluss | Vorlagen, CLAUDE.md und Doku beschreiben nur noch den Kern; keine Storage-Duplikate mehr | AP-6.1 … AP-6.2, AP-6.rev, AP-6.doc |
+| 7 | Nachtrag: Altbestandsfehler | Alle Einträge der Sammelliste (Abschnitt 11) sind behoben, bewusst akzeptiert oder als nicht reproduzierbar belegt | AP-7.1 … AP-7.4, AP-7.rev, AP-7.doc |
 
 ## 7. Arbeitspakete
 
@@ -2056,6 +2059,165 @@ Projektbaum entfernen. Danach Merge, Push, ZIP.
 
 ---
 
+### Phase 7: Nachtrag – Altbestandsfehler
+
+Auf Wunsch des Betreibers (2026-12-16) werden die unterwegs gefundenen
+Altfehler gesammelt (Abschnitt 11) und hier behoben. Anders als in den
+Migrationsphasen ist sichtbares Verhalten hier ausdrücklich zu ändern, aber
+nur so weit, wie es der jeweilige Eintrag verlangt. `api.php` bleibt
+unverändert, solange der Betreiber es nicht für einen Eintrag freigibt.
+Branch `sv-phase-7`; Merge, Push und ZIP wie in den anderen Phasen.
+
+### AP-7.1: Sammelliste bestätigen und zuschneiden
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-6.doc
+
+**Ziel & Kontext:**
+Nur lesend am Code. Jeden offenen Eintrag aus Abschnitt 11 am aktuellen Stand
+prüfen: reproduzieren oder am Quelltext belegen, Ursache und kleinste Lösung
+notieren, Eintrag einem AP zuordnen (7.2–7.4, bei Bedarf neue APs ergänzen).
+Einträge, die eine Entscheidung des Betreibers brauchen, dem Orchestrator melden.
+
+**Betroffene Dateien:**
+- `PLAN-spielverwaltung.md` (Abschnitt 11, AP-7.2–7.4)
+
+**Akzeptanzkriterien:**
+- [ ] Jeder Eintrag ist bestätigt, widerlegt oder zur Entscheidung vorgelegt.
+- [ ] AP-7.2–7.4 nennen konkrete Dateien, Lösungen und Testpfade.
+
+**Tests:**
+- entfällt (Reproduktionen im Testprotokoll).
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.2: Härtung gegen eingeschleusten Code
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-7.1
+
+**Ziel & Kontext:**
+Sammelliste N2, N3, N4. Spielcodes zentral im Kern filtern
+(`gsCreateSelector`), danach den Adapter in `risiko-quiz/js/admin.js`
+entfernen; `playerId` und `team.position` nie roh in `onclick`/`innerHTML`.
+Kern-Änderung per TDD, `game-session.js?v=` auf allen Einbindungsseiten erhöhen.
+
+**Betroffene Dateien:**
+- `js/game-session.js`, `tests/`, `risiko-quiz/js/admin.js`, Just One/Insider/Hochstapler (`js/game.js`, ggf. `js/play.js`), Leiterspiel (`js/leiterspiel.js`, `view.html`)
+
+**Akzeptanzkriterien:**
+- [ ] Präparierte Codes, Ids und Positionen werden in keinem Spiel als Code ausgeführt (Test je Stelle).
+- [ ] Kern-Tests grün, Spielwähler und Kick in allen betroffenen Spielen unverändert bedienbar.
+
+**Tests:**
+- Kern-Tests; Browser mit präparierten Ständen auf dem Testserver.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.3: Risiko-Quiz: Altfehler
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-7.2
+
+**Ziel & Kontext:**
+Sammelliste N5, N6, N7.
+
+**Betroffene Dateien:**
+- `risiko-quiz/js/game.js`, `risiko-quiz/js/admin.js`, `risiko-quiz/js/shared.js`, `risiko-quiz/view.html` (laut AP-7.1)
+
+**Akzeptanzkriterien:**
+- [ ] Spielliste zeigt den echten Status (Läuft/Pausiert/Beendet/Setup).
+- [ ] Erster Klick auf eine Kategorie in „Spielfeld konfigurieren“ klappt sie auf.
+- [ ] „Ich weiß es!“ geht bei gleichzeitigem Speichern der Lehrkraft nicht verloren (Test, der den Konflikt gezielt erzeugt).
+
+**Tests:**
+- Node-Test für den Schreibkonflikt; Browser mit Lehrkraft + zwei Schülergeräten.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.4: Übrige Spiele: Altfehler
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-7.2
+
+**Ziel & Kontext:**
+Sammelliste N1, N8, N9, N10. N1 erst nach Entscheidung des Betreibers.
+
+**Betroffene Dateien:**
+- `hochstapler/js/game.js`, `schiffeversenken/index.html`, `Leiterspiel-quiz/js/leiterspiel.js` (laut AP-7.1)
+
+**Akzeptanzkriterien:**
+- [ ] Jeder zugeordnete Eintrag behoben und im Browser nachgewiesen.
+
+**Tests:**
+- Testmatrix T1, T3, T4, T5 der geänderten Spiele.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.rev: Unabhängiges Review Phase 7
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-7.1 … AP-7.4
+
+**Ziel & Kontext:**
+Wie AP-2.rev für Diff `main..sv-phase-7`. Schwerpunkt: Einträge wirklich
+behoben, keine Nebenwirkungen in anderen Spielen. Nur lesend.
+
+**Betroffene Dateien:**
+- keine
+
+**Akzeptanzkriterien:**
+- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.doc: Dokumentation Phase 7
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-7.rev
+
+**Ziel & Kontext:**
+„Bekannte Einschränkungen“ in `docs/spiele/*.md` bereinigen, CLAUDE.md und
+Datei-Map nachziehen, Status in Abschnitt 11 abschließen. Danach Merge, Push, ZIP.
+
+**Betroffene Dateien:**
+- `docs/`, `CLAUDE.md`, Datei-Map
+
+**Akzeptanzkriterien:**
+- [ ] Doku beschreibt den Stand nach den Korrekturen; jeder Eintrag in Abschnitt 11 hat einen Endstatus.
+
+**Tests:**
+- entfällt; Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
 ## 8. Status
 
 Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
@@ -2102,6 +2264,12 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
+| AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
+| AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
+| AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
+| AP-7.4 | Übrige Spiele Altfehler | sonnet | ☐ | AP-7.2 | N1, N8–N10 |
+| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.4 |  |
+| AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
 ## 9. Testprotokoll
 
@@ -2151,3 +2319,26 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
   (Claude-Memory des Betreibers, außerhalb des Repos; Screens, IDs,
   Funktionszeilen je Spiel). Wird von jedem AP gepflegt, das Dateien anlegt
   oder wesentlich ändert.
+
+## 11. Sammelliste Altbestandsfehler (Phase 7)
+
+Fehler, die schon vor diesem Umbau bestanden und beim Arbeiten auffielen. Jeder
+Agent ergänzt hier neue Funde (nächste freie Nummer, Fundstelle, Quelle);
+behoben wird erst in Phase 7. Einträge nie löschen, nur den Status ändern:
+offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
+
+| Nr | Fehler | Wo | Quelle | Status |
+|---|---|---|---|---|
+| N1 | Wird einer von 2 Hochstaplern gekickt, stellt der Server `impostorIds` wieder her; das Ergebnis zeigt „(entfernt) & …“. Lösung (a) `api.php`: Schutz nur für gefilterte Viewer, oder (b) Runde beim Kick eines Hochstaplers zurücksetzen | `api.php` `protectSecretRoundFields`, `hochstapler/js/game.js` `onKick` | AP-4.rev G1 | Entscheidung |
+| N2 | `playerId` ungeescapt in `onclick`: ein präpariertes Gerät kann Code in die Lehrkraft-Seite einschleusen | Lehrkraft-Chips, Abstimmungsbuttons in Just One, Insider, Hochstapler | AP-4.rev G3 | offen |
+| N3 | Spielcodes aus der Registry ungefiltert in `onclick` (`esc` maskiert kein `'`); nur Risiko-Quiz filtert per Adapter | `js/game-session.js` `gsCreateSelector` | AP-5.2 | offen |
+| N4 | `team.position` ungeklemmt in `innerHTML` | Leiterspiel `js/leiterspiel.js`, `view.html` | AP-3.rev G6 | offen |
+| N5 | Spielliste zeigt bei Risiko immer „⚙ Setup“: Registry liest `phase`, Risiko schreibt `status` | `risiko-quiz`, `api.php`/Kern-Registry | AP-5.1 | offen |
+| N6 | Erster Klick auf eine eingeklappte Kategorie in „Spielfeld konfigurieren“ bewirkt nichts (`!undefined` in `slotSourceCollapsed`) | Risiko-Quiz | AP-5.1 | offen |
+| N7 | „Ich weiß es!“ kann verloren gehen, wenn die Lehrkraft gleichzeitig per Plain-Save speichert (einmal beobachtet, Ursache noch nicht belegt) | `risiko-quiz/js/game.js` `autosave` | AP-5.1 | offen |
+| N8 | Reset leert `takenTeams` per `mutate`, danach folgt ein Plain-Save; ein Beitritt dazwischen bleibt stehen | `schiffeversenken/index.html` ~Z. 510 | AP-2.rev G2 | offen |
+| N9 | Teamliste und Kick erst ab `playing`, nicht schon in der Startreihe | `Leiterspiel-quiz/js/leiterspiel.js` | AP-3.rev G4 | offen |
+| N10 | Neues Spiel nach `confirmQuit` erbt `resetCount`/`createdAt` | `Leiterspiel-quiz/js/leiterspiel.js` | AP-3.rev G5 | offen |
+| N11 | Re-Join speichert den gefilterten Stand; über die Oberfläche nicht erreichbar | `gsCreateRoster.join` | AP-4.rev G4 | offen |
+| N12 | Löschen und Neuanlegen unter demselben Code: `_rev` beginnt bei 1, ein Kick wird auf alten Geräten verspätet erkannt | Rev-Grenze im Kern | Übergabe Phase 4, F | offen |
+| N13 | Ohne `playerId` liefert der Server den vollen Stand samt Geheimwort (keine Authentifizierung) | `api.php` | AP-4.rev | akzeptiert |
