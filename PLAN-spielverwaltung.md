@@ -770,7 +770,7 @@ Team-Beitritt") als `gsCreateTeamSeat(cfg)` nach Abschnitt 4.4, angebunden an
 
 ### AP-1.rev: Unabhängiges Review Phase 1
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-1.1 … AP-1.5 (inkl. Phasen-Integrationstest)
@@ -787,12 +787,68 @@ Implementierung beteiligt war. Nur lesend arbeiten – KEINE Datei verändern.
 5. Befunde mit Schweregrad (kritisch / mittel / gering), AP, Datei, Fundstelle in die Übergabenotiz.
 
 **Akzeptanzkriterien:**
-- [ ] Jedes Implementierungs-AP geprüft.
-- [ ] Alle Befunde dokumentiert.
-- [ ] Keine Datei verändert.
+- [x] Jedes Implementierungs-AP geprüft.
+- [x] Alle Befunde dokumentiert.
+- [x] Keine Datei verändert.
 
 **Tests:**
 - entfällt (Review-AP).
+
+**Übergabenotiz:**
+- Review durch frischen Opus-Agenten (nur lesend, HEAD 8201550; `git status` danach leer). `node tests/run-tests.js` 86/86 grün. Eingetragen vom Orchestrator.
+- Akzeptanzkriterien AP-1.1–1.5: erfüllt (AP-1.1: Kästchen im Plan nicht abgehakt – formal, nachgezogen in AP-1.fix1). Scope-Check: nur `js/game-session.js`, `tests/*`, `tools/sync-testserver.ps1`, `create-zip.ps1`, `.zip-baseline`, Plan geändert; kein Spiel, `api.php`, `js/session-guard.js` unverändert; keine Seite bindet den Kern ein. Doppeleinbindung beider Dateien ohne SyntaxError (nur `var`/Function Declarations).
+- **Kritisch:** keine.
+- **Mittel:**
+  - M1 (AP-1.1, `tests/run-tests.js`): hängender Test (Promise löst nie auf) und Filter ohne Treffer enden mit Exit 0 → stilles Grün. → AP-1.fix1.
+  - M2 (AP-1.3, `js/game-session.js` subscribe): SSE-Neuversuch nach `sseRetryMs` immer aktiv; QuizPfad, Roster-Spiele, Leiterspiel, Risiko wechseln heute dauerhaft ins Polling. → AP-1.fix1: `sseRetryMs: 0` = nie neu versuchen; Migrations-APs setzen den Wert passend zum heutigen Verhalten (Regel 7).
+  - M3 (AP-1.3 vs. `risiko-quiz/js/shared.js`): `StorageManager` weicht ab (OK ohne `meta` → heute `null` ohne LS-Fallback; LS-Cache bei jedem GET; Offline-Registry aus `rq_games_registry`; 2 SSE-Retries mit Backoff, dann Polling; `categories` nur aus POST-Payload entfernt). → in AP-5.1 entscheiden (Optionen ergänzen oder Methoden im Wrapper belassen).
+  - M4 (AP-1.4, Code-Badge): festes `id="code-banner"` + Inline-Stil überstimmt Spiel-CSS (Schiffeversenken `css/game.css`), QuizPfad/Labyrinth eigene Stile, Leiterspiel eigene id `ls-code-banner`. → AP-1.fix1: Optionen `bannerId`, `bannerStyle` (`null` = kein Inline-Stil), `renderBanner(code)`-Hook.
+  - M5 (AP-1.4, Ablaufhinweis): Just One/Insider/Hochstapler zeigen heute keinen „Xh Ym übrig". → AP-1.fix1: Option `expiryHint` (Standard `true`).
+  - M6 (AP-1.3, Dedup): Roster-Spiele/Labyrinth bekommen neu Dedup über alle Kanäle – vermutlich harmlos; in AP-3.3/AP-4.2 Polling-Fallback gezielt im Browser prüfen.
+- **Gering:** G1 Labyrinth-Details (Reconnect 500 statt 200 ms, sofortiger Poll nach SSE-Fehler, Offline-Poll 500 statt 1000 ms, 409-Stand sanitized) → AP-3.3 dokumentieren, ggf. `reconnectMs`/`lsPollMs`; G2 `fn(draft) === false` bricht `mutate` ab (heutige Aufrufer liefern `undefined`) → Falle, in Migrations-APs beachten; G3 `claim` liefert bei belegtem Team `false` ohne Stand → Spiel muss selbst `load()` und Liste neu zeichnen (AP-2.3, AP-3.2); G4 `reconnect` akzeptiert Altstände ohne `takenTeams` (QuizPfad verwirft heute) → AP-3.2 vermerken; G5 `seat.check()` vor `seat.join()` löscht `savedKey` beim Kick nicht → immer zuerst `join` (Kopfkommentar, AP-1.fix1); G6 `quizpfad/view.html` nutzt `QpStorage._ser/_deser` von außen → im Wrapper behalten (AP-3.1); G7 Leiterspiel-/Risiko-Reset per Plain-`save` → mit exklusivem Beitritt `save(gs,{withTakenTeams:true})` oder `mutate` (AP-3.7, AP-5.4); G8 Testlücken (retryTimer nach `unsubscribe`, 15-s-Regel `checkServer`, `dateOptions`, `stopped`-Prüfung in `emit`) → AP-1.fix1; G9 `tools/sync-testserver.ps1` kopiert im Worktree die Datei `.git` → `/XF .git` (AP-1.fix1); G10 `.zip-baseline` im Phasen-Branch → vor dem Merge Stand von `main` übernehmen (AP-1.doc); G11 Guard-Quelltextvergleich empfindlich für Zeilenenden → `\r` entfernen (AP-1.fix1); G12 Plan-Doku (AP-1.1-Kästchen, AP-1.4-Notiz nennt 48 Tests).
+- **Phasen-Integrationstest (Orchestrator, 2026-12-16):** Testserver gestartet, Sync, alle 8 Spiele (Risiko `admin.html`, QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth, Just One, Insider, Hochstapler): Spielwähler öffnet, Klick „+ Neues Spiel erstellen" → `?code=…`, Setup-Screen, Eintrag in der Server-Registry (`?f=<prefix>games`), keine Skriptfehler. **Umgebungsbefund:** Die Webroot-`.htaccess` des Testservers (`www/htdocs/w0000001/.htaccess`, gehört zur Klassenverwaltung) setzt `Content-Security-Policy … script-src 'self'` – blockiert alle Inline-Skripte/-Handler der Spiele. Nur auf dem Testserver in `spiele-test/.htaccess` mit `Header always unset Content-Security-Policy` aufgehoben; dauerhaft im Sync-Skript → AP-1.fix1. Nicht im Repo, nicht live.
+
+---
+
+### AP-1.fix1: Korrekturen aus Review Phase 1
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-1.rev
+
+**Ziel & Kontext:**
+Das Review (Übergabenotiz AP-1.rev) fand keine kritischen, aber mittlere Befunde, die schon den Piloten (Phase 2) bzw. Regel 7 „Verhalten bleibt gleich" betreffen. Dieses AP behebt sie im Kern und in der Testinfrastruktur, bevor ein Spiel migriert wird. Kein Spiel, kein `api.php`, kein `js/session-guard.js` ändern.
+
+**Betroffene Dateien:**
+- `tests/run-tests.js` (ändern)
+- `js/game-session.js` (ändern)
+- `tests/game-session.*.test.js` (ergänzen; bestehende Tests nur wie unten beschrieben anpassen)
+- `tools/sync-testserver.ps1` (ändern)
+- Plan, Datei-Map
+
+**Vorgehen:**
+1. **M1 Testläufer:** Timeout pro Test (Standard 5000 ms, per Umgebungsvariable `TEST_TIMEOUT_MS` änderbar) per `Promise.race` → Test gilt als fehlgeschlagen. Wächter: Endet der Prozess ohne Summenzeile (z. B. hängende Promise ohne offene Timer), Exit 1 (`process.on('beforeExit')`/`exit`). 0 ausgeführte Tests (z. B. Filter ohne Treffer) → Exit 1. Selbsttests in `tests/selftest.test.js` für alle drei Fälle ergänzen (über Kindprozess `node tests/run-tests.js <Filter>` mit Wegwerf-Testdatei im Temp-Ordner, nicht im Repo hinterlassen).
+2. **M2 `sseRetryMs: 0`:** bedeutet „nach SSE-Fehler nie wieder SSE, dauerhaft Polling". Standard bleibt 10000. Test ergänzen. Kopfkommentar: welches Spiel heute welchen Wert braucht (QuizPfad, Just One, Insider, Hochstapler, Leiterspiel → 0; Schiffeversenken 10000; Labyrinth 2000; Risiko → AP-5.1).
+3. **M4 Code-Badge:** Optionen in `gsCreateSelector`: `bannerId` (Standard `'code-banner'`), `bannerStyle` (Standard: heutiger Inline-Stil; `null` = kein Inline-Stil, das Spiel-CSS gilt; gilt auch für `.code-val` und Link-Farbe), `renderBanner(code)` (Hook liefert das innere HTML; wenn gesetzt, ersetzt es das Standard-Markup; `.code-val` muss enthalten sein, damit die Aktualisierung funktioniert). Tests ergänzen. Ohne Optionen bleibt die Ausgabe exakt wie bisher (bestehende Tests grün).
+4. **M5 `expiryHint`:** Option in `gsCreateSelector`, Standard `true`; `false` → kein „· Xh Ym übrig". Test.
+5. **G8 Testlücken:** Tests für die 15-s-Regel bei negativem `checkServer`, `dateOptions`, keine Callbacks nach `unsubscribe` bei laufender Poll-Antwort (`stopped`-Prüfung), `timers.pending()===0` direkt nach `unsubscribe()` (bestehenden Test darf man dafür um diese Prüfung ERWEITERN – nicht abschwächen). Fallen dadurch Fehler im Kern auf: beheben.
+6. **G11:** Im Guard-Quelltextvergleich vor dem Vergleich `\r` entfernen (Test robuster machen, nicht schwächer).
+7. **G5:** Kopfkommentar `gsCreateTeamSeat`: Reihenfolge „immer zuerst `seat.join(code)`".
+8. **G9 + Testserver-CSP:** `tools/sync-testserver.ps1`: robocopy zusätzlich `/XF .git`. Nach dem Kopieren an `spiele-test/.htaccess` des ZIELS einen Block anhängen (nur Testserver, Repo-Datei unverändert): `<IfModule mod_headers.c>` `Header always unset Content-Security-Policy` `</IfModule>` mit Kommentar (Grund: die Webroot-`.htaccess` des Testservers, die zu einem anderen Projekt gehört, setzt `script-src 'self'` und blockiert die Inline-Skripte der Spiele). Nicht-ASCII nur in Kommentaren. Idempotent (nicht doppelt anhängen).
+9. Plan: Kästchen der Akzeptanzkriterien von AP-1.1 abhaken (G12).
+
+**Akzeptanzkriterien:**
+- [ ] `node tests/run-tests.js` grün; Selbsttests belegen Timeout, fehlende Summenzeile und 0 Tests → Exit 1.
+- [ ] Neue Tests für `sseRetryMs:0`, `bannerId`/`bannerStyle`/`renderBanner`, `expiryHint`, 15-s-Regel, `dateOptions`, `stopped`, `pending()` nach `unsubscribe`.
+- [ ] Ohne neue Optionen ist das Verhalten des Kerns unverändert (alle bisherigen Tests grün, nur G8/G11-Erweiterungen).
+- [ ] Sync: `curl -sI http://localhost:8080/spiele-test/spiele.html` ohne `Content-Security-Policy`; `/spiele-test/.git` → 403/404; zweiter Sync hängt den Block nicht doppelt an.
+- [ ] `git diff --stat main` ohne Spieldateien, `api.php`, `js/session-guard.js`.
+- [ ] Datei-Map aktualisiert.
+
+**Tests:**
+- TDD: neue Tests zuerst, rot committen (`AP-1.fix1: Tests (rot)`), dann implementieren.
+- Testserver-Nachweis wie oben.
 
 **Übergabenotiz:**
 
@@ -803,10 +859,10 @@ Implementierung beteiligt war. Nur lesend arbeiten – KEINE Datei verändern.
 **Status:** ☐ offen
 **Umfang:** S
 **Modell:** sonnet
-**Abhängigkeiten:** AP-1.rev (und ggf. Korrektur-APs)
+**Abhängigkeiten:** AP-1.rev, AP-1.fix1
 
 **Ziel & Kontext:**
-Doku auf Phasenstand bringen.
+Doku auf Phasenstand bringen. Vor dem Merge `.zip-baseline` auf den Stand von `main` setzen (`git checkout main -- .zip-baseline`, Review G10). Den Testserver-Hinweis (CSP der Webroot-`.htaccess`, `tools/sync-testserver.ps1` hebt sie für `spiele-test` auf) in `docs/entwicklung.md` aufnehmen.
 
 **Betroffene Dateien:**
 - `docs/architektur.md` (§7 „Storage-Objekte": Absatz „Gemeinsamer Kern `js/game-session.js` (im Aufbau)")
@@ -885,6 +941,8 @@ Skeleton-State) gehen in `onEnter`/`createSkeleton`/`onCreated`.
 **Vorgehen:**
 Öffentliche Namen bleiben Function Declarations bzw. `window.`-Exporte (IIFE-Regel). Lehrermodus-Gate unverändert lassen.
 
+**Hinweis aus AP-1.rev:** Code-Badge: `bannerId`/`bannerStyle: null` nutzen, damit `#code-banner` aus `schiffeversenken/css/game.css` wirkt (Review M4).
+
 **Akzeptanzkriterien:**
 - [ ] T1, T6, T8 bestanden; Kartenliste optisch identisch (Screenshot vorher/nachher in Übergabenotiz beschreiben).
 - [ ] Keine Konsolenfehler; Kern-Tests grün; Datei-Map aktualisiert.
@@ -913,6 +971,8 @@ Guard-Aufbau (`sgCreateGuard` ~Z. 452) in `schiffeversenken/view.html` sowie
 **Betroffene Dateien:**
 - `schiffeversenken/view.html` (ändern)
 - `schiffeversenken/index.html` (ändern, nur `kickTeam`)
+
+**Hinweis aus AP-1.rev:** `seat.claim` liefert bei belegtem Team `false` ohne Stand → selbst `load()` und Teamliste neu zeichnen; immer zuerst `seat.join(code)` (Review G3, G5).
 
 **Akzeptanzkriterien:**
 - [ ] Volle Testmatrix T1–T8 bestanden (Phasen-Integrationstest).
@@ -994,6 +1054,8 @@ mit `withTakenTeams` erhalten; `mutate(code, fn, tries)`-Signatur erhalten.
 **Betroffene Dateien:**
 - `quizpfad/js/quizpfad.js`, `quizpfad/view.html`, `quizpfad/board.html`, `quizpfad/index.html` (Script-Einbindung: `game-session.js` statt `session-guard.js`, E4)
 
+**Hinweis aus AP-1.rev:** `sseRetryMs: 0` (QuizPfad versucht SSE heute nie neu, Review M2); `_ser`/`_deser` im Wrapper behalten – `quizpfad/view.html` ruft sie von außen (Review G6); `mutate`-Callback darf nicht `false` liefern (G2).
+
 **Akzeptanzkriterien:**
 - [ ] Keine fetch-/EventSource-Logik mehr in den drei Wrappern.
 - [ ] T1–T8 bestanden (L, S1, S2, Tafel `board.html`).
@@ -1020,6 +1082,8 @@ Wie AP-2.2 + AP-2.3 für QuizPfad: Spielwähler in `quizpfad/js/quizpfad.js`
 
 **Betroffene Dateien:**
 - `quizpfad/js/quizpfad.js`, `quizpfad/view.html`
+
+**Hinweis aus AP-1.rev:** `seat.claim` → `false` ohne Stand: selbst `load()` (G3); `reconnect` akzeptiert Altstände ohne `takenTeams`, QuizPfad verwarf sie bisher – vermerken (G4); QuizPfad-Banner: `bannerStyle`/`bannerLinks` wie heute (M4).
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
@@ -1052,6 +1116,8 @@ SSE-Retry heute 2 s → `sseRetryMs:2000` übernehmen.
 
 **Betroffene Dateien:**
 - `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`, `Labyrint-Quiz/board.html`, `Labyrint-Quiz/index.html`, `Labyrint-Quiz/play.html` (Script-Einbindung: `game-session.js` statt `session-guard.js`, E4)
+
+**Hinweis aus AP-1.rev:** Labyrinth: `sseRetryMs: 2000`; Abweichungen Reconnect 500 statt 200 ms, Offline-Poll 500 statt 1000 ms, sofortiger Poll nach SSE-Fehler dokumentieren, ggf. `reconnectMs`/`lsPollMs` ergänzen; Polling-Fallback im Browser prüfen (Review G1, M6).
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 bestanden (L, S1, S2, Tafel).
@@ -1164,6 +1230,8 @@ aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
 **Betroffene Dateien:**
 - `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/css/leiterspiel.css`
 
+**Hinweis aus AP-1.rev:** Reset muss `save(gs,{withTakenTeams:true})` oder `mutate` nutzen, sonst bleiben Teams auf dem Server belegt; Leiterspiel-Banner hat eigene id `ls-code-banner` → `bannerId` (Review G7, M4); `sseRetryMs: 0`.
+
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung bestanden; Datei-Map aktualisiert.
 - [ ] Ein vor dem Update laufendes Leiterspiel (ohne `takenTeams` im Stand) löst keinen falschen Kick aus; neu beitretende Geräte belegen Teams ab dem Update.
@@ -1275,6 +1343,8 @@ Spielwähler in `just-one/js/game.js` → `gsCreateSelector`; Beitritt/Kick in
 
 **Betroffene Dateien:**
 - `just-one/js/shared.js`, `just-one/js/game.js`, `just-one/js/play.js`, `just-one/index.html`, `just-one/view.html`, `just-one/board.html` (Script-Einbindung)
+
+**Hinweis aus AP-1.rev:** `expiryHint: false` (Roster-Spiele zeigen keinen Ablaufhinweis, Review M5); `sseRetryMs: 0` (M2); Polling-Fallback gezielt prüfen: Timer, Eingabefelder, Rater-Ansicht (M6).
 
 **Akzeptanzkriterien:**
 - [ ] T1 (Lobby), T3 (Kick aus Roster), T5, T6, T7, T8 bestanden.
@@ -1410,6 +1480,8 @@ Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
 **Betroffene Dateien:**
 - `risiko-quiz/js/shared.js`; Script-Einbindung in `risiko-quiz/index.html`, `admin.html`, `view.html`, `practice.html` und Root-`admin.html` (nur dort, wo `shared.js` geladen wird); in `risiko-quiz/index.html` und `view.html` `session-guard.js` durch `game-session.js` ersetzen (E4)
 
+**Hinweis aus AP-1.rev:** `StorageManager`-Abweichungen entscheiden (Review M3): OK ohne `meta` → heute `null` ohne LS-Fallback; LS-Cache bei jedem GET; Offline-Registry `rq_games_registry`; 2 SSE-Retries mit Backoff, dann Polling; `categories` nur aus POST-Payload. Optionen ergänzen oder Methoden im Wrapper belassen.
+
 **Akzeptanzkriterien:**
 - [ ] T1, T4, T5 (wie heute nicht exklusiv), T6, T7, T8 bestanden; Tafelmodus von `view.html` wartet nur.
 - [ ] Zentrale `admin.html` (Root): Fragen laden, ändern, speichern, MD-Import funktionieren unverändert.
@@ -1492,6 +1564,8 @@ auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
 
 **Betroffene Dateien:**
 - `risiko-quiz/view.html`, `risiko-quiz/js/game.js`, `risiko-quiz/css/game.css`
+
+**Hinweis aus AP-1.rev:** Reset-Pfade (`game.js` ca. Z. 1668, 1727) mit `withTakenTeams:true` oder `mutate` (Review G7).
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung; Datei-Map aktualisiert.
@@ -1680,8 +1754,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
-| AP-1.rev | Review Phase 1 | opus | ◐ | AP-1.1–1.5 | |
-| AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
+| AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
+| AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☐ | AP-1.rev | M1, M2, M4, M5, G5, G8, G9, G11, Testserver-CSP |
+| AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.fix1 | |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
@@ -1722,6 +1797,8 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.3 | `node --check js/game-session.js` ok; `node tests/run-tests.js` → 19 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage-Tests + 5 Selbsttests; Tests unverändert); Grep: keine `.html`/`.js` außerhalb `tests/` bindet `game-session.js` ein; `tools/sync-testserver.ps1` ausgeführt, `curl` → `spiele-test/spiele.html` 200, `spiele-test/quizpfad/index.html` 200 | bestanden | Opus-Agent |
 | 2026-12-16 | AP-1.4 | `node --check js/game-session.js`, `tests/game-session.selector.test.js`, `tests/helpers/fake-env.js` ok; rot (Commit 632ea1a): 19 bestanden, 29 fehlgeschlagen; grün (38684e7): `node tests/run-tests.js` → 48 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 5 Selbsttests); Grep: keine Seite außerhalb `tests/` bindet `game-session.js` ein; `git diff --name-only main` nur `js/`, `tests/`, `tools/`, Plan (+ `.zip-baseline`/`create-zip.ps1` aus AP-1.1); Datei-Map ergänzt | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-1.5 | `node --check` js/game-session.js + beide neuen Testdateien ok; rot (6f5e22d): 49 bestanden, 37 fehlgeschlagen; Guard-Tests vorab gegen `session-guard.js` validiert; grün (f139bc3): `node tests/run-tests.js` → 86 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 11 Guard + 27 TeamSeat + 5 Selbsttests); `git diff main -- js/session-guard.js` leer; Grep: keine Seite bindet `game-session.js` ein; `git diff --stat main` ohne Spieldateien; Smoke Testserver: `spiele.html`, `Labyrint-Quiz/index.html` → 200 | bestanden | Opus-Agent |
+| 2026-12-16 | AP-1.rev | Review nur lesend, `node tests/run-tests.js` 86/86 grün, 26 Mutationen (21 erkannt, 5 Lücken → AP-1.fix1) | bestanden (0 kritisch) | Opus-Agent |
+| 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
 
 ## 10. Dokumentation
 
