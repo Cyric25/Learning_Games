@@ -45,6 +45,10 @@ und enthält die Styling-Paletten und Copy-Paste-Muster im Detail.
 | `admin.html` | **Zentraler Frageneditor** für alle Quiz-Spiele (`data/questions.json`) |
 | `vorschlaege.html` | Formular, mit dem Schüler Fragen-Vorschläge einreichen |
 | `api.php` | PHP-API: Multi-Game, SSE, Registry, Drafts, Escape-Room-Sync |
+| `js/game-session.js` | **Gemeinsamer Kern** der Multi-Device-Spiele: Storage (CAS, SSE/Polling), Spielwähler, Team-Beitritt, Roster, Session-Guard. Neue Spiele müssen ihn nutzen → [architektur.md § 7](architektur.md#schreibmodell) |
+| `css/spielwaehler.css` | Einheitlicher Look des Spielwähler-Startscreens |
+| `_templates/spielverwaltung/` | Vorlagen für neue Spiele; Einstieg `game-session-setup.js` und `_templates/README.md` |
+| `tests/`, `tools/` | Node-Tests des Kerns (`node tests/run-tests.js`, 168 Tests) bzw. Testserver-Sync und Dashboard-Export; nicht im Deploy-ZIP |
 | `codenames/api.php` | Eigene action-basierte API für Codenames |
 | `.htaccess` | Apache: SSE-Buffering aus, Direktzugriff auf Spielstände gesperrt |
 | `create-zip.ps1` | Erstellt Upload-ZIPs (Delta + Full-Archiv), schließt Spieldaten aus |
@@ -71,5 +75,6 @@ ein versioniertes Voll-Archiv. Details in [entwicklung.md](entwicklung.md#backup
 - **Zentrale Fragendatenbank:** Alle Quiz-Spiele lesen dieselbe `data/questions.json`; jedes Spiel konvertiert beim Laden in sein internes Format. → [datenformate.md](datenformate.md)
 - **Multi-Game:** Jede Klasse/Gruppe spielt unter einem eigenen 4-stelligen Code (`A3K7`); Schüler treten über `view.html?code=XXXX` bei. → [architektur.md](architektur.md#multi-game)
 - **Echtzeit-Sync:** Server-Sent Events (SSE) mit Polling-Fallback; umkämpfte Schreibzugriffe laufen über optimistische Nebenläufigkeit (`_rev` + 409). → [api-referenz.md](api-referenz.md#nebenlaeufigkeit)
+- **Gemeinsamer Kern:** Alle acht Multi-Device-Spiele (außer Codenames) nutzen `js/game-session.js` statt eigener Storage-Kopien; jedes Spiel hat nur einen dünnen Wrapper. Neue Spiele binden den Kern ein (Vorlage `game-session-setup.js`). → [architektur.md § 7](architektur.md#schreibmodell), [entwicklung.md § 4](entwicklung.md)
 - **Gemischtes Schreibmodell:** Das Lehrergerät schreibt autoritativ direkt; umkämpfte Aktionen (Team-Beitritt, Kick, Steal-Meldung) nutzen Compare-and-Swap. → [architektur.md](architektur.md#schreibmodell)
 - **Rich-Content:** Alle Inhalts-Strings dürfen `$…$`-Formeln (KaTeX) und `![Alt](data/images/…)`-Bilder enthalten; gerendert wird zentral über `js/rich-content.js`, Bilder lädt der Editor über `api.php?f=image-upload` hoch. → [datenformate.md §0](datenformate.md)

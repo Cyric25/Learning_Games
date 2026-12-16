@@ -24,7 +24,7 @@ gemeinsam genutzt — im Gegensatz zu den anderen Spielen keine Duplikate.
 Schiffeversenken ist das Pilotspiel für `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)). Alle drei Seiten
 binden `<script src="../js/game-session.js">` vor `js/shared.js` ein; das
-frühere `js/session-guard.js` wird nicht mehr geladen (der Guard steckt im Kern).
+frühere `js/session-guard.js` wurde in Phase 6 gelöscht (der Guard steckt im Kern).
 
 - **Storage:** `shared.js` konfiguriert `_bsCore = gsCreateStorage({apiPrefix:'bs-',
   lsKey:c=>'bs_gs_'+c, lsScanPrefix:'bs_gs_', serialize, deserialize, sanitize,
@@ -74,7 +74,7 @@ stehen. Mögliche Abhilfe später: `save(gs,{withTakenTeams:true})`.
 
 Schiffeversenken verarbeitet MC-Antworten **lokal auf dem Schülergerät** und
 speichert den Endzustand direkt, statt über einen Lehrergerät-Round-Trip zu
-gehen. Das halbiert die Latenz. Der Poll-Fallback läuft mit 300–500 ms.
+gehen. Das halbiert die Latenz. Der Poll-Fallback läuft mit 500 ms (`pollMs:500` in `_bsCore`).
 Kernfunktion: `submitMCAnswer` (view.html) ruft `applyShot`/`advanceTurn` lokal
 und speichert fire-and-forget. Offene Fragen laufen weiterhin über die Lehrkraft.
 

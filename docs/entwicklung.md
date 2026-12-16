@@ -82,11 +82,13 @@ Function Declaration ist (`async function createNewGame(){}`), nicht als
 `window.createNewGame = async function(){}` (nicht gehoistet). `_gsEnter`/
 `_gsDelete` als Declarations definieren und danach manuell exportieren.
 
-### Duplizierte Storage-Objekte
-`LsStorage`, `QpStorage`, `GameSync` sind über mehrere Dateien kopiert. Eine
-Änderung am Storage-Muster in **allen** Kopien vornehmen (Liste in
-[architektur.md](architektur.md#schreibmodell)). `StorageManager` und `BsStorage`
-liegen dagegen je in einer geteilten `js/`-Datei.
+### Kern statt Storage-Kopien
+Die Storage-Logik aller acht Multi-Device-Spiele liegt im gemeinsamen Kern
+`js/game-session.js` (`gsCreateStorage` …); die Spiel-Objekte (`LsStorage`,
+`QpStorage`, `GameSync`, `JoStorage`, …) sind dünne Wrapper darüber (Liste in
+[architektur.md](architektur.md#schreibmodell)). Änderungen am Sync-Verhalten
+gehören in den Kern, nicht in einen Wrapper, und lösen einen `?v=`-Bump auf
+allen Einbindungsseiten aus. **Neue Spiele bekommen keine eigene Storage-Kopie.**
 
 ### Schreibmodell nicht verwechseln
 Rundenbasierte Spielzüge = Force-Write. Nur umkämpfte Pfade (Beitritt/Kick/
@@ -136,7 +138,7 @@ node tests/run-tests.js teamseat   # nur Tests, deren "Datei Testname" den Filte
   `createEnv({protocol})`, `env.load('js/game-session.js')`, globale
   Funktionen unter `env.ctx`.
 - Die Testdateien (`game-session.storage/cache/selector/guard/teamseat/roster.test.js`,
-  derzeit **169 Tests**; `cache` sichert die Kern-Option `cacheLoads` des
+  derzeit **168 Tests**; `cache` sichert die Kern-Option `cacheLoads` des
   Risiko-Quiz ab, einschließlich SSE-Spiegelung und HTTP-Fehler im Poll)
   sind der Vertrag des Kerns und werden nicht angepasst, um Fehler zu
   „reparieren“.
@@ -204,8 +206,9 @@ Für alles andere gilt weiterhin der manuelle Prüfablauf:
 
 Wenn der Fragebogen (§0) „Multi-Device + zentrale DB" ergibt:
 
-1. Ordner anlegen; Copy-Paste aus `_templates/spielverwaltung/`
-   (`_templates/README.md` erklärt die Integration).
+1. Ordner anlegen; HTML-/CSS-Vorlagen und die Beispielkonfiguration aus
+   `_templates/spielverwaltung/` übernehmen (`_templates/README.md` erklärt die
+   Integration).
 2. In `api.php` einen Prefix im `$gameDirs`-Array ergänzen (Verzeichnis unter
    `data/games/<spiel>/`). SSE/Registry/Game-Endpunkte entstehen automatisch aus
    dem Prefix.
@@ -214,7 +217,11 @@ Wenn der Fragebogen (§0) „Multi-Device + zentrale DB" ergibt:
 4. Kern `js/game-session.js` einbinden und nach
    `_templates/spielverwaltung/game-session-setup.js` konfigurieren
    (`gsCreateStorage` + dünner Wrapper, `gsCreateSelector`,
-   `gsCreateTeamSeat` bzw. `gsCreateRoster`); keine eigenen Storage-Kopien.
+   `gsCreateTeamSeat` bzw. `gsCreateRoster`); keine eigenen Storage-Kopien
+   (verbindliche Regel, `CLAUDE.md → Spielverwaltung`). Bekannte Fallen stehen
+   im Kopf von `game-session-setup.js` (Kern-Objekt statt Wrapper als
+   `storage`, `seat.join`/`check` zuerst, `resetCount` bei jedem Plain-Save,
+   Viewer-Id bei Roster-Spielen, `?v=`-Bump).
 5. `index.html` (Spielwähler + Setup + Board), `view.html`, optional
    `board.html`/`solo.html`. `admin.html` als Verweis auf `../admin.html`.
    **Der Spielwähler nutzt den einheitlichen Look:** `css/spielwaehler.css`
@@ -240,6 +247,9 @@ Workflow des Betreibers (Reihenfolge einhalten):
    - erzeugt ein versioniertes Voll-Archiv unter `backups/FULL/`
    - erzeugt bei Bedarf Pro-Spiel-ZIPs unter `dist/`
 3. Immer erwähnen, dass ein ZIP erstellt wurde.
+4. Das normale Delta enthält nur Änderungen seit dem letzten ZIP. Soll ein
+   Upload-Paket alle Änderungen mehrerer Phasen enthalten (z. B. am Ende des
+   Kern-Umbaus), `create-zip.ps1 -Full` verwenden.
 
 Weitere Skripte: `create-zip-game.ps1` (einzelnes Spiel), `create-zip-memory.ps1`.
 GitHub-Repo: https://github.com/Cyric25/Learning_Games

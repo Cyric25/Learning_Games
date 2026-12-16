@@ -23,10 +23,10 @@ Spielen mitgenutzt — Änderungen dort wirken breit.
 ## Aufbau über den gemeinsamen Kern (seit Phase 5)
 
 Das Risiko-Quiz läuft über `js/game-session.js`
-([architektur.md → Kern](../architektur.md#schreibmodell)). `js/session-guard.js`
-bindet keine Seite mehr ein (Löschung in Phase 6). `shared.js` wird von genau
+([architektur.md → Kern](../architektur.md#schreibmodell)). Die frühere `js/session-guard.js`
+wurde in Phase 6 gelöscht (der Guard steckt im Kern). `shared.js` wird von genau
 fünf Seiten geladen (`risiko-quiz/{index,view,admin,practice}.html` und
-Root-`admin.html`); alle binden `../js/game-session.js?v=5` davor ein,
+Root-`admin.html`); alle binden `../js/game-session.js?v=6` davor ein,
 `shared.js?v=2`.
 
 - **Kern-Objekt `_rqCore`** (direkt nach `StorageManager` in `shared.js`):

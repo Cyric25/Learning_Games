@@ -19,7 +19,7 @@ dem Designer werden unterstützt.
 
 Das Leiterspiel läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
-`view.html` binden `../js/game-session.js?v=5` ein.
+`view.html` binden `../js/game-session.js?v=6` ein.
 
 - **Storage:** `leiterspiel.js` und `view.html` definieren je
   `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,

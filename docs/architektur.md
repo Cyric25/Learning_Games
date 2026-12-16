@@ -76,8 +76,9 @@ Die fünf server-synchronisierten Quiz-Spiele folgen demselben Rollenschema:
 
 Die Spiellogik liegt entweder in einer separaten `js/`-Datei (Risiko-Quiz,
 Leiterspiel, QuizPfad, Labyrinth) oder inline in der HTML (Schiffeversenken,
-Escape Room). Das Storage-Objekt (siehe unten) ist bei den Inline-Spielen in
-jeder Seite dupliziert — Änderungen daran müssen in allen Kopien erfolgen.
+Escape Room). Die Storage-Logik der server-synchronisierten Spiele steckt nicht
+mehr in Kopien, sondern im gemeinsamen Kern `js/game-session.js` (siehe
+§ 7); jedes Spiel hat nur einen dünnen Wrapper darüber.
 
 ## 4. Zentrale Fragendatenbank
 
@@ -106,8 +107,11 @@ Damit mehrere Klassen parallel spielen können, trägt jedes Spiel einen
 - **Auto-Cleanup:** Spiele, die seit 24 h nicht aktualisiert wurden, werden bei
   jedem Registry-Abruf serverseitig gelöscht (`cleanupExpiredGames`).
 
-Referenz-Implementierung und Copy-Paste-Vorlagen: `_templates/spielverwaltung/`
-(siehe auch `CLAUDE.md → ## Spielverwaltung`).
+Gemeinsame Implementierung: Kern `js/game-session.js` (siehe § 7). Beispiel-
+konfiguration und HTML-/CSS-Vorlagen für neue Spiele:
+`_templates/spielverwaltung/` (Einstieg `game-session-setup.js`; siehe auch
+`CLAUDE.md → ## Spielverwaltung`). Neue Multi-Device-Spiele müssen den Kern
+verwenden, keine eigenen Storage-Kopien.
 
 ## 6. Echtzeit-Synchronisation
 
@@ -185,26 +189,27 @@ Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
 `deleteGame`, `checkServer` (bzw. `hasServer`). Codenames ist rein
 action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
-#### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
+#### Gemeinsamer Kern `js/game-session.js`
 
-**Stand: alle acht Spiele laufen über den Kern** (Schiffeversenken Phase 2;
-QuizPfad, Labyrinth, Leiterspiel Phase 3; Just One, Insider, Hochstapler
-Phase 4; Risiko-Quiz Phase 5): ihre Seiten binden `js/game-session.js` ein
-(statt `js/session-guard.js`); Storage, Spielwähler und Team-Beitritt/Kick
-laufen über den Kern. Kern-Objekte: `_bsCore`, `_qpCore`, `_labCore`,
-`_lsCore`, `_joCore`, `_inCore`, `_hsCore`, `_rqCore`. Beim Risiko-Quiz
-delegiert nur `admin.js` den Spielwähler an `gsCreateSelector`
-(`index.html`/`game.js` behalten ihren eigenen Join-Screen, siehe
-[risiko-quiz.md](spiele/risiko-quiz.md)). `js/session-guard.js` wird von keiner
-Seite mehr eingebunden; die Datei wird in Phase 6 (AP-6.2) gelöscht.
-Der Kern (Plan:
-`PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
-`LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
-ersetzen. Jedes Spiel behält später sein Objekt mit den heutigen
-Methodennamen und delegiert nur noch an den Kern (dünner Kompatibilitäts-
-Wrapper); API-URLs und localStorage-Schlüssel werden konfiguriert, nicht
-abgeleitet, damit laufende Spiele und gespeicherte Teamwahlen die Umstellung
-überleben.
+**Stand (nach Phase 6): alle acht Spiele laufen über den Kern** (Schiffeversenken
+Phase 2; QuizPfad, Labyrinth, Leiterspiel Phase 3; Just One, Insider,
+Hochstapler Phase 4; Risiko-Quiz Phase 5). Ihre Seiten binden
+`js/game-session.js` ein; Storage, Spielwähler, Team-Beitritt/Kick und
+Session-Guard laufen über den Kern. Die frühere Einzeldatei
+`js/session-guard.js` wurde in Phase 6 (AP-6.2) gelöscht; der Guard steckt nur
+noch im Kern. Kern-Objekte: `_bsCore`, `_qpCore`, `_labCore`, `_lsCore`,
+`_joCore`, `_inCore`, `_hsCore`, `_rqCore`. Beim Risiko-Quiz delegiert nur
+`admin.js` den Spielwähler an `gsCreateSelector` (`index.html`/`game.js` behalten
+ihren eigenen Join-Screen, siehe [risiko-quiz.md](spiele/risiko-quiz.md)).
+
+Der Kern ersetzt die früher duplizierten Objekte (`QpStorage`, `LsStorage`,
+`GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik. Jedes Spiel
+behält sein Objekt mit den bisherigen Methodennamen und delegiert nur noch an
+den Kern (dünner Kompatibilitäts-Wrapper); API-URLs und localStorage-Schlüssel
+werden konfiguriert, nicht abgeleitet, damit laufende Spiele und gespeicherte
+Teamwahlen die Umstellung überleben. **Verbindlich:** Neue Multi-Device-Spiele
+nutzen den Kern, keine eigenen Storage-Kopien (Vorlage:
+`_templates/spielverwaltung/game-session-setup.js`).
 
 Fünf Bausteine:
 
@@ -271,7 +276,7 @@ leeren, müssen `mutate` oder `save(gs, {withTakenTeams:true})` nutzen.
 
 **Cache-Bust:** Der Webserver liefert JS ohne Cache-Control. Bei jeder
 Änderung an `js/game-session.js` die Version in `?v=` auf **allen**
-Einbindungsseiten erhöhen (aktuell `game-session.js?v=5` auf allen 25 Einbindungsseiten); ebenso bei
+Einbindungsseiten erhöhen (aktuell `game-session.js?v=6` auf allen 25 Einbindungsseiten); ebenso bei
 geänderten Spielskripten (`?v=`). Neu eingebundene Seiten bekommen gleich
 `?v=`.
 
@@ -351,13 +356,10 @@ const QpStorage = {
 };
 ```
 
-**Parallelbetrieb mit `js/session-guard.js`:** Der Guard-Abschnitt in
-`game-session.js` ist eine byte-gleiche Kopie von `js/session-guard.js` (nur
-`var` + Function Declarations). Seit Phase 5 bindet **keine** Seite
-`session-guard.js` mehr ein; die Datei bleibt nur noch als Referenz für den
-Byte-Vergleich in `tests/game-session.guard.test.js` liegen und wird in
-Phase 6 (AP-6.2) gelöscht. Der Guard-Code in `game-session.js` wird bis dahin
-nicht geändert. Tests:
+**Session-Guard:** `sgCreateGuard` / `sgMarkReset` (Beitritt erst nach Spielstart,
+Reset meldet Schülergeräte ab) stehen im Abschnitt „Session-Guard“ von
+`game-session.js`; die Tests laden den Kern als einzige Quelle
+(`tests/game-session.guard.test.js`). Tests:
 [entwicklung.md → Tests](entwicklung.md#tests).
 
 ## 8. Sicherheitsmodell <a id="sicherheit"></a>

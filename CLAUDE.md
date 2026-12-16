@@ -33,8 +33,7 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
-    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — wird von keiner Seite mehr eingebunden (Kern enthält eine Kopie); Löschung in AP-6.2
-    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in allen acht Multi-Device-Spielen (Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler, Risiko-Quiz; alle Seiten, `?v=5`); ersetzt session-guard.js
+    game-session.js             ← Gemeinsamer Kern aller Multi-Device-Spiele: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Session-Guard (sgCreateGuard / sgMarkReset: Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz (alle Seiten, `?v=6`); die frühere js/session-guard.js ist gelöscht
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -108,7 +107,7 @@ Spiele/
     board.html                  ← Tafelansicht (viewer-gefiltert, Sentinel '*')
     admin.html                  ← Eigener Begriffs-Editor (Kategorien/Unterkategorien, MD-Import)
     js/
-      shared.js                 ← JoStorage (Spielverwaltung, mutate/CAS, Viewer-Filterung)
+      shared.js                 ← JoStorage (dünner Wrapper um den Kern `_joCore`; Spielverwaltung, mutate/CAS, Viewer-Filterung)
       game.js                   ← Lehrkraft-Logik (Setup, Rundenablauf, Moderation, Scoring)
       play.js                   ← Schülergerät-Logik (Beitritt, Kick-Erkennung, Hinweise, Raten)
       board.js                  ← Tafel-Rendering
@@ -125,7 +124,7 @@ Spiele/
     board.html                  ← Tafelansicht (viewer-gefiltert, Sentinel '*')
     admin.html                  ← Verweis auf just-one/admin.html (gemeinsame Begriffs-DB)
     js/
-      shared.js                 ← InStorage (Duplikat von JoStorage, Prefix in-)
+      shared.js                 ← InStorage (dünner Wrapper um den Kern `_inCore`, Prefix in-)
       round-shared.js           ← Timer-Helfer (game/play/board)
       vote-shared.js            ← Abstimmungs-Helfer — auch von Hochstapler eingebunden!
       game.js                   ← Lehrkraft-Logik (Rollen, Timer, Abstimmung, Auflösung)
@@ -139,7 +138,7 @@ Spiele/
     board.html                  ← Tafelansicht (viewer-gefiltert, Sentinel '*')
     admin.html                  ← Verweis auf just-one/admin.html (gemeinsame Begriffs-DB)
     js/
-      shared.js                 ← HsStorage (Duplikat von JoStorage, Prefix hs-)
+      shared.js                 ← HsStorage (dünner Wrapper um den Kern `_hsCore`, Prefix hs-)
       game.js                   ← Lehrkraft-Logik (Rollen, Hinweisrunden, Abstimmung, letzte Chance)
       play.js                   ← Schülergerät-Logik (Beitritt, Rollenkarte, Stimmabgabe)
       board.js                  ← Tafel-Rendering
@@ -956,7 +955,7 @@ async function submitMCAnswer(idx) {
 - `if (submittingShot) return` in `onRemoteUpdate` → verhindert Re-Render während Ergebnisanzeige
 - `if (processingShot) return` in Lehrkraft-View `onStateUpdate` → verhindert State-Override während Verarbeitung
 
-**Poll-Intervall:** 300ms statt 1000ms (in `BsStorage.subscribe → startPoll`)
+**Poll-Intervall:** 500ms statt 1000ms (Kern-Option `pollMs:500` in `_bsCore`, `schiffeversenken/js/…`)
 
 **Für Lehrkraft-View (offene Fragen):**
 - `onStateUpdate` zeigt Modal nur für offene Fragen (`!isMC`)
@@ -1099,14 +1098,37 @@ entfernt aus `players[]` **und** `turnOrder[]`. Zusätzlich `board.html`
 
 **Wann sinnvoll?** Wenn mehrere Klassen/Gruppen das Spiel gleichzeitig auf eigenen Geräten spielen sollen (parallele Sessions) — und/oder Schüler auf eigenen Geräten aktiv mitspielen. Beim Implementieren eines neuen Spiels **nachfragen**.
 
-Referenz-Implementierungen: Risiko-Quiz (`admin.html` + `shared.js`), Leiterspiel-Quiz (`index.html` + `leiterspiel.js`).
+Referenz-Implementierungen: Team-Spiel → QuizPfad (`quizpfad/js/quizpfad.js` + `view.html`), Leiterspiel-Quiz, Risiko-Quiz; Roster-Spiel → Just One (`just-one/js/shared.js`, `game.js`, `play.js`).
+
+### Neue Multi-Device-Spiele: Kern `js/game-session.js` verwenden (verbindlich)
+
+Analog zur zentralen Fragendatenbank: **Jedes neue Spiel mit Spielcode / Schülergeräten bindet `js/game-session.js` ein und konfiguriert es — eigene Storage-Kopien (`XxStorage` mit eigenem `checkServer`/`subscribe`/`save`) sind nicht mehr zulässig.** Der Kern liefert:
+
+| Baustein | Zweck |
+|----------|-------|
+| `gsCreateStorage(cfg)` | Code, `save`/`load`, CAS-`mutate`, Registry, SSE mit Polling-Fallback, localStorage-Fallback |
+| `gsCreateSelector(cfg)` | Lehrkraft-Startscreen (kanonisches Markup `#game-selector.gs-screen`), Code-Badge, `joinAsStudent` |
+| `gsCreateTeamSeat(cfg)` | exklusiver Team-Beitritt (siehe „Exklusiver Team-Beitritt“) |
+| `gsCreateRoster(cfg)` | offenes Spieler-Roster (Just One, Insider, Hochstapler) |
+| `sgCreateGuard` / `sgMarkReset` | Beitritt erst nach Spielstart + Reset (siehe unten) |
+
+Das Spiel behält ein dünnes Wrapper-Objekt mit den Methodennamen (`QpStorage`, `JoStorage`, …), das nur an das Kern-Objekt (`_xxCore`) delegiert. Maßgeblich sind der Kopfkommentar von `js/game-session.js` (Optionen, Rückgabewerte) und die kommentierte Beispielkonfiguration **`_templates/spielverwaltung/game-session-setup.js`** (Abschnitt 4A Team-Spiel oder 4B Roster-Spiel).
+
+**Bekannte Fallen** (Details im Kopf von `game-session-setup.js`):
+- `storage` für Selector/Seat/Roster ist immer das **Kern-Objekt**, nie der Wrapper (`mutate(code, fn, tries)` passt nicht).
+- `seat.join(code)` zuerst, `seat.check(state)` / `guard.check(state)` zuerst in jedem State-Update.
+- `resetCount` bei jedem Plain-Save der Lehrkraft mitschicken (`api.php` mergt nur `takenTeams`); Start/Reset mit `save(gs, { withTakenTeams: true })` und `sgMarkReset(state)`.
+- Roster-Spiele: Schülergerät lädt/abonniert nie ohne Viewer-Id (gespeicherte `playerId` oder `'*'`); neue Runden brauchen eine neue `num`.
+- Cache-Bust: bei jeder Änderung an `game-session.js` `?v=` auf **allen** Einbindungsseiten erhöhen.
+- Öffentliche Funktionen als Function Declarations (Hoisting), siehe „Hoisting-Regel“ unten.
+
 
 **Kopiervorlagen** für neue Spiele in `_templates/spielverwaltung/`:
 | Datei | Inhalt |
 |-------|--------|
-| `gs-selector.html` | HTML-Block Spielwähler-Screen (admin.html-Stil, mit Card-Wrapper) |
-| `index-selector.html` | HTML-Block Spielwähler-Screen (index.html-Stil, kein Card-Wrapper) |
-| `gs-styles.css` | Alle `.gs-*` CSS-Regeln (kanonisch, Variante A + B) |
+| `gs-selector.html` | HTML-Block Spielwähler-Screen (kanonisches Markup, `gs-screen`) |
+| `index-selector.html` | HTML-Block Spielwähler-Screen (älteres Markup mit Inline-Stil, ohne `gs-screen` — für neue Spiele `gs-selector.html` verwenden) |
+| `gs-styles.css` | `.gs-*` CSS-Regeln (Variante A + B) — nur noch für die Beitrittsscreens von `view.html`/`board.html`; der Spielwähler selbst nutzt `css/spielwaehler.css` |
 | `game-session-setup.js` | Beispielkonfiguration des Kerns `js/game-session.js` (Storage + Wrapper, Spielwähler, Team-Sitz/Roster, Lobby-Hilfen) |
 | `cat-selector.html` | HTML-Block Kategorieauswahl (Setup-Screen) |
 | `cat-selector.js` | Kategorieauswahl-JS (buildCategoryUI, toggleAllCategories, …) |
@@ -1208,18 +1230,16 @@ Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
 
 ---
 
-### Beitritt erst nach Spielstart + Reset (verbindlich, `js/session-guard.js`)
+### Beitritt erst nach Spielstart + Reset (verbindlich, `js/game-session.js`)
 
-> **Stand Kern-Umbau:** Der Guard (`sgCreateGuard`/`sgMarkReset`) steckt byte-gleich
-> in `js/game-session.js`; `js/session-guard.js` läuft bis Phase 6 parallel aus.
-> Eine Seite bindet nie beide ein. Schiffeversenken, QuizPfad, Labyrinth und
-> Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz nutzen den Kern;
-> `js/session-guard.js` bindet keine Seite mehr ein (Löschung in AP-6.2).
-> `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt
-> (z. B. `_bsCore`), nicht den Spiel-Wrapper (`mutate(code,fn,tries)` passt nicht).
-> **Cache-Bust:** Bei jeder Änderung an `game-session.js` `?v=` auf allen
-> Einbindungsseiten erhöhen. **resetCount:** `api.php` mergt nur `takenTeams`;
-> jeder Plain-Save der Lehrkraft muss `resetCount` mitschicken.
+> Der Guard (`sgCreateGuard`/`sgMarkReset`, `SG_WAIT_TEXT`, `SG_RESET_TEXT`) ist Teil von
+> `js/game-session.js`; die frühere Einzeldatei `js/session-guard.js` wurde in Phase 6
+> gelöscht. Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider,
+> Hochstapler und Risiko-Quiz nutzen den Kern. `gsCreateTeamSeat` braucht als `storage`
+> das Kern-Objekt (z. B. `_bsCore`), nicht den Spiel-Wrapper (`mutate(code,fn,tries)`
+> passt nicht). **Cache-Bust:** Bei jeder Änderung an `game-session.js` `?v=` auf allen
+> Einbindungsseiten erhöhen (aktuell `?v=6`). **resetCount:** `api.php` mergt nur
+> `takenTeams`; jeder Plain-Save der Lehrkraft muss `resetCount` mitschicken.
 
 Gilt für alle Spiele mit **festen Teams** auf Schülergeräten (Risiko-Quiz,
 QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):
@@ -1233,7 +1253,7 @@ QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):
   landet auf der Code-Eingabe; Tafel-/Board-Ansichten warten nur.
 - Schülerseite: `const guard = sgCreateGuard({isStarted, loginUrl, …})`, in
   jedem State-Update **zuerst** `guard.check(state)` (`'kicked'|'waiting'|'started'`),
-  vor der `takenTeams`-Kick-Prüfung. Anleitung im Kopfkommentar der Datei.
+  vor der `takenTeams`-Kick-Prüfung. Anleitung im Kopfkommentar von `js/game-session.js` und in `_templates/spielverwaltung/game-session-setup.js`.
 - Nicht betroffen: Just One / Insider / Hochstapler (offenes Roster — Beitritt
   in der Lobby ist dort Voraussetzung für den Start) und Codenames (feste
   Farben Rot/Blau).
@@ -1280,326 +1300,16 @@ GET  ?f=PREFIX-sse&code=XXXX      → SSE-Stream (sendet Spielstand bei jeder Ä
 
 ---
 
-### Storage-Objekt (`XxxStorage`)
+### Spielwähler, Storage und Code-Badge (Kern)
 
-Inline in Spiellogik-JS und `view.html` kopieren. Prefix für localStorage-Keys pro Spiel wählen.
+Der Spielwähler ist der **einzige Einstiegspunkt** für alle: Schüler geben einen Code ein und landen in `view.html`, Lehrkräfte sehen die Spielliste und erstellen neue Spiele. Kein separater „Schüleransicht“-Button in `spiele.html` nötig. Das Markup ist das kanonische aus „Einheitlicher Spielwähler-Look“; Optik kommt aus `css/spielwaehler.css`.
 
-```js
-const XxxStorage = {
-  _code: null, _serverOk: null,
-
-  setCode(c)   { this._code = c ? c.toUpperCase() : null; },
-  getCode()    { return this._code; },
-
-  generateCode() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // kein O/I/1/0 → Verwechslungsgefahr
-    return Array.from({length:4}, () => ch[Math.floor(Math.random()*ch.length)]).join('');
-  },
-
-  async checkServer() {
-    if (this._serverOk !== null) return this._serverOk;
-    if (window.location.protocol === 'file:') { this._serverOk = false; return false; }
-    try {
-      await fetch('../api.php?f=PREFIX-game&code=PING', {method:'HEAD', signal:AbortSignal.timeout(2000)});
-      this._serverOk = true;
-    } catch { this._serverOk = false; }
-    return this._serverOk;
-  },
-
-  // Set-Felder (z.B. usedQuestionIds) vor JSON serialisieren / nach JSON wiederherstellen
-  _ser(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]}; },
-  _deser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; },
-
-  async save(gs) {
-    if (!this._code) return;
-    const json = JSON.stringify(this._ser(gs));
-    localStorage.setItem('PREFIX_gs_'+this._code, json);
-    if (await this.checkServer())
-      try { await fetch('../api.php?f=PREFIX-game&code='+this._code, {method:'POST', body:json, headers:{'Content-Type':'application/json'}}); } catch {}
-  },
-
-  async load(code) {
-    code = (code||this._code||'').toUpperCase();
-    if (!code) return null;
-    if (await this.checkServer())
-      try { const r = await fetch('../api.php?f=PREFIX-game&code='+code); if (r.ok) { const d=await r.json(); if(d&&d.meta) return this._deser(d); } } catch {}
-    const s = localStorage.getItem('PREFIX_gs_'+code);
-    if (s) try { return this._deser(JSON.parse(s)); } catch {}
-    return null;
-  },
-
-  async loadGamesRegistry() {
-    if (await this.checkServer())
-      try { const r = await fetch('../api.php?f=PREFIX-games'); if (r.ok) return await r.json(); } catch {}
-    // localStorage-Fallback: alle PREFIX_gs_*-Einträge scannen
-    const reg = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('PREFIX_gs_')) {
-        const code = k.slice('PREFIX_gs_'.length);
-        try { const d = JSON.parse(localStorage.getItem(k)); if (d&&d.meta) reg[code] = { title: d.meta.title||'Spiel', status: d.phase||'setup', updatedAt: d.meta.createdAt||'' }; } catch {}
-      }
-    }
-    return reg;
-  },
-
-  async deleteGame(code) {
-    localStorage.removeItem('PREFIX_gs_' + code.toUpperCase());
-    if (await this.checkServer())
-      try { await fetch('../api.php?f=PREFIX-game&code='+code, {method:'DELETE'}); } catch {}
-  },
-
-  subscribe(code, cb) {
-    code = code.toUpperCase();
-    let stopped = false, src = null, timer = null;
-    const startSSE = () => {
-      if (stopped) return;
-      src = new EventSource('../api.php?f=PREFIX-sse&code='+code);
-      src.onmessage = e => { if(stopped) return; try { const d=JSON.parse(e.data); if(d&&d.meta) cb(this._deser(d)); } catch {} };
-      src.addEventListener('reconnect', () => { src&&src.close(); src=null; if(!stopped) setTimeout(startSSE,500); });
-      src.onerror = () => { src&&src.close(); src=null; if(!stopped) startPoll(); };
-    };
-    const startPoll = () => {
-      if(stopped||timer) return;
-      const fn = async () => { if(stopped) return; try { const r=await fetch('../api.php?f=PREFIX-game&code='+code); if(r.ok){const d=await r.json();if(d&&d.meta)cb(this._deser(d));} } catch {} };
-      fn(); timer = setInterval(fn, 1000);
-    };
-    const startLocalPoll = () => {
-      if(stopped||timer) return; let last='';
-      timer = setInterval(() => { if(stopped) return; const s=localStorage.getItem('PREFIX_gs_'+code); if(s&&s!==last){last=s;try{const d=JSON.parse(s);if(d&&d.meta)cb(this._deser(d));}catch{}} }, 500);
-    };
-    (async () => { if (await this.checkServer()) startSSE(); else startLocalPoll(); })();
-    return { unsubscribe() { stopped=true; src&&src.close(); timer&&clearInterval(timer); } };
-  }
-};
-```
-
----
-
-### Spielwähler — HTML
-
-Erster Screen (`.screen.active`) in der Spiel-HTML-Datei. Der Spielwähler ist der **einzige Einstiegspunkt** für alle — Schüler geben einen Code ein und landen in `view.html`, Lehrkräfte sehen die Spielliste und können neue Spiele erstellen. Kein separater "Schüleransicht"-Button in `spiele.html` nötig.
-
-> **onclick-Kompatibilität**: `onclick="createNewGame()"` funktioniert nur, wenn `createNewGame` im globalen Scope liegt. `window.xxx = async function()` ist eine **Zuweisung** — sie ist NICHT hoisted und scheitert, wenn ein Laufzeitfehler davor auftritt. Stattdessen: `async function createNewGame()` als top-level **Function Declaration** → wird gehoisted und ist automatisch `window.createNewGame`. Für `window._gsEnter` / `window._gsDelete` (explizit `window.`-qualifiziert im onclick-String) separate Declarations + manuelle Exports nach den Declarations (siehe JS-Abschnitt).
-
-```html
-<div class="screen active" id="game-selector">
-  <div class="gs-container">
-    <div class="gs-header">
-      <div class="gs-title">🎮 Spielname</div>
-      <div style="display:flex;gap:8px;">
-        <a href="../spiele.html" class="header-btn">← Übersicht</a>
-        <button class="header-btn" onclick="toggleTheme()">🌙 Darkmode</button>
-      </div>
-    </div>
-    <div class="gs-body">
-
-      <!-- Schüler: Beitreten -->
-      <h2 class="gs-section-title">Als Schüler/in beitreten</h2>
-      <p class="gs-subtitle">Gib den Code deiner Lehrkraft ein.</p>
-      <div class="gs-join-row">
-        <input type="text" id="gs-code-input" class="gs-code-input" maxlength="4" placeholder="CODE"
-          oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"
-          onkeydown="if(event.key==='Enter')joinAsStudent()">
-        <button class="btn-join-student" onclick="joinAsStudent()">Beitreten →</button>
-      </div>
-      <div class="gs-join-error" id="gs-join-error"></div>
-
-      <div class="gs-divider"></div>
-
-      <!-- Lehrkraft: Spiele verwalten -->
-      <h2 class="gs-section-title">Als Lehrkraft</h2>
-      <p class="gs-subtitle">Wähle ein bestehendes Spiel oder erstelle ein neues.</p>
-      <div id="gs-game-list" class="gs-game-list"></div>
-      <div style="margin-top:1.2rem;">
-        <button class="btn-start-game" onclick="createNewGame()">+ Neues Spiel erstellen</button>
-      </div>
-
-    </div>
-  </div>
-</div>
-```
-
----
-
-### Spielwähler — CSS-Klassen
-
-**Kanonische Version** (Referenz: `risiko-quiz/css/admin.css`). Fertige Kopiervorlage: `_templates/spielverwaltung/gs-styles.css`.
-
-Zwei Varianten je nach CSS-Variable-Schema des Spiels:
-- **Variante A** (`--bg-sidebar`, `--bg-field`, `--border`) → Leiterspiel-Stil
-- **Variante B** (`--bg-card`, `--bg-secondary`, `--border-card`) → Labyrinth-Stil
-
-```css
-/* Screen: Vollbild-Overlay (wie Risiko-Quiz admin.css) */
-/* display:none/flex kommt vom .screen/.screen.active Mechanismus */
-#game-selector { position:fixed; inset:0; background:var(--bg-primary); z-index:600; align-items:center; justify-content:center; padding:2rem; }
-/* Leiterspiel-Stil: background:var(--bg-body) statt --bg-primary */
-
-/* Container-Karte — bg-secondary (Panel), bg-card (Einträge), wie Risiko-Quiz */
-/* Variante A (Leiterspiel): --bg-sidebar ≈ --bg-secondary, --bg-field ≈ --bg-card */
-.gs-container  { width:100%; max-width:640px; background:var(--bg-secondary); border:1px solid var(--border); border-radius:18px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,0.3); }
-
-/* Header mit Trennlinie */
-.gs-header     { display:flex; align-items:center; justify-content:space-between; padding:1.2rem 1.5rem; border-bottom:1px solid var(--border); }
-.gs-title      { font-size:clamp(1.4rem,3vw,1.9rem); font-weight:700; color:var(--accent); }
-
-/* Body */
-.gs-body       { padding:1.5rem; display:flex; flex-direction:column; }
-.gs-section-title { font-size:1.1rem; font-weight:700; margin-bottom:4px; color:var(--text-primary); }
-.gs-subtitle   { color:var(--text-secondary); font-size:0.9rem; margin-bottom:1rem; }
-
-/* Spielliste — max 50vh, eigene Scrollbar */
-.gs-game-list  { display:flex; flex-direction:column; gap:0.5rem; max-height:50vh; overflow-y:auto; }
-.gs-empty      { color:var(--text-secondary); font-style:italic; }
-
-/* Spielkarte */
-.gs-game-card  { display:flex; align-items:center; gap:1rem; background:var(--bg-card); border:1.5px solid var(--border); border-radius:12px; padding:0.9rem 1.2rem; cursor:pointer; transition:border-color .2s,background .2s; }
-/* Variante A: background:var(--bg-field); hover: var(--bg-field-hover) */
-.gs-game-card:hover { border-color:var(--accent); background:var(--bg-card-hover); }
-.gs-game-code  { font-size:1.3rem; font-weight:800; font-family:'Consolas','SF Mono',monospace; letter-spacing:0.15em; color:var(--accent); min-width:5ch; }
-.gs-game-info  { flex:1; min-width:0; }
-.gs-game-title { font-weight:600; font-size:1rem; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.gs-game-meta  { font-size:0.82rem; color:var(--text-secondary); margin-top:0.15rem; }
-.gs-game-actions { flex-shrink:0; }
-.gs-btn-delete { background:none; border:1px solid var(--border); color:var(--danger); border-radius:8px; width:30px; height:30px; cursor:pointer; }
-.gs-btn-delete:hover { background:var(--danger); color:#fff; border-color:var(--danger); }
-
-/* Beitreten-Sektion */
-.gs-join-row   { display:flex; gap:8px; margin-top:4px; }
-.gs-code-input { flex:1; padding:12px 14px; font-size:1.4rem; font-weight:800; letter-spacing:6px; text-align:center; text-transform:uppercase; background:var(--bg-field); border:2px solid var(--border); border-radius:12px; color:var(--text-primary); font-family:monospace; outline:none; transition:border-color .2s; }
-.gs-code-input:focus { border-color:var(--accent); }
-.btn-join-student { padding:12px 20px; background:linear-gradient(135deg,var(--accent-warm),var(--accent)); color:#fff; border:none; border-radius:12px; font-size:1rem; font-weight:700; cursor:pointer; white-space:nowrap; transition:opacity .2s; }
-.btn-join-student:hover { opacity:.9; }
-.gs-join-error { color:var(--danger); font-size:0.85rem; min-height:1.2em; margin-top:6px; }
-.gs-divider    { border:none; border-top:1px solid var(--border); margin:20px 0; }
-```
-
----
-
-### Spielwähler — JS-Logik
-
-> **Hoisting-Regel**: `createNewGame` als `async function createNewGame()` deklarieren (Function Declaration), **nicht** als `window.createNewGame = async function()` (Assignment). Function Declarations werden gehoisted → `onclick="createNewGame()"` findet die Funktion immer. `_gsEnter` / `_gsDelete` können nicht direkt als `window._gsEnter` deklariert werden; stattdessen als reguläre Declarations definieren und danach manuell exportieren: `window._gsEnter = _gsEnter;` — das geschieht nach dem Laden der anderen Deklarationen, aber bevor DOMContentLoaded feuert, also bevor der User klicken kann.
-
-```js
-function escapeHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-async function showGameSelector() {
-  showScreen('game-selector');
-  const list = document.getElementById('gs-game-list');
-  list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
-  const registry = await XxxStorage.loadGamesRegistry();
-  const entries = Object.entries(registry);
-  if (entries.length === 0) { list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>'; return; }
-  entries.sort((a,b) => (b[1].updatedAt||b[1].createdAt||'').localeCompare(a[1].updatedAt||a[1].createdAt||''));
-  list.innerHTML = entries.map(([code, info]) => {
-    const statusLabel = {playing:'🟢 Läuft', finished:'🏁 Beendet', 'dice-order':'🎲 Startreihe'}[info.status] || '⚙ Setup';
-    const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-    const ts = info.updatedAt||info.createdAt;
-    let expiryHint = '';
-    if (ts) { const rem = 24*3600000-(Date.now()-new Date(ts).getTime()); if(rem>0){const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000); expiryHint=` · ${h}h ${m}m übrig`;} }
-    return `<div class="gs-game-card" onclick="window._gsEnter('${code}')">
-      <div class="gs-game-code">${code}</div>
-      <div class="gs-game-info">
-        <div class="gs-game-title">${escapeHtml(info.title||'Spiel')}</div>
-        <div class="gs-game-meta">${statusLabel} · ${date}${expiryHint}</div>
-      </div>
-      <div class="gs-game-actions">
-        <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${code}')">✕</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-// ── Schüler beitreten ─────────────────────────────────────────
-// Kein window.xxx nötig — Function Declaration ist automatisch global
-function joinAsStudent() {
-  const input = document.getElementById('gs-code-input');
-  const errEl = document.getElementById('gs-join-error');
-  const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if (errEl) errEl.textContent = '';
-  if (!code || code.length < 4) { if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.'; return; }
-  window.location.href = 'view.html?code=' + code;
-}
-
-// ── Lehrkraft: Spiel erstellen ────────────────────────────────
-// Function Declaration → gehoisted → automatisch window.createNewGame
-async function createNewGame() {
-  const code = XxxStorage.generateCode();
-  XxxStorage.setCode(code);
-  await XxxStorage.save({ meta:{gameCode:code,title:'Spielname',createdAt:new Date().toISOString()}, phase:'setup', teams:[], usedQuestionIds:new Set(), liveQuestion:null });
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  showScreen('setup-screen');
-  const t = document.getElementById('setup-game-title'); if(t) t.value='';
-  showCodeBanner();
-}
-
-// ── Spielwähler-Aktionen ──────────────────────────────────────
-// _gsEnter/_gsDelete als Declarations + manuell auf window exportieren
-// (onclick-Strings verwenden window._gsEnter / window._gsDelete explizit)
-async function _gsEnter(code) {
-  XxxStorage.setCode(code);
-  const gs = await XxxStorage.load(code);
-  if (!gs) { alert('Spiel nicht gefunden.'); showGameSelector(); return; }
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  gameState = gs;
-  if (gs.phase === 'playing') {
-    // Kategorien wiederherstellen, Board rendern, SSE starten
-    if (gs.activeCategoryIds) selectedCategoryIds = new Set(gs.activeCategoryIds);
-    showScreen('game-screen'); renderBoard(); startSSESubscription(); showCodeBanner();
-  } else if (gs.phase === 'dice-order') {
-    if (gs.activeCategoryIds) selectedCategoryIds = new Set(gs.activeCategoryIds);
-    showScreen('dice-order-screen'); initDiceOrder(); startSSESubscription(); showCodeBanner();
-  } else {
-    showScreen('setup-screen'); showCodeBanner();
-  }
-}
-async function _gsDelete(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await XxxStorage.deleteGame(code);
-  showGameSelector();
-}
-// Exports NACH den Declarations (vor DOMContentLoaded, also sicher)
-window._gsEnter  = _gsEnter;
-window._gsDelete = _gsDelete;
-
-// init(): URL-Code direkt einsteigen oder Spielwähler zeigen
-document.addEventListener('DOMContentLoaded', async () => {
-  await loadData(); // Fragen / Spielkonfiguration laden
-  const urlCode = new URLSearchParams(window.location.search).get('code');
-  if (urlCode) await _gsEnter(urlCode.toUpperCase());
-  else showGameSelector();
-});
-
-// Zurück zum Spielwähler (z.B. nach Spielende oder Quit)
-function resetToSelector() {
-  XxxStorage.setCode(null);
-  window.history.replaceState({}, '', 'index.html');
-  const banner = document.getElementById('code-banner'); if(banner) banner.remove();
-  showGameSelector();
-}
-```
-
----
-
-### Code-Badge (Lehrkraft-View)
-
-Fixiertes Badge unten-rechts, zeigt Code + Link zu `view.html?code=XXXX`:
-
-```js
-function showCodeBanner() {
-  const code = XxxStorage.getCode(); if (!code) return;
-  const existing = document.getElementById('code-banner');
-  if (existing) { existing.querySelector('.code-val').textContent = code; return; }
-  const b = document.createElement('div');
-  b.id = 'code-banner';
-  b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1a2744);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;';
-  b.innerHTML = '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">'+code+'</strong><a href="view.html?code='+code+'" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Link ↗</a>';
-  document.body.appendChild(b);
-}
-```
+- **Storage:** `gsCreateStorage` (Kern-Objekt `_xxCore`) + dünner Wrapper; keine Kopie von Code-Erzeugung (`generateCode`, ohne O/I/1/0), `checkServer`, `save`/`load`/`deleteGame`, `loadGamesRegistry`, `subscribe` (SSE → Polling → localStorage-Poll). Optionen und localStorage-Schlüssel werden pro Spiel konfiguriert, nicht abgeleitet.
+- **Spielwähler-Logik:** `gsCreateSelector` liefert `show()`, `create()`, `enter(code)`, `remove(code)`, `joinAsStudent()`, `resetToSelector()`. Spielspezifisch bleiben nur `createSkeleton`, `onCreated`, `onEnter`.
+- **Code-Badge** (Lehrkraft-View, fixiert unten rechts, Code + Link zu `view.html?code=XXXX`): `selector.showCodeBanner()`; Anpassung über `bannerId`, `bannerStyle`, `bannerLinks`, `renderBanner`.
+- **Hoisting-Regel:** Öffentliche Funktionen für `onclick="…"` als top-level **Function Declarations** schreiben, die nur an den Kern delegieren (`async function createNewGame() { return selector.create(); }`, `function joinAsStudent() { selector.joinAsStudent(); }`), **nicht** als `window.xxx = async function()` — Zuweisungen werden nicht gehoisted und scheitern, wenn davor ein Laufzeitfehler auftritt. `_gsEnter`/`_gsDelete` (im onclick-String `window.`-qualifiziert) als Declarations definieren und danach manuell exportieren (`window._gsEnter = _gsEnter;`, vor DOMContentLoaded).
+- **Fertige Verdrahtung zum Kopieren:** `_templates/spielverwaltung/game-session-setup.js` (Beispielkonfiguration inkl. Lobby-Hilfen und Fallen-Liste).
+- **CSS:** Spielwähler → `css/spielwaehler.css`; `.gs-*`-Regeln (`_templates/spielverwaltung/gs-styles.css`, Varianten A/B) nur noch für die Beitrittsscreens von `view.html`/`board.html`.
 
 ---
 
@@ -1610,7 +1320,7 @@ gameState = {
   meta: { gameCode: '', title: 'Spielname', createdAt: '' },
   phase: 'setup',          // 'setup' | 'playing' | 'finished' | spielspezifisch
   teams: [],
-  usedQuestionIds: new Set(),   // wird als Array serialisiert (_ser/_deser)
+  usedQuestionIds: new Set(),   // wird als Array serialisiert (serialize/deserialize-Hooks des Kerns)
   activeCategoryIds: [],         // gewählte Kategorien → für Resume nötig
   liveQuestion: null,            // Pflicht für Schüleransicht-Sync
   // ...spielspezifische Felder...
@@ -1643,7 +1353,7 @@ liveQuestion: {
 
 **SSE-Reaktion in `view.html`:**
 ```js
-sub = XxxStorage.subscribe(code, function onUpdate(newGs) {
+sub = storage.subscribe(code, function onUpdate(newGs) {   // storage = Spiel-Wrapper, z. B. QpStorage
   // liveQuestion neu → Frage-Overlay zeigen (wenn dran)
   // liveQuestion null → Overlay schließen, Board updaten
   // phase=finished → Gewinner-Screen
@@ -1652,7 +1362,7 @@ sub = XxxStorage.subscribe(code, function onUpdate(newGs) {
 
 **SSE-Reaktion im Lehrkraft-View:**
 ```js
-lsSub = XxxStorage.subscribe(code, function onSSEUpdate(newGs) {
+lsSub = storage.subscribe(code, function onSSEUpdate(newGs) {
   // liveQuestion vom Schüler gesetzt → Frage-Modal öffnen (offene Fragen)
   // liveQuestion=null → Modal schließen, Board neu rendern
 });

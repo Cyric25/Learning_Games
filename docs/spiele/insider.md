@@ -99,7 +99,7 @@ Späteinsteiger:innen kommen ans Ende der Master-Rotation.
 
 Insider läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
-binden `../js/game-session.js?v=5` **vor** `js/shared.js` ein.
+binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
 
 - **Storage:** `js/shared.js` definiert `_inCore = gsCreateStorage({apiPrefix:'in-',
   lsKey:c=>'in_gs_'+c, lsScanPrefix:'in_gs_', sanitize:…, viewerFilter:true,

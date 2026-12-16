@@ -18,7 +18,7 @@ Mäander-Pfad vor (Schlangenlayout). Nutzt die zentrale Fragendatenbank.
 
 QuizPfad läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); alle drei Seiten
-binden `../js/game-session.js?v=5` ein (nicht mehr `session-guard.js`).
+binden `../js/game-session.js?v=6` ein (der Session-Guard steckt im Kern).
 
 - **Storage:** `quizpfad.js`, `view.html` und `board.html` definieren je
   `_qpCore = gsCreateStorage({apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,

@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.fix1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -2159,7 +2159,7 @@ und abonniert wie `onEnter`), G2 (`_templates/README.md`, falsches Beispiel).
 
 ### AP-6.doc: Abschlussdokumentation
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-6.rev
@@ -2177,13 +2177,20 @@ Anleitung auf `js/game-session.js` umstellen, `js/session-guard.js` aus dem
 Projektbaum entfernen. Danach Merge, Push, ZIP.
 
 **Akzeptanzkriterien:**
-- [ ] CLAUDE.md enthält keinen Copy-Paste-Storage-Code mehr; neue Regel vorhanden.
-- [ ] Doku und Datei-Map vollständig.
+- [x] CLAUDE.md enthält keinen Copy-Paste-Storage-Code mehr; neue Regel vorhanden.
+- [x] Doku und Datei-Map vollständig.
 
 **Tests:**
 - entfällt; Links prüfen.
 
 **Übergabenotiz:**
+- **CLAUDE.md → „## Spielverwaltung“:** Entfernt wurden das Copy-Paste-Storage-Objekt (`XxxStorage`, ~90 Zeilen), das zweite Spielwähler-HTML (Card-Wrapper `.gs-container`), der Spielwähler-CSS-Block (`#game-selector` fixed + `.gs-container`; widersprach dem kanonischen Markup und `css/spielwaehler.css`, die Klassen für Beitrittsscreens stehen in `_templates/spielverwaltung/gs-styles.css`), der Spielwähler-JS-Block (`showGameSelector`, `createNewGame`, `_gsEnter`, `_gsDelete`, `resetToSelector`) und der Code-Badge-Code. Ersetzt durch den Abschnitt „Spielwähler, Storage und Code-Badge (Kern)“ (Beschreibung, Hoisting-Regel kurz erhalten, Verweis auf `_templates/spielverwaltung/game-session-setup.js`) und die neue verbindliche Regel „Neue Multi-Device-Spiele: Kern `js/game-session.js` verwenden“ (Bausteine-Tabelle, bekannte Fallen). Unverändert geblieben: Konzept & Ablauf, Dateistruktur, Endpunkte, `gameState`-Pflichtfelder, Schüleransicht-Screens, Verantwortlichkeiten, Saves-Tabelle, einheitlicher Spielwähler-Look (Markup, Fallstricke). In den `view.html`-Snippets steht `XxxStorage.subscribe` jetzt als `storage.subscribe` (Spiel-Wrapper).
+- **Weitere CLAUDE.md-Stellen:** Projektbaum (`session-guard.js` entfernt, `game-session.js` mit `?v=6`, Wrapper-Hinweise bei Just One/Insider/Hochstapler statt „Duplikat“), Überschrift und Anleitung „Beitritt erst nach Spielstart + Reset“ auf `js/game-session.js`, Kopiervorlagen-Tabelle (Selector-Beschreibungen), Schiffeversenken-Poll 500 ms (`pollMs`, stand noch auf 300 ms).
+- **docs:** `architektur.md` §3, §5, §7 (Kern nicht mehr „im Aufbau“, Parallelbetrieb-Absatz ersetzt, `?v=6`), `entwicklung.md` (Abschnitt „Kern statt Storage-Kopien“, 168 Tests, Checkliste neues Spiel, ZIP `-Full`), `README.md` (Kern, spielwaehler.css, _templates, tests/tools), `docs/spiele/{hochstapler,insider,just-one,labyrinth,leiterspiel,quizpfad,risiko-quiz}.md` auf `?v=6`, `risiko-quiz.md` und `schiffeversenken.md` (session-guard gelöscht), `schiffeversenken.md` Poll 500 ms; `_templates/README.md` (Card-Wrapper-Aussagen).
+- **Datei-Map** (Memory): `?v=6`, Abschnitt „Dokumentation nach Phase 6“, Frontmatter.
+- **Offen:** `_templates/spielverwaltung/index-selector.html` ist noch das ältere Inline-Stil-Markup ohne `gs-screen` (CLAUDE.md und `_templates/README.md` nennen es jetzt Legacy). Beim AP nur Doku erlaubt; als Vorlagen-Aufräumen für Phase 7 oder später vormerken. Der Verweis „G3 (Härtung Phase 6)“ in den Roster-Spiel-Docs meint eine frühere Härtungsrunde, nicht diese Phase, und blieb stehen.
+- **ZIP:** Entscheidung des Betreibers: kein ZIP nach Phase 6; erst am Ende von Phase 7 `create-zip.ps1 -Full`, weil das normale Delta die früheren Phasen nicht enthält.
+- **Merge-Commit:** folgt durch Orchestrator.
 
 ---
 
@@ -2195,7 +2202,7 @@ Migrationsphasen ist sichtbares Verhalten hier ausdrücklich zu ändern, aber
 nur so weit, wie es der jeweilige Eintrag verlangt. `api.php` bleibt
 unverändert, solange der Betreiber es nicht für einen Eintrag freigibt.
 Freigegeben ist es für N1 (2026-12-16).
-Branch `sv-phase-7`; Merge, Push und ZIP wie in den anderen Phasen.
+Branch `sv-phase-7`; Merge und Push wie in den anderen Phasen. Das ZIP (einmalig, `create-zip.ps1 -Full`) entsteht erst am Ende von Phase 7 und enthält alle durchgeführten Phasen (Wunsch des Betreibers).
 
 ### AP-7.1: Sammelliste bestätigen und zuschneiden
 
@@ -2399,7 +2406,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
 | AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
 | AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
-| AP-6.doc | Abschlussdokumentation | sonnet | ◐ | AP-6.fix1 | |
+| AP-6.doc | Abschlussdokumentation | sonnet | ☑ | AP-6.fix1 | CLAUDE.md ohne Copy-Paste-Code, neue Kern-Regel; Merge folgt durch Orchestrator |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
@@ -2453,6 +2460,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-6.1 | `node --check` `_templates/spielverwaltung/game-session-setup.js` ok; Probelauf mit `tests/helpers/fake-env.js` + simuliertem Server (Temp-Skript, nicht im Repo): Spiel anlegen, Registry, Start, claim/Doppel-claim/release/lost-seat, Reset (`resetCount`), Roster join/kick; `node tests/run-tests.js` 169/169; Grep `XxxStorage.js\|game-manager` ohne Treffer außer Plan/Übergabe | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-6.2 | `node --check` aller geänderten JS ok; Inline-Skripte der 25 geänderten Seiten parsen; `node tests/run-tests.js` 168/168 (Guard-Tests nur noch gegen `game-session.js`, 169 → 168). Testserver nach Sync (`session-guard.js` dort 404), Lehrkraft `localhost`, Schüler `127.0.0.1`, je Spiel neues Testspiel über die Lehrkraft-Oberfläche/Funktionen: **Schiffeversenken (7X4L), QuizPfad (D3F8), Labyrinth (2Z2U), Leiterspiel (DNQD), Risiko-Quiz (STPV):** T1 Code-Eingabe → `view`/`play` mit „⏳ Warte auf den Spielstart…“ (Leiterspiel: erst nach Start der Startreihe Teamwahl); T5 Teamwahl, Neuladen → wieder im Team (Schlüssel `*_myteam_<CODE>`); T3 Kick → `takenTeams` leer, Gerät landet nach ~20–30 s in der Teamwahl, Schlüssel weg (Schiffeversenken zeigt „getrennt“-Meldung); T4 Reset (Schiffeversenken `startGame()`, QuizPfad `startGame()`, Labyrinth `resetGameToSetup`, Leiterspiel `confirmQuit`, Risiko `resetGame`) → Server `takenTeams` [], `resetCount` erhöht, Gerät zeigt „Das Spiel wurde zurückgesetzt. Bitte den Spielcode neu eingeben“ und Schlüssel weg. **Just One (D2MC), Insider (BEJP), Hochstapler (QXA3):** T1 Beitritt in der Lobby mit Namen, T5 Neuladen → gleiche `playerId`, kein Doppeleintrag, T3 Kick → `players` leer, Gerät zurück auf Namenseingabe, Id weg; T4 nicht anwendbar (kein Guard-Reset). Seitenladen ohne Konsolenfehler (Konsole nur 3 × HTTP 400 von eigenen Fehl-Fetches mit falschem Prefix `lab-game`): `admin.html`, `risiko-quiz` admin/practice/index/view (+`?tafel=1`), alle sieben Tafelseiten (`board.html`), `spiele.html`, alle Lehrkraft- und Schülerseiten der acht Spiele; 167 Script-/CSS-Requests von 25 Seiten alle 200. Testspiele gelöscht (3W4S/H5RX unberührt, Fragen-/Begriffs-DB unverändert, Begriffe nur im Speicher). Nicht getestet: T6, komplette Spielrunden, geänderte Vorlage zur Laufzeit. |
 | 2026-12-16 | AP-6.rev | Gesamtabnahme nur lesend; 168/168; 23 Mutationsproben (20 erkannt, Rest folgenlos); Schlüsselvergleich alt/neu; Vorlage in Node ausgeführt (M1, M2 reproduziert); Browser: vollständige Runde Just One und QuizPfad, Risiko-Quiz MC und „Nochmal spielen“. Nicht geprüft: `file://`, ungepuffertes SSE, volle Runden der übrigen fünf Spiele | bestanden (0 kritisch) | Opus-Agent |
+| 2026-12-16 | AP-6.doc | Doku-AP; `node tests/run-tests.js` 168/168; Relativlinks und Anker aller geänderten MD-Dateien (und Verweise „CLAUDE.md → …“) per Wegwerf-Skript geprüft (nur Platzhalter-Treffer `data/images/…`, `…`, `Quelle`, schon vorher vorhanden); Grep `XxxStorage` und `?v=5` ohne Treffer außerhalb Plan/Übergabe, `session-guard` nur noch als „gelöscht“-Vermerk; `git diff` nur MD; Aussagen an Code geprüft (`?v=6` auf 25 Seiten, `pollMs:500`, Wrapper um `_joCore/_inCore/_hsCore`). |
 
 ## 10. Dokumentation
 
