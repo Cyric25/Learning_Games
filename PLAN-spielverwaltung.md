@@ -1809,7 +1809,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☑ | AP-2.1 | Commit 3c206bd; `gsCreateSelector` mit `renderBanner` + `bannerStyle:null` |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☑ | AP-2.2 | Commit 2e5e980; `storage: _bsCore` (nicht Wrapper) |
 | AP-2.rev | Review Phase 2 | opus | ☑ | AP-2.1–2.3 | 0 kritisch, 0 mittel, 5 gering |
-| AP-2.doc | Doku Phase 2 | sonnet | ☐ | AP-2.rev | |
+| AP-2.doc | Doku Phase 2 | sonnet | ◐ | AP-2.rev | |
 | AP-3.1 | QuizPfad Storage | sonnet | ☐ | AP-2.doc | |
 | AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☐ | AP-3.1 | |
 | AP-3.3 | Labyrinth Storage | opus | ☐ | AP-2.doc | |
