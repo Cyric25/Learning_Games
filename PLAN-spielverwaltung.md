@@ -1060,7 +1060,7 @@ Datei-Map. Danach Merge `sv-phase-2` → `main`, Push, ZIP (Orchestrator).
 
 **Akzeptanzkriterien:**
 - [x] Doku beschreibt den neuen Stand; Datei-Map aktuell.
-- [ ] Orchestrator: Merge `sv-phase-2` → `main`, Push, ZIP.
+- [x] Orchestrator: Merge `sv-phase-2` → `main`, Push, ZIP.
 
 **Tests:**
 - entfällt (Doku-AP); Links prüfen.
