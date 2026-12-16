@@ -332,6 +332,32 @@ async function _gsEnter(code) {
   }
 }
 
+// Setzt ein Spiel (gleicher Code) auf den Setup-Stand zurück und markiert den
+// Reset für die Schülergeräte (sgMarkReset aus ../js/session-guard.js).
+async function resetGameToSetup(code) {
+  const toSetup = (d) => {
+    const keep = { meta: d.meta, resetCount: d.resetCount, _rev: d._rev };
+    Object.keys(d).forEach(k => delete d[k]);
+    Object.assign(d, keep, {
+      phase: 'setup', teams: [], seed: 0, config: {}, symbols: [], doors: [],
+      mazeData: null, usedQuestionIds: [], activeQuestion: null, takenTeams: []
+    });
+    if (d._rev === undefined) delete d._rev;
+    if (typeof sgMarkReset === 'function') sgMarkReset(d);
+    else d.resetCount = (d.resetCount || 0) + 1;
+  };
+  const res = await GameSync.mutate(code, toSetup);
+  if (res) return res;
+  // Fallback (CAS fehlgeschlagen): Plain-Save — phase 'setup' meldet die
+  // Schülergeräte trotzdem ab; takenTeams bleibt dann serverseitig stehen.
+  const cur = await GameSync.load(code);
+  if (!cur) return null;
+  toSetup(cur);
+  delete cur._rev;
+  await GameSync.save(code, cur);
+  return cur;
+}
+
 async function _gsDelete(code) {
   if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
   await GameSync.deleteGame(code);
@@ -841,6 +867,10 @@ async function startGame() {
     usedQuestionIds: [],
     activeQuestion: null
   };
+  // Reset-Zähler (session-guard) über den Neustart hinweg erhalten
+  if (gameState && gameState.meta?.gameCode === gameCode && gameState.resetCount) {
+    state.resetCount = gameState.resetCount;
+  }
 
   await GameSync.save(gameCode, state);
   gameState = state;
