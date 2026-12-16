@@ -1873,7 +1873,7 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 
 ### AP-5.4: Exklusiver Beitritt im Risiko-Quiz (Entscheidung E2)
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.3
@@ -2264,7 +2264,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☑ | AP-4.doc | Commit a58ba88 (rot: eb96367); `_rqCore`, Kern-Option `cacheLoads`, `sseRetryMs:10000`, `game-session.js?v=4` überall |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☑ | AP-5.1 | Commit 4363068; nur `admin.js` delegiert (Liste/Löschen), `createNewGame`/`enterGame`/`game.js` bleiben; Registry-Code-Filter per Adapter |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☑ | AP-5.2 | Commit fa4532e; nur `view.html`, `seat` mit `exclusive:false`, `_rqCore`, `teamIds` (Zeitstempel-Ids) |
-| AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
+| AP-5.4 | Risiko exklusiver Beitritt | sonnet | ◐ | AP-5.3 | E2 |
 | AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.4 | |
 | AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.rev | |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
