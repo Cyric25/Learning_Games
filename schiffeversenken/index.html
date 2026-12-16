@@ -691,13 +691,12 @@ function renderShipBadges(team) {
 }
 
 // ── Kick Team ─────────────────────────────────────────────────────
+// Team-Sitz (js/game-session.js): Kick = takenTeams -= id per mutate (CAS)
+const seat = gsCreateTeamSeat({ storage: _bsCore, exclusive: true, savedKey: c => 'bs_myteam_' + c });
 async function kickTeam(teamId) {
   if (!gameState) return;
-  // Compare-and-Swap statt Ganzstand-Save: revertiert keine parallel
-  // laufenden Züge, weil der Server bei Konflikt neu mergt und retryt
-  const result = await BsStorage.mutate(BsStorage.getCode(), (draft) => {
-    draft.takenTeams = (draft.takenTeams||[]).filter(id => id !== teamId);
-  });
+  // Compare-and-Swap im Sitz (mutate): revertiert keine parallel laufenden Züge
+  const result = await seat.release(BsStorage.getCode(), teamId);
   if (result) gameState = result;
   renderTeamStatusList();
 }
