@@ -55,9 +55,15 @@
  * function joinAsStudent(){ selector.joinAsStudent(); }, window._gsEnter = _gsEnter; usw.
  * Das Lehrermodus-Gate (body.teacher) bleibt im Markup/CSS des Spiels.
  *
- * Folgt in späteren APs: Session-Guard + gsCreateTeamSeat (AP-1.5), gsCreateRoster (AP-4.1).
- * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2/4.3; Tests:
- * tests/game-session.storage.test.js, tests/game-session.selector.test.js (node tests/run-tests.js).
+ * Session-Guard (sgCreateGuard, sgMarkReset, SG_WAIT_TEXT, SG_RESET_TEXT): unveränderte
+ * Kopie von js/session-guard.js (Entscheidung E4) weiter unten — nur var + Function
+ * Declarations, daher bricht auch eine versehentliche Doppeleinbindung beider Dateien
+ * nichts. Guard-Code bis zur Löschung von session-guard.js (AP-6.2) NICHT ändern.
+ * Team-Beitritt gsCreateTeamSeat(cfg): siehe Abschnittskopf am Dateiende.
+ *
+ * Folgt in späteren APs: gsCreateRoster (AP-4.1).
+ * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2–4.4; Tests:
+ * tests/game-session.storage.test.js, …selector…, …guard…, …teamseat… (node tests/run-tests.js).
  * ========================================================================== */
 
 /** Storage-Fabrik: Code, save/load, CAS-mutate, Registry, SSE/Polling, localStorage-Fallback. */
@@ -412,6 +418,237 @@ function gsCreateSelector(cfg) {
       window.history.replaceState({}, '', pageUrl(null));
       const banner = document.getElementById('code-banner'); if (banner) banner.remove();
       await api.show();
+    }
+  };
+  return api;
+}
+
+/* ============================================================================
+ * session-guard.js — gemeinsame Beitritts-/Reset-Regel für Schülergeräte
+ * ============================================================================
+ * Verbindlich für alle Spiele mit festen Teams auf Schülergeräten
+ * (Risiko-Quiz, QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):
+ *
+ *  1. Beitreten erst nach Spielstart: Solange das Spiel im Setup ist, sieht
+ *     das Schülergerät nur „Warte auf den Spielstart…" — die Teamwahl kommt
+ *     erst, wenn die Lehrkraft startet (sonst wählen Schüler Teams, die im
+ *     Spiel gar nicht vorkommen).
+ *  2. Reset durch die Lehrkraft: Jedes Gerät, das das Spiel bereits laufend
+ *     gesehen hat, wird abgemeldet und landet wieder auf der Code-Eingabe.
+ *     Erkennung: Spiel wieder im Setup ODER `resetCount` hat sich geändert
+ *     (fängt auch Reset + schnellen Neustart zwischen zwei Polls ab).
+ *  Tafel-/Board-Ansichten werden nicht abgemeldet (sie warten einfach).
+ *
+ * Lehrkraft-Seite: bei JEDEM Zurücksetzen `sgMarkReset(state)` aufrufen.
+ * Schüler-Seite:   pro Gerät einen Guard anlegen und in jedem State-Update
+ *                  ZUERST `guard.check(state)` aufrufen.
+ *
+ *   const guard = sgCreateGuard({
+ *     isStarted: s => s.phase !== 'setup',      // spielspezifisch
+ *     loginUrl:  'index.html',                  // Seite mit Code-Eingabe
+ *     storageKeys: () => ['qp_myteam_' + code], // gespeicherte Teamwahl löschen
+ *     onKick:    () => { sub && sub.unsubscribe(); },  // Sync stoppen
+ *     showMessage: msg => showWait(msg),        // Meldung anzeigen
+ *     exempt:    isBoardView                    // Tafel: nie abmelden
+ *   });
+ *   function onUpdate(s) {
+ *     const r = guard.check(s);
+ *     if (r === 'kicked') return;
+ *     if (r === 'waiting') { showWait(SG_WAIT_TEXT); return; }
+ *     ... // 'started' → normale Logik inkl. Teamwahl
+ *   }
+ * ========================================================================== */
+
+var SG_WAIT_TEXT  = '⏳ Warte auf den Spielstart… Sobald die Lehrkraft das Spiel startet, kannst du dein Team wählen.';
+var SG_RESET_TEXT = '🔄 Das Spiel wurde zurückgesetzt. Bitte den Spielcode neu eingeben…';
+
+/** Lehrkraft: beim Zurücksetzen aufrufen (vor dem Speichern). */
+function sgMarkReset(state) {
+  if (!state) return state;
+  state.resetCount = (state.resetCount || 0) + 1;
+  if (Array.isArray(state.takenTeams)) state.takenTeams = [];
+  return state;
+}
+
+/** Schülergerät: Guard anlegen (siehe Kopfkommentar). */
+function sgCreateGuard(opts) {
+  var o = opts || {};
+  var seenStarted = false;
+  var knownReset  = null;
+  var kicked      = false;
+
+  function kick() {
+    if (kicked) return;
+    kicked = true;
+    try { (o.storageKeys ? o.storageKeys() : []).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    try { if (o.onKick) o.onKick(); } catch (e) {}
+    try { if (o.showMessage) o.showMessage(SG_RESET_TEXT); } catch (e) {}
+    setTimeout(function () { window.location.href = o.loginUrl || 'index.html'; }, o.delayMs != null ? o.delayMs : 2500);
+  }
+
+  return {
+    /** → 'kicked' | 'waiting' | 'started' */
+    check: function (state) {
+      if (kicked) return 'kicked';
+      if (!state) return 'waiting';
+      var exempt  = typeof o.exempt === 'function' ? o.exempt() : !!o.exempt;
+      var started = !!o.isStarted(state);
+      var rc      = state.resetCount || 0;
+      if (!exempt && seenStarted && (!started || (knownReset !== null && rc !== knownReset))) {
+        kick();
+        return 'kicked';
+      }
+      if (!started) { seenStarted = false; return 'waiting'; }
+      seenStarted = true;
+      knownReset  = rc;
+      return 'started';
+    },
+    isKicked: function () { return kicked; },
+    kick: kick
+  };
+}
+
+/* ============================================================================
+ * Team-Beitritt gsCreateTeamSeat(cfg) — exklusive Teamwahl, Lehrkraft-Kick,
+ * Kick-Erkennung, Auto-Reconnect; angebunden an sgCreateGuard (oben).
+ * Ersetzt selectTeam/handleKicked/kickTeam-Duplikate (QuizPfad, Labyrinth,
+ * Schiffeversenken). Rendering der Teamliste bleibt im Spiel.
+ *
+ *   const seat = gsCreateTeamSeat({
+ *     storage: _qpCore,                        // Pflicht: gsCreateStorage-Objekt
+ *     exclusive: true,                         // false = nur lokal merken (kein takenTeams)
+ *     savedKey: c => 'qp_myteam_' + c,         // null = Teamwahl nicht speichern
+ *     teamIds: gs => (gs.teams||[]).map(t => t.id),   // Standard: Index (bzw. t.id)
+ *     guard: { isStarted: s => s.phase !== 'setup', loginUrl: 'view.html',
+ *              onKick: () => {…}, showMessage: m => showWait(m), exempt, delayMs,
+ *              storageKeys }                  // weitere Schlüssel; savedKey löscht der Sitz selbst
+ *   });
+ *   seat.join(code)          neuer Beitritt: frischer Guard, eigenes Team vergessen
+ *   seat.claim(code, id)     → neuer Stand | false (belegt/unbekannt) | null (Fehler);
+ *                              nicht exklusiv → true (kein Storage-Aufruf)
+ *   seat.release(code, id)   Lehrkraft-Kick (mutate, takenTeams -= id) → Stand | null
+ *   seat.reconnect(code, gs) gespeicherte Wahl übernehmen → Team-Id | null (Eintrag gelöscht)
+ *   seat.check(gs)           'kicked' | 'waiting' | 'started' | 'lost-seat'
+ *                              (ZUERST Guard, dann takenTeams-Prüfung; ohne guard: nie
+ *                              'kicked'/'waiting')
+ *   seat.saved(code) · seat.team() · seat.forget(code)
+ * claim/release laufen über storage.mutate (CAS, sendet takenTeams) — nie über save().
+ * ========================================================================== */
+function gsCreateTeamSeat(cfg) {
+  cfg = cfg || {};
+  const storage = cfg.storage;
+  if (!storage || typeof storage.mutate !== 'function') throw new Error('gsCreateTeamSeat: storage (gsCreateStorage-Objekt) fehlt');
+  const exclusive = cfg.exclusive !== false;
+  const savedKey  = typeof cfg.savedKey === 'function' ? cfg.savedKey : null;
+  const teamIds   = typeof cfg.teamIds === 'function' ? cfg.teamIds
+    : gs => (gs && Array.isArray(gs.teams) ? gs.teams : []).map((t, i) => (t && t.id != null ? t.id : i));
+  const g = cfg.guard || null;
+  const norm = c => (c ? String(c).toUpperCase() : null);
+
+  let curCode = null;   // Code des aktuellen Beitritts
+  let mine = null;      // eigene Team-Id
+  let guard = null;
+
+  const hasTeam = (gs, id) => teamIds(gs).indexOf(id) !== -1;
+  const lsSet = (c, id) => { if (savedKey && c) try { localStorage.setItem(savedKey(c), String(id)); } catch (e) {} };
+  const lsDel = c => { if (savedKey && c) try { localStorage.removeItem(savedKey(c)); } catch (e) {} };
+
+  function makeGuard() {
+    if (!g) return null;
+    return sgCreateGuard({
+      isStarted: g.isStarted,
+      loginUrl: g.loginUrl,
+      delayMs: g.delayMs,
+      exempt: g.exempt,
+      storageKeys: () => {
+        const keys = savedKey && curCode ? [savedKey(curCode)] : [];
+        return keys.concat(g.storageKeys ? g.storageKeys() : []);
+      },
+      onKick: () => { mine = null; if (g.onKick) g.onKick(); },
+      showMessage: g.showMessage
+    });
+  }
+  // Erster Code übernimmt den vorhandenen Guard; Codewechsel = neuer Beitritt
+  function useCode(c) { if (curCode === null) curCode = c; else if (c !== curCode) api.join(c); }
+
+  const api = {
+    join(code) {
+      curCode = norm(code);
+      mine = null;
+      guard = makeGuard();
+    },
+
+    team() { return mine; },
+
+    saved(code) {
+      const c = norm(code) || curCode;
+      if (!savedKey || !c) return null;
+      let v = null;
+      try { v = localStorage.getItem(savedKey(c)); } catch (e) {}
+      if (v === null) return null;
+      const n = parseInt(v, 10);
+      return isNaN(n) ? null : n;
+    },
+
+    async claim(code, teamId) {
+      const c = norm(code) || curCode;
+      if (!c) return null;
+      useCode(c);
+      if (!exclusive) { mine = teamId; lsSet(c, teamId); return true; }
+      let blocked = false;
+      const res = await storage.mutate(draft => {
+        const taken = Array.isArray(draft.takenTeams) ? draft.takenTeams.slice() : [];
+        if (!hasTeam(draft, teamId) || taken.indexOf(teamId) !== -1) { blocked = true; return false; }
+        taken.push(teamId);
+        draft.takenTeams = taken;
+      }, { code: c });
+      if (blocked) return false;
+      if (!res) return null;
+      if ((res.takenTeams || []).indexOf(teamId) === -1) return false;
+      mine = teamId;
+      lsSet(c, teamId);
+      return res;
+    },
+
+    async release(code, teamId) {
+      const c = norm(code) || curCode;
+      if (!c) return null;
+      const res = await storage.mutate(draft => {
+        draft.takenTeams = (draft.takenTeams || []).filter(id => id !== teamId);
+      }, { code: c });
+      return res || null;
+    },
+
+    reconnect(code, gs) {
+      const c = norm(code) || curCode;
+      if (!c) return null;
+      useCode(c);
+      const tid = api.saved(c);
+      if (tid === null) return null;
+      const ok = gs && hasTeam(gs, tid) &&
+        (!exclusive || !Array.isArray(gs.takenTeams) || gs.takenTeams.indexOf(tid) !== -1);
+      if (!ok) { lsDel(c); mine = null; return null; }
+      mine = tid;
+      return tid;
+    },
+
+    check(gs) {
+      if (g && !guard) guard = makeGuard();
+      if (guard) {
+        const r = guard.check(gs);
+        if (r !== 'started') return r;
+      }
+      if (exclusive && mine !== null && gs && Array.isArray(gs.takenTeams) &&
+          gs.takenTeams.indexOf(mine) === -1) {
+        api.forget(curCode);
+        return 'lost-seat';
+      }
+      return 'started';
+    },
+
+    forget(code) {
+      lsDel(norm(code) || curCode);
+      mine = null;
     }
   };
   return api;
