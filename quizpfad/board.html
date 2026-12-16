@@ -218,6 +218,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/game-session.js"></script>
 </head>
 <body>
 
@@ -268,66 +269,23 @@
   </div>
 
   <script>
-  // ─── QpStorage ────────────────────────────────────────────
+  // ─── QpStorage (Kern: js/game-session.js, dünner Wrapper) ──────
+  // XSS-Schutz: color aus Remote-State klemmen (State ist per Code beschreibbar)
+  function _qpSafeColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '#888'; }
+  function _qpSanitizeTeams(st) {
+    if (st && Array.isArray(st.teams)) st.teams.forEach(t => { if (t && 'color' in t) t.color = _qpSafeColor(t.color); });
+    return st;
+  }
+  // Spielspezifische Hooks für den Kern (usedQuestionIds: Set <-> Array)
+  function _qpSer(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]}; }
+  function _qpDeser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; }
+  const _qpCore = gsCreateStorage({ apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c, lsScanPrefix:'qp_gs_',
+    serialize:_qpSer, deserialize:_qpDeser, sanitize:_qpSanitizeTeams, sseRetryMs:0, defaultTitle:'QuizPfad' });
   const QpStorage = {
-    _code: null, _serverOk: null,
-    setCode(c) { this._code = c ? c.toUpperCase() : null; },
-    getCode()  { return this._code; },
-    async checkServer() {
-      if (window.location.protocol === 'file:') return false;
-      // Positiv dauerhaft cachen; negativ nur 15s — ein einzelner Timeout im
-      // Schul-WLAN darf das Gerät nicht dauerhaft offline schalten
-      if (this._serverOk === true) return true;
-      if (this._serverOk === false && Date.now() - (this._serverCheckedAt || 0) < 15000) return false;
-      try {
-        await fetch('../api.php?f=qp-game&code=PING', {method:'HEAD', signal:AbortSignal.timeout(2000)});
-        this._serverOk = true;
-      } catch { this._serverOk = false; this._serverCheckedAt = Date.now(); }
-      return this._serverOk;
-    },
-    _deser(d) {
-      const st = {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])};
-      // XSS-Schutz: color aus Remote-State klemmen (per Code beschreibbar)
-      if (Array.isArray(st.teams)) st.teams.forEach(t => { if (t && 'color' in t && !/^#[0-9a-fA-F]{3,8}$/.test(t.color)) t.color = '#888'; });
-      return st;
-    },
-    async load(code) {
-      code = (code||this._code||'').toUpperCase();
-      if (!code) return null;
-      if (await this.checkServer())
-        try { const r = await fetch('../api.php?f=qp-game&code='+code); if (r.ok) { const d=await r.json(); if(d&&d.meta) return this._deser(d); } } catch {}
-      const s = localStorage.getItem('qp_gs_'+code);
-      if (s) try { return this._deser(JSON.parse(s)); } catch {}
-      return null;
-    },
-    subscribe(code, cb) {
-      code = code.toUpperCase();
-      let stopped = false, src = null, timer = null, lastJson = '';
-      // Nur bei tatsächlicher Änderung weiterreichen (kein Dauer-Re-Render am Beamer)
-      const emit = (raw) => {
-        if (raw === lastJson) return;
-        lastJson = raw;
-        try { const d = JSON.parse(raw); if (d && d.meta) cb(this._deser(d)); } catch {}
-      };
-      const startSSE = () => {
-        if (stopped) return;
-        src = new EventSource('../api.php?f=qp-sse&code='+code);
-        src.onmessage = e => { if(!stopped) emit(e.data); };
-        src.addEventListener('reconnect', () => { src&&src.close(); src=null; if(!stopped) setTimeout(startSSE,500); });
-        src.onerror = () => { src&&src.close(); src=null; if(!stopped) startPoll(); };
-      };
-      const startPoll = () => {
-        if(stopped||timer) return;
-        const fn = async () => { if(stopped) return; try { const r=await fetch('../api.php?f=qp-game&code='+code); if(r.ok) emit(await r.text()); } catch {} };
-        fn(); timer = setInterval(fn, 1000);
-      };
-      const startLocalPoll = () => {
-        if(stopped||timer) return; let last='';
-        timer = setInterval(() => { if(stopped) return; const s=localStorage.getItem('qp_gs_'+code); if(s&&s!==last){last=s;try{const d=JSON.parse(s);if(d&&d.meta)cb(this._deser(d));}catch{}} }, 500);
-      };
-      (async () => { if (await this.checkServer()) startSSE(); else startLocalPoll(); })();
-      return { unsubscribe() { stopped=true; src&&src.close(); timer&&clearInterval(timer); } };
-    }
+    setCode: c => _qpCore.setCode(c), getCode: () => _qpCore.getCode(),
+    checkServer: () => _qpCore.checkServer(),
+    load: c => _qpCore.load(c),
+    subscribe: (c, cb) => _qpCore.subscribe(c, cb)
   };
 
   const COLS = 6;

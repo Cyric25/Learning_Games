@@ -8,133 +8,21 @@ function _qpSanitizeTeams(st) {
 }
 
 // ── QpStorage ────────────────────────────────────────────────
+// Kern: js/game-session.js (gsCreateStorage); QpStorage = dünner Kompatibilitäts-Wrapper
+// Spielspezifische Hooks für den Kern (usedQuestionIds: Set <-> Array)
+function _qpSer(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]}; }
+function _qpDeser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; }
+const _qpCore = gsCreateStorage({ apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c, lsScanPrefix:'qp_gs_',
+  serialize:_qpSer, deserialize:_qpDeser, sanitize:_qpSanitizeTeams, sseRetryMs:0, defaultTitle:'QuizPfad' });
 const QpStorage = {
-  _code: null, _serverOk: null,
-  setCode(c)   { this._code = c ? c.toUpperCase() : null; },
-  getCode()    { return this._code; },
-  generateCode() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    return Array.from({length:4}, () => ch[Math.floor(Math.random()*ch.length)]).join('');
-  },
-  async checkServer() {
-    if (window.location.protocol === 'file:') return false;
-    // Positiv dauerhaft cachen; negativ nur 15s — ein einzelner Timeout im
-    // Schul-WLAN darf das Gerät nicht dauerhaft offline schalten
-    if (this._serverOk === true) return true;
-    if (this._serverOk === false && Date.now() - (this._serverCheckedAt || 0) < 15000) return false;
-    try {
-      await fetch('../api.php?f=qp-game&code=PING', {method:'HEAD', signal:AbortSignal.timeout(2000)});
-      this._serverOk = true;
-    } catch { this._serverOk = false; this._serverCheckedAt = Date.now(); }
-    return this._serverOk;
-  },
-  _ser(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]};},
-  _deser(d) { return _qpSanitizeTeams({...d, usedQuestionIds: new Set(d.usedQuestionIds||[])});},
-  async save(gs, opts) {
-    if (!this._code) return;
-    const code = this._code; // gegen Code-Wechsel während await binden
-    const full = this._ser(gs);
-    localStorage.setItem('qp_gs_'+code, JSON.stringify(full));
-    if (await this.checkServer()) {
-      // takenTeams nur über mutate() schreiben (Server merged das Feld) —
-      // Ausnahme: opts.withTakenTeams (Spielstart/Reset: Liste bewusst leeren)
-      const { takenTeams, ...rest } = full;
-      const payload = (opts && opts.withTakenTeams) ? full : rest;
-      try { await fetch('../api.php?f=qp-game&code='+code, {method:'POST', body:JSON.stringify(payload), headers:{'Content-Type':'application/json'}}); } catch {}
-    }
-  },
-  // Optimistisches Speichern mit Compare-and-Swap (nur für umkämpfte Pfade wie
-  // Beitritt/Kick): sendet _baseRev; bei 409 lädt der Server den aktuellen
-  // Stand nach und wir mergen erneut, statt fremde Änderungen zu überschreiben.
-  async mutate(code, fn, tries = 6) {
-    code = (code||this._code||'').toUpperCase();
-    if (!code) return null;
-    let state = await this.load(code);
-    if (!state) return null;
-    for (let i = 0; i < tries; i++) {
-      const draft = this._deser(JSON.parse(JSON.stringify(this._ser(state))));
-      fn(draft);
-      if (!(await this.checkServer())) {
-        localStorage.setItem('qp_gs_'+code, JSON.stringify(this._ser(draft)));
-        return draft;
-      }
-      const payload = this._ser(draft);
-      payload._baseRev = state._rev || 0;
-      try {
-        const r = await fetch('../api.php?f=qp-game&code='+code, {
-          method:'POST', body:JSON.stringify(payload), headers:{'Content-Type':'application/json'}
-        });
-        if (r.status === 409) {
-          const cur = await r.json();
-          if (cur && cur.meta) { state = this._deser(cur); continue; }
-          return null;
-        }
-        if (r.ok) {
-          const j = await r.json().catch(() => ({}));
-          if (j.rev) draft._rev = j.rev;
-          localStorage.setItem('qp_gs_'+code, JSON.stringify(this._ser(draft)));
-          return draft;
-        }
-      } catch {}
-      return null;
-    }
-    return null;
-  },
-  async load(code) {
-    code = (code||this._code||'').toUpperCase();
-    if (!code) return null;
-    if (await this.checkServer())
-      try { const r = await fetch('../api.php?f=qp-game&code='+code); if (r.ok) { const d=await r.json(); if(d&&d.meta) return this._deser(d); } } catch {}
-    const s = localStorage.getItem('qp_gs_'+code);
-    if (s) try { return this._deser(JSON.parse(s)); } catch {}
-    return null;
-  },
-  async loadGamesRegistry() {
-    if (await this.checkServer())
-      try { const r = await fetch('../api.php?f=qp-games'); if (r.ok) return await r.json(); } catch {}
-    const reg = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('qp_gs_')) {
-        const code = k.slice('qp_gs_'.length);
-        try { const d = JSON.parse(localStorage.getItem(k)); if (d&&d.meta) reg[code] = { title: d.meta.title||'QuizPfad', status: d.phase||'setup', updatedAt: d.meta.createdAt||'' }; } catch {}
-      }
-    }
-    return reg;
-  },
-  async deleteGame(code) {
-    localStorage.removeItem('qp_gs_' + code.toUpperCase());
-    if (await this.checkServer())
-      try { await fetch('../api.php?f=qp-game&code='+code, {method:'DELETE', headers:{'X-Admin-Key': 'LP-Spiele-2026'}}); } catch {}
-  },
-  subscribe(code, cb) {
-    code = code.toUpperCase();
-    let stopped = false, src = null, timer = null, lastJson = '';
-    // Nur bei tatsächlicher Änderung weiterreichen (verhindert Dauer-Re-Renders)
-    const emit = (raw) => {
-      if (raw === lastJson) return;
-      lastJson = raw;
-      try { const d = JSON.parse(raw); if (d && d.meta) cb(this._deser(d)); } catch {}
-    };
-    const startSSE = () => {
-      if (stopped) return;
-      src = new EventSource('../api.php?f=qp-sse&code='+code);
-      src.onmessage = e => { if(!stopped) emit(e.data); };
-      src.addEventListener('reconnect', () => { src&&src.close(); src=null; if(!stopped) setTimeout(startSSE,500); });
-      src.onerror = () => { src&&src.close(); src=null; if(!stopped) startPoll(); };
-    };
-    const startPoll = () => {
-      if(stopped||timer) return;
-      const fn = async () => { if(stopped) return; try { const r=await fetch('../api.php?f=qp-game&code='+code); if(r.ok) emit(await r.text()); } catch {} };
-      fn(); timer = setInterval(fn, 1000);
-    };
-    const startLocalPoll = () => {
-      if(stopped||timer) return; let last='';
-      timer = setInterval(() => { if(stopped) return; const s=localStorage.getItem('qp_gs_'+code); if(s&&s!==last){last=s;try{const d=JSON.parse(s);if(d&&d.meta)cb(this._deser(d));}catch{}} }, 300);
-    };
-    (async () => { if (await this.checkServer()) startSSE(); else startLocalPoll(); })();
-    return { unsubscribe() { stopped=true; src&&src.close(); timer&&clearInterval(timer); } };
-  }
+  setCode: c => _qpCore.setCode(c), getCode: () => _qpCore.getCode(),
+  generateCode: () => _qpCore.generateCode(), checkServer: () => _qpCore.checkServer(),
+  _ser: gs => _qpSer(gs), _deser: d => _qpSanitizeTeams(_qpDeser(d)),   // quizpfad/view.html ruft beide von außen
+  save: (gs, opts) => _qpCore.save(gs, opts),
+  mutate: (code, fn, tries) => _qpCore.mutate(fn, { code, tries }),
+  load: c => _qpCore.load(c),
+  loadGamesRegistry: () => _qpCore.loadGamesRegistry(), deleteGame: c => _qpCore.deleteGame(c),
+  subscribe: (c, cb) => _qpCore.subscribe(c, cb)
 };
 
 // ── Multi-Correct Helpers ────────────────────────────────────
