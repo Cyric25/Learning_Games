@@ -2159,7 +2159,7 @@ und abonniert wie `onEnter`), G2 (`_templates/README.md`, falsches Beispiel).
 
 ### AP-6.doc: Abschlussdokumentation
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-6.rev
@@ -2399,7 +2399,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
 | AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
 | AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
-| AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.fix1 | |
+| AP-6.doc | Abschlussdokumentation | sonnet | ◐ | AP-6.fix1 | |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
