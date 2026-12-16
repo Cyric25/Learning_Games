@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (Phase 4 gemergt; Lauf angehalten – Übergabe in `UEBERGABE-spielverwaltung.md`)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1742,7 +1742,7 @@ Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (u
 
 ### AP-5.1: `StorageManager`-Spielstand-Methoden an den Kern delegieren
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-4.doc
@@ -1768,15 +1768,29 @@ Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
 **Hinweis aus AP-1.rev:** `StorageManager`-Abweichungen entscheiden (Review M3): OK ohne `meta` → heute `null` ohne LS-Fallback; LS-Cache bei jedem GET; Offline-Registry `rq_games_registry`; 2 SSE-Retries mit Backoff, dann Polling; `categories` nur aus POST-Payload. Optionen ergänzen oder Methoden im Wrapper belassen.
 
 **Akzeptanzkriterien:**
-- [ ] T1, T4, T5 (wie heute nicht exklusiv), T6, T7, T8 bestanden; Tafelmodus von `view.html` wartet nur.
-- [ ] Zentrale `admin.html` (Root): Fragen laden, ändern, speichern, MD-Import funktionieren unverändert.
-- [ ] `practice.html` funktioniert unverändert.
-- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+- [x] T1, T4, T5 (wie heute nicht exklusiv), T6 (über Node-Static-Server statt `file://`, siehe Testprotokoll), T7, T8 bestanden; Tafelmodus von `view.html` wartet nur.
+- [x] Zentrale `admin.html` (Root): Fragen laden, ändern, speichern, MD-Import funktionieren unverändert.
+- [x] `practice.html` funktioniert unverändert.
+- [x] Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - `node --check`, Inline-Skripte parsen, Klickpfade oben.
 
 **Übergabenotiz:**
+- Commits: eb96367 (Tests, rot: 8 ✗), a58ba88 (Umsetzung, 164/164 grün). `StorageManager` behält alle Namen. Die Spielstand-Methoden sind Einzeiler auf das globale Kern-Objekt **`_rqCore`** (`risiko-quiz/js/shared.js`, direkt nach `StorageManager`). Fragen-Methoden, `saveGamesRegistry` (ohne Aufrufer, unverändert) und der Legacy-Zweig ohne Code bleiben. Entfernt: `_currentCode`, `_gsKey` (keine Nutzer außerhalb).
+- **Einbindung:** `shared.js` wird von genau fünf Seiten geladen: `risiko-quiz/{index,view,admin,practice}.html` und Root-`admin.html`. Alle fünf laden jetzt `game-session.js?v=4` davor und `shared.js?v=2`. `session-guard.js` ist aus index und view entfernt und damit nirgends mehr eingebunden. Weil der Kern geändert wurde, steht `?v=4` auf allen Einbindungsseiten.
+- **`apiBase`** wird aus `StorageManager._apiUrl` abgeleitet. So gilt auch die Überschreibung in Root-`admin.html` (`./api.php`) für den Kern.
+- **Entscheidungen zu M3:**
+  1. **OK ohne `meta` → `null`:** Kern-Option `cacheLoads` (neu, Standard `false`). Nötig im Kern statt im Wrapper, weil `mutate` intern lädt und `gsCreateSelector`/`gsCreateTeamSeat` direkt mit `_rqCore` arbeiten. Sonst käme ein gelöschtes Spiel aus dem Cache zurück („Fortsetzen“-Knopf, Beitritt).
+  2. **LS-Cache bei jedem GET:** dieselbe Option (gehört zusammen: wer spiegelt, darf dem Cache bei „gelöscht“ nicht trauen). Gespiegelt wird roh mit `_rev`, in `load` und Poll. Der Poll fällt wie bisher bei Netz-/HTTP-Fehler auf den Cache zurück.
+  3. **Offline-Registry:** bewusst angeglichen. `rq_games_registry` wurde von keiner Stelle geschrieben, die Offline-Liste war immer leer. Jetzt gilt der Scan über `rq_gamestate_` (T6 verlangt das). Der Legacy-Schlüssel `rq_gamestate` zählt nicht mit.
+  4. **SSE-Wiederholung:** bewusst angeglichen, **`sseRetryMs: 10000`**. Bisher: 2 Versuche (1 s/2 s, ohne Daten in der Pause), dann dauerhaft Polling. Jetzt: sofort Polling, nach 10 s SSE erneut. Ein kurzer Aussetzer beendet SSE wie bisher nicht; `0` würde das ganze Gerät nach dem ersten Fehler auf Polling festlegen. Einziger Unterschied bei dauerhaft kaputtem SSE: ein zusätzlicher Versuch alle 10 s.
+  5. **`categories`:** `serialize`-Hook (bisher schon aus POST und Cache entfernt; gespeicherte Stände enthalten das Feld nie). Der Hook kopiert tief: `autosave()` läuft ohne `await`, und der Kern serialisiert erst nach `checkServer()`. Ohne Kopie ginge ein später veränderter Stand hinaus (eigener Test).
+- **Weitere Werte:** `serverCheck:'protocol'` (wie `_hasServer()`), `stripTakenTeams` Standard `true`. Bisher gab es kein `takenTeams` im Risiko-Stand, also keine Änderung. `resetCount` geht mit jedem Plain-Save mit (Reset → Plain-Save → 1; nach Neuladen zweiter Reset → 2).
+- **Für AP-5.2:** `storage: _rqCore`. (a) Registry-Status: `api.php` und der Kern lesen `phase`, Risiko nutzt `status` → die Karte zeigt immer „⚙ Setup“ (Altbestand). (b) `_rqCore.generateCode()` prüft keine Kollision, heute wird `GameModel.generateUniqueGameCode()` verwendet. (c) Zwei `createNewGame` (`game.js`, `admin.js`), Code-Feld `#join-code`/`#join-error` statt `#gs-code-input`, `enterGame`/`deleteGameFromSelector` statt `_gsEnter`/`_gsDelete`; der Regex-Schutz für Codes in `admin.js` darf nicht wegfallen. (d) `offerTeacherResume` und `rq_last_teacher_code` erhalten.
+- **Für AP-5.3:** Team-Ids sind Zeitstempel (`team.id`), keine Array-Indizes → `teamIds` setzen. Guard-Option `exempt: isTafel` übernehmen.
+- **Für AP-5.4:** `StorageManager.saveGameState(gs, { withTakenTeams: true })` reicht die Option durch, `autosave()` nimmt sie noch nicht an. `sgMarkReset` leert `takenTeams` nur, wenn das Feld schon ein Array ist → in `resetGame`/`replayGame` zusätzlich `gameData.takenTeams = []` setzen. Die Lehrkraft lädt `gameData` nur einmal und bekommt `takenTeams` danach nur über `handleTeamAction`/`startCellActionPoll` mit; die Teamliste braucht also eine eigene Aktualisierung. Beim Spielstart ebenfalls leer und mit `withTakenTeams` speichern.
+- **Außerhalb des Scopes (Altbestand, nicht geändert):** Der erste Klick auf eine eingeklappte Kategorie in „Spielfeld konfigurieren“ bewirkt nichts (`!undefined` → `true` in `slotSourceCollapsed`). Lehrkraft-Plain-Save kann eine gleichzeitige „Ich weiß es!“-Meldung überschreiben (einmal beobachtet, während das „Weiß nicht“ noch im SSE-Puffer lag; Wiederholung in laufender Klau-Phase ok).
 
 ---
 
@@ -2070,7 +2084,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.rev | Review Phase 4 | opus | ☑ | AP-4.1–4.4 | 0 kritisch, keine Regression; M1/G2/G5 → AP-4.fix1, G1/G3 offen |
 | AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ☑ | AP-4.rev | Commit a16895a; M1 (`'*'` vor erstem Load), G2 (`!myPlayerId` → return), +6 Roster-Tests (147/147) |
 | AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
-| AP-5.1 | Risiko `StorageManager` delegiert | opus | ◐ | AP-4.doc | |
+| AP-5.1 | Risiko `StorageManager` delegiert | opus | ☑ | AP-4.doc | Commit a58ba88 (rot: eb96367); `_rqCore`, Kern-Option `cacheLoads`, `sseRetryMs:10000`, `game-session.js?v=4` überall |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
@@ -2116,6 +2130,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-4.rev | Review nur lesend; 141/141; Inline-Parse 9 Seiten; Browser Just One/Insider/Hochstapler (Filter je Rolle inkl. Tafel, Geheimfeld-Schutz, Kick, F5, Löschen, parallele Beitritte) | bestanden (0 kritisch, M1 → AP-4.fix1) | Opus-Agent |
 | 2026-12-16 | AP-4.fix1 | `node --check` 3× play.js ok; Inline-Parse view.html 3× 1/1; `node tests/run-tests.js` 147/147 (+6). Testserver nach Sync, `?v=3`. Je Spiel (Hochstapler `YDPP`, Insider `4F53`, Just One `X29U`; Lehrkraft `localhost`, Schüler `127.0.0.1`, `s2/s3/s4/s5.localhost`): Runde gestartet, **neues Gerät (s4) ohne gespeicherte Id mitten in der Runde**: erster Netzwerk-Load `…-game&code=…&playerId=*`, Antwort/`remoteState` ohne `secretWord`/`insiderId` und mit leeren `impostorIds`; Beitritt (mitten in Runde, Nicht-Hochstapler/Nicht-Insider sieht Wort bzw. Spielansicht ✓); F5: erster Load mit eigener Id, direkt Spielansicht ✓; Kick durch Lehrkraft (SSE ~25 s): `screen-kicked`, Schlüssel + `myPlayerId` weg ✓; gekicktes Gerät ruft `submitVote`/`submitClue` manuell auf: 0 Schreib-Requests (fetch-Zähler) ✓. Konsole ohne Fehler. Testspiele gelöscht, localStorage aller Tabs geleert (Begriffe nur über `wordlistData` im Lehrkraft-Tab, nichts in `jo_wordlists`/Server geschrieben) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-4.doc | Doku-AP; `node tests/run-tests.js` 147/147; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-5.1 | `node --check` game-session.js, shared.js, Tests ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (eb96367): 155 ✓/8 ✗, grün (a58ba88): `node tests/run-tests.js` 164/164 (+17: 6 `cacheLoads`, 11 StorageManager); Gegenprobe alte `shared.js`: 7 der 11 ebenfalls grün, 4 weichen wie gewollt ab (`_rqCore`, `takenTeams`-Strip, Offline-Scan, SSE-Retry). Guard byte-gleich. Testserver (L=localhost, S1=127.0.0.1, S2/Tafel=`s2.localhost`): **T7** F8NZ VOR dem Sync mit altem Code angelegt, gestartet, eine Frage gespielt → danach „Fortsetzen“ und Beitritt laden 600/500 Pkt., gespielte Zelle, `_rev` 7 ✓; Feldwahl (CAS), MC-Antwort vom Schülergerät, „Weiß nicht“, „Ich weiß es!“ ✓; **T5** Neuladen → erneute Teamwahl wie heute ✓; **T4** Reset → Server `setup`, `resetCount` 1, kein `takenTeams`; Plain-Save erhält 1, Neuladen + zweiter Reset → 2; S1 auf Code-Eingabe, Tafel wartet ✓; **T1** neues Spiel über `admin.html` und `index.html`, Titel speichern, falscher Code → Fehlertext, S1 tritt im Setup bei und bekommt nach Start die Teamwahl ✓; **T8** 3 Spiele gelöscht (Liste, Registry, Datei), „Fortsetzen“ weg, S2 mit Cache-Stand bekommt „nicht gefunden“ ✓; **T6** Node-Static-Server mit abgebrochenem `api.php` (Spiel anlegen/starten, Liste in `admin.html`, Beitritt, Reset-Abmeldung über localStorage) ✓ – echtes `file://` nur per Node-Test, nicht im Browser; Root-`admin.html`: Laden, Frage ändern, MD-Import, Speichern ✓; `practice.html` Start und 5 Fragen ✓. Smoke QuizPfad/Just One (anlegen, laden, löschen) ✓. `questions.json` danach wiederhergestellt (MD5 gleich), Testspiele gelöscht. SSE-Abbruch nur im Node-Test | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
