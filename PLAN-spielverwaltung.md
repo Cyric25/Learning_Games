@@ -1755,7 +1755,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
 | AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
-| AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☐ | AP-1.rev | M1, M2, M4, M5, G5, G8, G9, G11, Testserver-CSP |
+| AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ◐ | AP-1.rev | M1, M2, M4, M5, G5, G8, G9, G11, Testserver-CSP |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.fix1 | |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
