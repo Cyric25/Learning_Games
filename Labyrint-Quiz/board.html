@@ -264,6 +264,7 @@
   };
 
   let boardCode = null, boardState = null, boardLocalGrid = null, boardRenderer = null;
+  let boardGridKey = null; // resetCount+seed — Labyrinth nach Reset/Neustart neu aufbauen
   let boardTimerInterval = null, _bqLastId = null;
 
   function showBoardScreen(id) {
@@ -327,6 +328,10 @@
 
   function applyBoardState(state) {
     boardState = state;
+    // Tafel wird bei einem Reset nicht abgemeldet — sie wartet und baut das
+    // Labyrinth beim nächsten Start (neuer seed / resetCount) neu auf
+    const gridKey = (state.resetCount || 0) + ':' + (state.seed || 0);
+    if (gridKey !== boardGridKey) { boardLocalGrid = null; boardGridKey = gridKey; }
     if (!boardLocalGrid && state.seed && state.config?.teamCount) buildBoardGrid(state);
     if (boardLocalGrid) applyGridState(boardLocalGrid, state.symbols || [], state.doors || []);
 
@@ -346,7 +351,7 @@
 
     const phaseEl = document.getElementById('btb-phase');
     if (phaseEl) {
-      const pm = { rolling:'🎲 Würfeln', direction:'🧭 Bewegen', question:'❓ Frage', finished:'🏆 Fertig' };
+      const pm = { setup:'⏳ Warte auf den Spielstart…', rolling:'🎲 Würfeln', direction:'🧭 Bewegen', question:'❓ Frage', finished:'🏆 Fertig' };
       phaseEl.textContent = pm[state.phase] || state.phase;
     }
 
