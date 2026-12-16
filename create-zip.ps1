@@ -39,6 +39,8 @@ $excludePaths = @(
     '\.git\',
     '\node_modules\',
     '\.claude\',
+    '\tests\',
+    '\tools\',
     '\_templates\',
     '\data\'      # ALLE data-Ordner (root + alle Spiel-Unterordner) - nie ueberschreiben
 )
