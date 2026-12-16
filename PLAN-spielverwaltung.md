@@ -1997,7 +1997,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.doc | Doku Phase 3 | sonnet | ☑ | AP-3.fix1 | Commit 085a804 |
 | AP-4.1 | `gsCreateRoster` | opus | ☑ | AP-3.doc | Rot ca32b06, grün 77516f6 |
 | AP-4.2 | Just One auf Kern | sonnet | ☑ | AP-4.1 | Commit ffeefc3; `JoStorage` 12 Z. Wrapper, `_joCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`jo_playerId_`) |
-| AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
+| AP-4.3 | Insider auf Kern | sonnet | ◐ | AP-4.2 | |
 | AP-4.4 | Hochstapler auf Kern | sonnet | ☐ | AP-4.3 | |
 | AP-4.rev | Review Phase 4 | opus | ☐ | AP-4.1–4.4 | |
 | AP-4.doc | Doku Phase 4 | sonnet | ☐ | AP-4.rev | |
