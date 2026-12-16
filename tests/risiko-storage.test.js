@@ -74,6 +74,20 @@ module.exports = {
     assert.ok(env.localStorage.getItem('rq_gamestate_ZZ99'));
   },
 
+  'Risiko: speichern bindet den Stand im Aufrufmoment (autosave ohne await, danach weitergespielt)': async () => {
+    const { env, sm } = setup();
+    env.fetch.on('POST', '?f=game&code=AB12', { body: { ok: true } });
+    sm.setGameCode('AB12');
+    const gs = GS({ liveQuestion: { id: 'q1', resolved: false } });
+    const p = sm.saveGameState(gs);
+    gs.liveQuestion.resolved = true;
+    gs.teams[0].score = 999;
+    await p;
+    const sent = body(env.fetch.callsTo('POST', 'f=game')[0]);
+    assert.strictEqual(sent.liveQuestion.resolved, false);
+    assert.ok(!('score' in sent.teams[0]));
+  },
+
   'Risiko: mutate(fn, tries) – CAS mit _baseRev, 409-Wiederholung, Abbruch per false, ohne Code null': async () => {
     const { env, sm } = setup();
     assert.strictEqual(await sm.mutate(() => {}), null);

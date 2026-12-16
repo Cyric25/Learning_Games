@@ -325,8 +325,8 @@
 
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
-<script src="js/shared.js"></script>
-<script src="../js/session-guard.js"></script>
+<script src="../js/game-session.js?v=4"></script>
+<script src="js/shared.js?v=2"></script>
 <script>
 // ── Kompatibilität ──────────────────────────────────────────────
 if (typeof GameModel !== 'undefined') {
@@ -402,7 +402,7 @@ let endScreenShown = false;
 // Lehrkraft setzt zurück (status → setup bzw. neue resetCount), müssen alle
 // Spieler zurück zur Code-Eingabe — sonst bleiben Teams gewählt, die es im
 // neuen Spiel gar nicht gibt. Die Tafel (?tafel=1) wartet stattdessen.
-// Regel zentral in ../js/session-guard.js (gilt für alle Team-Spiele).
+// Regel zentral in ../js/game-session.js (gilt für alle Team-Spiele).
 const isTafel = new URLSearchParams(window.location.search).get('tafel') === '1';
 const sessionGuard = sgCreateGuard({
   isStarted: gs => gs.status !== 'setup',

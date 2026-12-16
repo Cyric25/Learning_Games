@@ -2,12 +2,11 @@
 // StorageManager, GameModel, MDParser
 
 // ============================================================
-// StorageManager – localStorage + optionaler Server-Sync
+// StorageManager – Fragen-DB + Spielstände (Spielstand-Methoden: Kern _rqCore)
 // ============================================================
 const StorageManager = {
   _LS_Q:  'rq_questions',
   _LS_GS: 'rq_gamestate',
-  _currentCode: null,
 
   // Kein Server-Zugriff wenn als file:// geöffnet
   _hasServer() {
@@ -22,16 +21,9 @@ const StorageManager = {
     catch { return '/api.php?f=' + resource; }
   },
 
-  // ── Game-Code Management ────────────────────────────────────
-  setGameCode(code) {
-    this._currentCode = code ? code.toUpperCase() : null;
-  },
-  getGameCode() {
-    return this._currentCode;
-  },
-  _gsKey() {
-    return this._currentCode ? this._LS_GS + '_' + this._currentCode : this._LS_GS;
-  },
+  // ── Game-Code Management (Kern: _rqCore, siehe unten) ────────
+  setGameCode(code) { _rqCore.setCode(code); },
+  getGameCode()     { return _rqCore.getCode(); },
 
   // Liest aus localStorage
   _lsGet(key) {
@@ -84,15 +76,7 @@ const StorageManager = {
   },
 
   // ── Games Registry ──────────────────────────────────────────
-  async loadGamesRegistry() {
-    if (this._hasServer()) {
-      try {
-        const r = await fetch(this._apiUrl('games'));
-        if (r.ok) return await r.json();
-      } catch { }
-    }
-    return this._lsGet('rq_games_registry') || {};
-  },
+  loadGamesRegistry() { return _rqCore.loadGamesRegistry(); },
 
   async saveGamesRegistry(registry) {
     this._lsSet('rq_games_registry', registry);
@@ -107,95 +91,21 @@ const StorageManager = {
     }
   },
 
-  // ── Per-Game State (code-based) ─────────────────────────────
-  async loadGameStateByCode(code) {
-    code = code.toUpperCase();
-    if (this._hasServer()) {
-      try {
-        const r = await fetch(this._apiUrl('game', { code }));
-        if (r.ok) {
-          const d = await r.json();
-          if (d.meta) { this._lsSet(this._LS_GS + '_' + code, d); return this._sanitizeState(d); }
-          return null;
-        }
-      } catch { }
-    }
-    const local = this._lsGet(this._LS_GS + '_' + code);
-    return (local && local.meta) ? this._sanitizeState(local) : null;
-  },
-
-  async saveGameStateByCode(code, gameData) {
-    code = code.toUpperCase();
-    const { categories, ...state } = gameData;
-    this._lsSet(this._LS_GS + '_' + code, state);
-    if (this._hasServer()) {
-      try {
-        await fetch(this._apiUrl('game', { code }), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(state)
-        });
-      } catch { }
-    }
-  },
-
-  async deleteGame(code) {
-    code = code.toUpperCase();
-    try { localStorage.removeItem(this._LS_GS + '_' + code); } catch { }
-    if (this._hasServer()) {
-      try {
-        await fetch(this._apiUrl('game', { code }), { method: 'DELETE', headers: { 'X-Admin-Key': 'LP-Spiele-2026' } });
-      } catch { }
-    }
-  },
-
-  // Optimistisches Speichern mit Compare-and-Swap für umkämpfte
-  // Schüleraktionen ("Ich weiß es!", Zellen-Auswahl): sendet _baseRev; bei
-  // 409 wird auf dem aktuellen Server-Stand neu gemergt — so überschreiben
-  // sich gleichzeitige Meldungen mehrerer Teams nicht mehr gegenseitig.
-  // fn(draft) darf `false` zurückgeben → Aktion abbrechen (mutate → null).
-  async mutate(fn, tries = 6) {
-    const code = this._currentCode;
-    if (!code) return null;
-    let state = await this.loadGameStateByCode(code);
-    if (!state) return null;
-    for (let i = 0; i < tries; i++) {
-      const draft = JSON.parse(JSON.stringify(state));
-      if (fn(draft) === false) return null;
-      if (!this._hasServer()) {
-        this._lsSet(this._LS_GS + '_' + code, draft);
-        return draft;
-      }
-      const payload = { ...draft, _baseRev: state._rev || 0 };
-      delete payload.categories;
-      try {
-        const r = await fetch(this._apiUrl('game', { code }), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (r.status === 409) {
-          const cur = await r.json();
-          if (cur && cur.meta) { state = cur; continue; } // neu mergen
-          return null;
-        }
-        if (r.ok) {
-          const j = await r.json().catch(() => ({}));
-          if (j.rev) draft._rev = j.rev;
-          this._lsSet(this._LS_GS + '_' + code, draft);
-          return this._sanitizeState(draft);
-        }
-      } catch { }
-      return null;
-    }
-    return null; // zu viele Konflikte
-  },
+  // ── Spielstand pro Code (Kern) ──────────────────────────────
+  // opts: {withTakenTeams:true} sendet takenTeams mit (Start/Reset), sonst merged der Server
+  loadGameStateByCode(code) { return _rqCore.load(code); },
+  saveGameStateByCode(code, gameData, opts) { return _rqCore.save(gameData, { ...opts, code }); },
+  deleteGame(code) { return _rqCore.deleteGame(code); },
+  // Compare-and-Swap für umkämpfte Schüleraktionen ("Ich weiß es!", Zellen-Auswahl);
+  // fn(draft) darf `false` zurückgeben → Aktion abbrechen (mutate → null)
+  mutate(fn, tries = 6) { return _rqCore.mutate(fn, { tries }); },
+  // SSE mit Polling-Fallback; gibt { unsubscribe() } zurück
+  subscribeGameState(code, callback) { return _rqCore.subscribe(code, callback); },
 
   // ── GameState (dispatcht zu code-basiert wenn Code gesetzt) ─
   async loadGameState() {
-    if (this._currentCode) {
-      return this.loadGameStateByCode(this._currentCode);
-    }
+    const code = this.getGameCode();
+    if (code) return this.loadGameStateByCode(code);
     // Legacy: einzelne gamestate.json (für Migration / Kompatibilität)
     if (this._hasServer()) {
       try {
@@ -211,10 +121,9 @@ const StorageManager = {
     return (local && local.meta) ? this._sanitizeState(local) : null;
   },
 
-  async saveGameState(gameData) {
-    if (this._currentCode) {
-      return this.saveGameStateByCode(this._currentCode, gameData);
-    }
+  async saveGameState(gameData, opts) {
+    const code = this.getGameCode();
+    if (code) return this.saveGameStateByCode(code, gameData, opts);
     // Legacy
     const { categories, ...state } = gameData;
     this._lsSet(this._LS_GS, state);
@@ -227,86 +136,6 @@ const StorageManager = {
         });
       } catch { }
     }
-  },
-
-  // ── SSE: Server-Sent Events Subscription ────────────────────
-  // Gibt { unsubscribe() } zurück
-  subscribeGameState(code, callback) {
-    code = code.toUpperCase();
-    let stopped = false;
-    let eventSource = null;
-    let pollInterval = null;
-    let sseErrors = 0;
-    let lastJson = '';
-
-    // Callback nur bei tatsächlicher Änderung aufrufen (verhindert
-    // Dauer-Re-Renders bei Polling und SSE-Wiederholungen)
-    const emit = (data) => {
-      if (!data || !data.meta) return;
-      const json = JSON.stringify(data);
-      if (json === lastJson) return;
-      lastJson = json;
-      callback(this._sanitizeState(data)); // color klemmen (SSE liefert rohen State)
-    };
-
-    const startSSE = () => {
-      if (stopped) return;
-      const url = this._apiUrl('sse', { code });
-      eventSource = new EventSource(url);
-
-      eventSource.onmessage = (e) => {
-        if (stopped) return;
-        sseErrors = 0;
-        try { emit(JSON.parse(e.data)); } catch { }
-      };
-
-      eventSource.addEventListener('reconnect', () => {
-        // Server beendet den Stream planmäßig nach 30s → neu verbinden
-        if (eventSource) { eventSource.close(); eventSource = null; }
-        if (!stopped) setTimeout(startSSE, 500);
-      });
-
-      eventSource.onerror = () => {
-        if (stopped) return;
-        if (eventSource) { eventSource.close(); eventSource = null; }
-        sseErrors++;
-        if (sseErrors < 3) {
-          // Transienter Fehler → SSE erneut versuchen
-          setTimeout(startSSE, 1000 * sseErrors);
-        } else {
-          // Wiederholt fehlgeschlagen → Polling-Fallback
-          startPolling();
-        }
-      };
-    };
-
-    const startPolling = () => {
-      if (stopped || pollInterval) return;
-      const doPoll = async () => {
-        if (stopped) return;
-        try {
-          const gs = await this.loadGameStateByCode(code);
-          if (gs) emit(gs);
-        } catch { }
-      };
-      doPoll();
-      pollInterval = setInterval(doPoll, 1000);
-    };
-
-    // Start: SSE wenn Server verfügbar, sonst Polling
-    if (this._hasServer()) {
-      startSSE();
-    } else {
-      startPolling();
-    }
-
-    return {
-      unsubscribe() {
-        stopped = true;
-        if (eventSource) { eventSource.close(); eventSource = null; }
-        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-      }
-    };
   },
 
   exportToFile(data, filename) {
@@ -333,6 +162,24 @@ const StorageManager = {
     });
   }
 };
+
+// Kern-Objekt (js/game-session.js, vorher einbinden!): nur Spielstände pro Code.
+// gsCreateSelector/gsCreateTeamSeat bekommen _rqCore, nie den StorageManager.
+// apiBase über _apiUrl: Root-admin.html überschreibt _apiUrl mit ./api.php.
+const _rqCore = gsCreateStorage({
+  apiPrefix: '',
+  lsKey: c => StorageManager._LS_GS + '_' + c,
+  lsScanPrefix: StorageManager._LS_GS + '_',
+  apiBase: () => StorageManager._apiUrl('').split('?')[0],
+  serverCheck: 'protocol',
+  // ohne categories (liegen in questions.json); tiefe Kopie, weil game.js nach
+  // autosave() ohne await weiterspielt – der POST soll den Stand im Aufrufmoment senden
+  serialize: ({ categories, ...state }) => JSON.parse(JSON.stringify(state)),
+  sanitize: gs => StorageManager._sanitizeState(gs),
+  cacheLoads: true,
+  sseRetryMs: 10000,
+  defaultTitle: 'Spiel'
+});
 
 // ============================================================
 // GameModel

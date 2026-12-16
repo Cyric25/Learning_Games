@@ -31,12 +31,16 @@
  *   lsScanPrefix · apiBase ('../api.php' oder () => String) · serverCheck ('head'|'protocol')
  *   serialize / deserialize / sanitize (Hooks, Rückgabewert zählt)
  *   viewerFilter (false) · stripTakenTeams (true) · pollMs (1000) · sseRetryMs (10000)
- *   defaultTitle
+ *   cacheLoads (false) · defaultTitle
+ *   cacheLoads:true (Risiko-Quiz) = jeder GET (load, Poll) spiegelt den Stand roh nach
+ *   localStorage. Dafür ist der Server maßgeblich: OK ohne meta (Spiel gelöscht) → null,
+ *   der Cache gilt nur bei Netz-/HTTP-Fehler (load und Poll). Standard: GETs schreiben
+ *   nicht, und load fällt auch bei OK ohne meta auf localStorage zurück.
  *   sseRetryMs = Wartezeit nach einem SSE-Fehler, bis SSE erneut versucht wird
  *   (dazwischen Polling). 0 = nie wieder SSE, dauerhaft Polling. Heutiges Verhalten
  *   je Spiel (Regel 7, im Migrations-AP setzen): QuizPfad, Just One, Insider,
  *   Hochstapler, Leiterspiel → 0 · Schiffeversenken → 10000 (Standard) ·
- *   Labyrinth → 2000 · Risiko-Quiz → Entscheidung in AP-5.1.
+ *   Labyrinth → 2000 · Risiko-Quiz → 10000 (SSE überlebt kurze Aussetzer wie bisher).
  *
  * Spielwähler gsCreateSelector(cfg) — Lehrkraft-Startscreen auf dem kanonischen Markup
  * (#game-selector.gs-screen, #gs-game-list, #gs-code-input, #gs-join-error):
@@ -92,6 +96,7 @@ function gsCreateStorage(cfg) {
   const useProtocol = cfg.serverCheck === 'protocol';
   const viewerFilter = !!cfg.viewerFilter;
   const stripTaken  = cfg.stripTakenTeams !== false;
+  const cacheLoads  = !!cfg.cacheLoads;
   const pollMs      = cfg.pollMs > 0 ? cfg.pollMs : 1000;
   // 0 = nach SSE-Fehler nie wieder SSE (dauerhaft Polling); ungültig/fehlend → 10000
   const sseRetryMs  = cfg.sseRetryMs === 0 ? 0 : (cfg.sseRetryMs > 0 ? cfg.sseRetryMs : 10000);
@@ -111,6 +116,7 @@ function gsCreateStorage(cfg) {
   const isFile = () => typeof location !== 'undefined' && location.protocol === 'file:';
   const inState = d => sanitize(deserialize(d));
   const lsWrite = (c, gs) => { try { localStorage.setItem(lsKey(c), JSON.stringify(serialize(gs))); } catch (e) {} };
+  const lsMirror = (c, d) => { try { localStorage.setItem(lsKey(c), JSON.stringify(d)); } catch (e) {} };  // roh (cacheLoads)
   const postJson = (u, payload) => fetch(u, {
     method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' }
   });
@@ -174,7 +180,11 @@ function gsCreateStorage(cfg) {
       if (await api.checkServer()) {
         try {
           const r = await fetch(url('game', c) + vp());
-          if (r.ok) { const d = await r.json(); if (d && d.meta) return inState(d); }
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.meta) { if (cacheLoads) lsMirror(c, d); return inState(d); }
+            if (cacheLoads) return null;   // Spiel gelöscht – nicht aus dem Cache wiederbeleben
+          }
         } catch (e) {}
       }
       const s = localStorage.getItem(lsKey(c));
@@ -273,14 +283,19 @@ function gsCreateStorage(cfg) {
       };
       const startPoll = () => {
         if (stopped || pollTimer) return;
+        const pollOnce = async () => {
+          const r = await fetch(url('game', c) + vp());
+          if (stopped || !r.ok) return r.ok;
+          const raw = await r.text();
+          if (cacheLoads && !stopped) { const d = JSON.parse(raw); if (d && d.meta) lsMirror(c, d); }
+          emit(raw);   // emit prüft stopped erneut
+          return true;
+        };
         const poll = async () => {
           if (stopped) return;
-          try {
-            const r = await fetch(url('game', c) + vp());
-            if (stopped || !r.ok) return;
-            const raw = await r.text();
-            emit(raw);   // emit prüft stopped erneut
-          } catch (e) {}
+          let ok = false;
+          try { ok = await pollOnce(); } catch (e) {}
+          if (!ok && cacheLoads) { const s = localStorage.getItem(lsKey(c)); if (s) emit(s); }
         };
         poll();
         pollTimer = setInterval(poll, pollMs);
