@@ -670,6 +670,10 @@ async function proceedFromCategories() {
   gameState.pendingDice = null;
   gameState.liveQuestion = null;
   gameState.activeCategoryIds = [...selectedCategoryIds];
+  // Spielstart: Belegung der Teams beginnt leer (exklusiver Beitritt, E2). Der erste Save
+  // sendet takenTeams mit ({withTakenTeams:true}), sonst bliebe eine alte Belegung
+  // (z. B. eines beendeten Spiels mit gleichem Code) serverseitig stehen.
+  gameState.takenTeams = [];
 
   // Load custom board if selected
   if (selectedCustomBoardId) {
@@ -692,7 +696,7 @@ async function proceedFromCategories() {
     gameState.turnOrder = [0];
     gameState.currentTurnIdx = 0;
     gameState.phase = 'playing';
-    LsStorage.save(gameState);
+    LsStorage.save(gameState, { withTakenTeams: true });
     showScreen('game-screen');
     renderBoard();
     renderTeamList();
@@ -703,7 +707,7 @@ async function proceedFromCategories() {
     if (!_customBoard) { drawLaddersAndSnakes(); window.addEventListener('resize', drawLaddersAndSnakes); }
   } else {
     gameState.phase = 'dice-order';
-    LsStorage.save(gameState);
+    LsStorage.save(gameState, { withTakenTeams: true });
     initDiceOrder();
     showScreen('dice-order-screen');
     showCodeBanner();
@@ -1371,20 +1375,61 @@ function renderTeamList() {
   const list = document.getElementById('team-list');
   list.innerHTML = '';
 
+  const taken = new Set(gameState.takenTeams || []);
   gameState.turnOrder.forEach((teamIdx, orderPos) => {
     const team = gameState.teams[teamIdx];
+    const isTaken = taken.has(teamIdx);
     const card = document.createElement('div');
     card.className = 'team-card';
     card.id = 'team-card-' + teamIdx;
 
+    // Verbindungspunkt: ein Schülergerät hat dieses Team belegt (exklusiver Beitritt, E2)
+    const connDot = isTaken ? '<span class="team-conn-dot" title="Gerät verbunden">●</span> ' : '';
     card.innerHTML =
       '<span class="team-emoji">' + team.emoji + '</span>' +
       '<div class="team-info">' +
-        '<div class="team-name">' + escapeHtml(team.name) + '</div>' +
+        '<div class="team-name">' + connDot + escapeHtml(team.name) + '</div>' +
         '<div class="team-pos">Feld <strong>' + team.position + '</strong></div>' +
       '</div>';
+    if (isTaken) {
+      const kickBtn = document.createElement('button');
+      kickBtn.className = 'team-kick-btn';
+      kickBtn.title = 'Gerät trennen (Team freigeben)';
+      kickBtn.textContent = '✕';
+      kickBtn.onclick = e => { e.stopPropagation(); kickTeam(teamIdx); };
+      card.appendChild(kickBtn);
+    }
     list.appendChild(card);
   });
+}
+
+// Exklusiver Team-Beitritt (E2): Sitz im Kern (js/game-session.js). storage = Kern-Objekt
+// _lsCore (mutate(fn,{code})), NICHT der Wrapper LsStorage. Die Lehrkraft nutzt nur release().
+const seat = gsCreateTeamSeat({
+  storage: _lsCore,
+  exclusive: true,
+  savedKey: c => 'ls_myteam_' + c
+});
+
+// Gerät trennen: Team wieder freigeben → das Schülergerät erkennt 'lost-seat' und
+// kehrt zur Teamwahl zurück
+async function kickTeam(teamIdx) {
+  const code = LsStorage.getCode();
+  if (!gameState || !code) return;
+  const res = await seat.release(code, teamIdx);
+  gameState.takenTeams = res && Array.isArray(res.takenTeams)
+    ? res.takenTeams.slice()
+    : (gameState.takenTeams || []).filter(id => id !== teamIdx);
+  refreshTeamConn();
+}
+window.kickTeam = kickTeam;
+
+// Team-Liste neu zeichnen (Verbindungspunkte/Kick), nur wenn sie schon aufgebaut ist
+function refreshTeamConn() {
+  if (!gameState || (gameState.phase !== 'playing' && gameState.phase !== 'finished')) return;
+  if (!document.getElementById('team-list') || !(gameState.turnOrder || []).length) return;
+  renderTeamList();
+  updateTeamList();
 }
 
 function updateTeamList() {
@@ -2140,6 +2185,7 @@ function resetToSetup() {
   gameState.usedQuestionIds = new Set();
   gameState.pendingDice = null;
   gameState.liveQuestion = null;
+  gameState.takenTeams = [];
   window.removeEventListener('resize', drawLaddersAndSnakes);
   // Clean up custom board state
   _customBoard = null;
@@ -2167,8 +2213,11 @@ function confirmQuit() {
         usedQuestionIds: new Set(), pendingDice: null, liveQuestion: null
       };
       if (typeof sgMarkReset === 'function') sgMarkReset(ns);
+      ns.takenTeams = [];   // Belegung leeren (auch ohne sgMarkReset)
       gameState.resetCount = ns.resetCount;
-      LsStorage.save(ns); // Code/Payload werden synchron gebunden
+      // withTakenTeams:true → der Server übernimmt die leere Belegung (Plain-Save würde sie
+      // sonst aus dem gespeicherten Stand zurückmergen: alle Teams blieben „belegt")
+      LsStorage.save(ns, { withTakenTeams: true }); // Code/Payload werden synchron gebunden
     }
     resetToSetup();
   }
@@ -2190,6 +2239,13 @@ let _lastSSEPhase = null;
 let _lastSSELiveQId = null;
 
 function onSSEUpdate(newGs) {
+  // Belegung der Teams (Schülergeräte): Verbindungspunkte/Kick live aktualisieren
+  if (gameState && Array.isArray(newGs.takenTeams) &&
+      JSON.stringify(gameState.takenTeams || []) !== JSON.stringify(newGs.takenTeams)) {
+    gameState.takenTeams = newGs.takenTeams.slice();
+    refreshTeamConn();
+  }
+
   // Remote-Sieg: Schülergerät hat phase='finished' gespeichert. Ohne diese
   // Behandlung bleibt das Frage-Modal samt Timer offen, und der spätere
   // Timer-Ablauf speichert den lokalen (veralteten) Stand mit phase='playing'

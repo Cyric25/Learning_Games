@@ -87,6 +87,10 @@
     .team-opt-name { font-weight: 700; font-size: 1rem; }
     .team-opt-pos { font-size: .85rem; color: var(--text-2); }
     .spectator-opt { opacity: .7; }
+    /* Exklusiver Beitritt (E2): belegtes Team (CLAUDE.md → Exklusiver Team-Beitritt) */
+    .team-option.taken, .team-select-btn.taken { opacity: .45; cursor: not-allowed; }
+    .team-option.taken:hover, .team-select-btn.taken:hover { border-color: var(--border); background: var(--bg); }
+    .ts-taken { font-size: .8rem; font-weight: 600; color: var(--snake); margin-left: .4rem; }
 
     /* ── Game screen layout ── */
     #screen-game.active {
@@ -490,13 +494,14 @@ function showWait(msg) {
 }
 
 // Team-Beitritt: Kern gsCreateTeamSeat (js/game-session.js). storage = Kern-Objekt _lsCore
-// (nicht der Wrapper LsStorage). Nicht exklusiv (Entscheidung E2: exklusiver Beitritt folgt in
-// AP-3.7) und ohne gespeicherte Teamwahl (savedKey:null) — Verhalten wie bisher; der Sitz
-// liefert hier den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
+// (nicht der Wrapper LsStorage). Exklusiv (Entscheidung E2, AP-3.7): jedes Team nur von
+// einem Gerät (takenTeams, CAS im Sitz), Teamwahl wird unter ls_myteam_<CODE> gemerkt
+// (Auto-Reconnect nach F5), Kick durch die Lehrkraft → 'lost-seat'. Der Sitz liefert
+// zusätzlich den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
 const seat = gsCreateTeamSeat({
   storage: _lsCore,
-  exclusive: false,
-  savedKey: null,
+  exclusive: true,
+  savedKey: c => 'ls_myteam_' + c,
   guard: {
     // 'dice-order' zählt bereits als gestartet (Teams stehen fest)
     isStarted: s => s.phase !== 'setup',
@@ -566,6 +571,12 @@ async function joinGame() {
   myTeamIdx = null;
   myTeamIdxSpectator = false;
   seat.join(code);   // frischer Guard für diesen Beitritt
+  // Gespeicherte Teamwahl übernehmen (Auto-Reconnect nach F5) — erst nach Spielstart,
+  // und nur wenn das Team noch für uns belegt ist (sonst löscht reconnect den Eintrag)
+  if (seat.check(gs) === 'started') {
+    const tid = seat.reconnect(code, gs);
+    if (tid !== null) myTeamIdx = tid;
+  }
   // Sofort abonnieren: im Setup wartet das Gerät, die Teamwahl erscheint
   // erst, wenn die Lehrkraft startet
   if (sub) sub.unsubscribe();
@@ -577,15 +588,19 @@ function showTeamSelect(gs) {
   showScreen('screen-team');
   const list = document.getElementById('team-list-select');
   list.innerHTML = '';
+  const taken = new Set(gs.takenTeams || []);
   (gs.teams || []).forEach((t, i) => {
+    const isTaken = taken.has(i);
     const div = document.createElement('div');
-    div.className = 'team-option';
+    div.className = 'team-option' + (isTaken ? ' taken' : '');
+    if (isTaken) div.setAttribute('aria-disabled', 'true');
     div.innerHTML =
       '<span class="team-emoji-big">' + t.emoji + '</span>' +
-      '<div class="team-opt-info"><div class="team-opt-name">' + esc(t.name) + '</div>' +
+      '<div class="team-opt-info"><div class="team-opt-name">' + esc(t.name) +
+      (isTaken ? '<span class="ts-taken">belegt</span>' : '') + '</div>' +
       '<div class="team-opt-pos">Feld ' + t.position + '</div></div>' +
-      '<span>›</span>';
-    div.addEventListener('click', () => selectTeam(i));
+      (isTaken ? '' : '<span>›</span>');
+    if (!isTaken) div.addEventListener('click', () => selectTeam(i));
     list.appendChild(div);
   });
   // Spectator option
@@ -596,11 +611,43 @@ function showTeamSelect(gs) {
   list.appendChild(sp);
 }
 
-function selectTeam(idx) {
-  seat.claim(gameCode, idx);   // nicht exklusiv: nur lokal merken (kein Storage-Aufruf)
-  myTeamIdx = idx;
+let _claiming = false;
+async function selectTeam(idx) {
+  if (_claiming) return;
+  _claiming = true;
+  try {
+    // Compare-and-Swap im Sitz: bei parallelem Beitritt gewinnt genau ein Gerät
+    const result = await seat.claim(gameCode, idx);
+    if (!result) {   // belegt (false) bzw. Fehler (null) → frisch laden, Liste neu zeichnen
+      const fresh = (await LsStorage.load(gameCode)) || lastGs;
+      if (fresh) { lastGs = fresh; showTeamSelect(fresh); }
+      return;
+    }
+    lastGs = result;
+    myTeamIdx = idx;
+    myTeamIdxSpectator = false;
+    startGame(lastGs);
+  } finally { _claiming = false; }
+}
+
+// Kick durch die Lehrkraft ('lost-seat'): kurze Meldung, dann zurück zur Teamwahl
+function handleKicked() {
+  if (sub) { sub.unsubscribe(); sub = null; }
+  clearQTimer();
+  document.getElementById('q-overlay').classList.remove('open');
+  seat.forget(gameCode);   // ls_myteam_<CODE> löschen
+  myTeamIdx = null;
   myTeamIdxSpectator = false;
-  startGame(lastGs);
+  const code = gameCode;
+  showWait('Du wurdest vom Spielleiter getrennt. Du kannst dein Team neu wählen …');
+  setTimeout(async () => {
+    if (gameCode !== code) return;   // inzwischen verlassen
+    const st = (await LsStorage.load(code)) || lastGs;
+    if (gameCode !== code || !st) return;
+    lastGs = st;
+    sub = LsStorage.subscribe(code, onUpdate);
+    onUpdate(st);   // Guard: Setup → warten, sonst Teamwahl
+  }, 1500);
 }
 
 function startGame(gs) {
@@ -613,6 +660,7 @@ function leaveGame() {
   if (sub) { sub.unsubscribe(); sub = null; }
   clearQTimer();
   document.getElementById('q-overlay').classList.remove('open');
+  if (gameCode) seat.forget(gameCode);   // Teamwahl vergessen (ls_myteam_<CODE>)
   myTeamIdx = null;
   myTeamIdxSpectator = false;
   gameCode = null;
@@ -632,9 +680,11 @@ function onUpdate(gs) {
   if (r === 'kicked') return;
   lastGs = gs;
   if (r === 'waiting') { showWait(SG_WAIT_TEXT); return; }
-  // Gestartet, aber noch kein Team gewählt → Teamwahl (einmalig aufbauen)
+  if (r === 'lost-seat') { handleKicked(); return; }
+  // Gestartet, aber noch kein Team gewählt → Teamwahl; bei jedem Update neu zeichnen,
+  // damit „belegt" live aktuell bleibt (nicht während eines laufenden claim)
   if (myTeamIdx === null && !myTeamIdxSpectator) {
-    if (!document.getElementById('screen-team').classList.contains('active')) showTeamSelect(gs);
+    if (!_claiming) showTeamSelect(gs);
     return;
   }
   renderAll(gs);

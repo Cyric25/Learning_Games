@@ -842,6 +842,13 @@ body.dark .cat-select-item.selected { background: rgba(255,255,255,0.06); }
   background: var(--bg-field-hover);
 }
 
+/* Exklusiver Team-Beitritt (E2): Verbindungspunkt + Kick-Button (CLAUDE.md) */
+.team-conn-dot  { color: #4ade80; font-size: 0.55rem; vertical-align: middle; }
+.team-kick-btn  { background: none; border: 1px solid rgba(220,38,38,0.35); color: rgba(220,38,38,0.6);
+                  border-radius: 4px; width: 20px; height: 20px; padding: 0; cursor: pointer;
+                  font-size: 0.65rem; flex-shrink: 0; }
+.team-kick-btn:hover { background: rgba(220,38,38,0.15); border-color: #dc2626; color: #dc2626; }
+
 .team-emoji {
   font-size: 1.3rem;
   flex-shrink: 0;
