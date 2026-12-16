@@ -2095,7 +2095,7 @@ verwaister Hilfsfunktionen, die nur noch von den alten Kopien genutzt wurden.
 
 ### AP-6.rev: Unabhängiges Review Phase 6 (Gesamtabnahme)
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-6.1, AP-6.2
@@ -2106,10 +2106,43 @@ Gesamtprüfung: Projektziel (Abschnitt 1) erreicht? Nicht-Ziele eingehalten
 Codenames unberührt)? Nur lesend.
 
 **Akzeptanzkriterien:**
-- [ ] Bericht mit Befunden; keine Datei verändert.
+- [x] Bericht mit Befunden; keine Datei verändert.
 
 **Tests:**
 - entfällt.
+
+**Übergabenotiz:**
+- **Urteil:** Merge nach `main` möglich; 0 kritisch, 2 mittel, 3 gering, keine Regression im Spielcode. Stand vor Planbeginn: `b676f1e`.
+- **Projektziel erreicht**, Nicht-Ziele eingehalten: `api.php` unverändert, localStorage-Schlüssel maschinell verglichen (neu nur `ls_myteam_`, `rq_myteam_`), Codenames und Solo-Spiele unberührt.
+- **M1 (Vorlage, reproduziert):** Roster-Schülerseite abonniert nach `reconnect === null` ungefiltert (`game-session-setup.js` ~Z. 279). Echte Spiele nicht betroffen. → AP-6.fix1.
+- **M2 (Vorlage, reproduziert):** `onCreated` übernimmt den neuen Stand nicht, `xxStartGame` direkt nach „Neues Spiel“ wirft `TypeError` (~Z. 104). → AP-6.fix1.
+- **G1** veraltete Doku-Stellen → AP-6.doc: `?v=5` in `docs/spiele/{hochstapler,insider,just-one,labyrinth,leiterspiel,quizpfad,risiko-quiz}.md` und `docs/architektur.md`; `session-guard.js` in `CLAUDE.md` (Projektbaum, Beitritt/Reset) und `docs/architektur.md`. **G2** `_templates/README.md` nennt QuizPfad „ohne Spielverwaltung“ → AP-6.fix1. **G3** Einzelspiel-ZIPs ohne `js/` → N19.
+- **ZIP über alle Phasen:** Das normale Delta enthält nur Änderungen seit dem letzten ZIP. Am Planende `create-zip.ps1 -Full` verwenden.
+
+---
+
+### AP-6.fix1: Korrekturen aus der Gesamtabnahme
+
+**Status:** ◐ in Arbeit
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-6.rev
+
+**Ziel & Kontext:**
+Vorlage `_templates/spielverwaltung/game-session-setup.js`:
+M1 (Roster-Schülerseite darf nie ungefiltert laden; am einfachsten wie Just One
+erst nach Beitritt/Reconnect abonnieren), M2 (`onCreated` übernimmt `gameState`
+und abonniert wie `onEnter`), G2 (`_templates/README.md`, falsches Beispiel).
+
+**Betroffene Dateien:**
+- `_templates/spielverwaltung/game-session-setup.js`, `_templates/README.md`
+
+**Akzeptanzkriterien:**
+- [ ] Vorlage mit `tests/helpers/fake-env.js` ausgeführt: kein GET/SSE ohne `playerId` auf der Roster-Schülerseite vor, nach und ohne Beitritt; nach dem Beitritt läuft das Abo mit der eigenen Id.
+- [ ] Anlegen → Start ohne Neuladen funktioniert, Beitritte kommen bei der Lehrkraft an.
+
+**Tests:**
+- `node --check`, Probelauf im Temp-Ordner, Kern-Tests.
 
 **Übergabenotiz:**
 
@@ -2355,8 +2388,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.doc | Doku Phase 5 | sonnet | ☑ | AP-5.fix1 | Commit ec62054; Merge/ZIP folgen durch Orchestrator |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☑ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
-| AP-6.rev | Gesamtabnahme | opus | ◐ | AP-6.1, AP-6.2 | |
-| AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
+| AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
+| AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ◐ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
+| AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.fix1 | |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
@@ -2409,6 +2443,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-5.doc | Doku-AP; `node tests/run-tests.js` 169/169; Relativlinks und Anker aller geänderten MD-Dateien per Wegwerf-Skript geprüft (nur drei Platzhalter-Treffer, schon vorher vorhanden); `git diff` nur MD; Aussagen der Notizen an `shared.js`, `admin.js`, `view.html`, `game.js`, `game-session.js` und den `?v=`-Ständen geprüft | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-6.1 | `node --check` `_templates/spielverwaltung/game-session-setup.js` ok; Probelauf mit `tests/helpers/fake-env.js` + simuliertem Server (Temp-Skript, nicht im Repo): Spiel anlegen, Registry, Start, claim/Doppel-claim/release/lost-seat, Reset (`resetCount`), Roster join/kick; `node tests/run-tests.js` 169/169; Grep `XxxStorage.js\|game-manager` ohne Treffer außer Plan/Übergabe | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-6.2 | `node --check` aller geänderten JS ok; Inline-Skripte der 25 geänderten Seiten parsen; `node tests/run-tests.js` 168/168 (Guard-Tests nur noch gegen `game-session.js`, 169 → 168). Testserver nach Sync (`session-guard.js` dort 404), Lehrkraft `localhost`, Schüler `127.0.0.1`, je Spiel neues Testspiel über die Lehrkraft-Oberfläche/Funktionen: **Schiffeversenken (7X4L), QuizPfad (D3F8), Labyrinth (2Z2U), Leiterspiel (DNQD), Risiko-Quiz (STPV):** T1 Code-Eingabe → `view`/`play` mit „⏳ Warte auf den Spielstart…“ (Leiterspiel: erst nach Start der Startreihe Teamwahl); T5 Teamwahl, Neuladen → wieder im Team (Schlüssel `*_myteam_<CODE>`); T3 Kick → `takenTeams` leer, Gerät landet nach ~20–30 s in der Teamwahl, Schlüssel weg (Schiffeversenken zeigt „getrennt“-Meldung); T4 Reset (Schiffeversenken `startGame()`, QuizPfad `startGame()`, Labyrinth `resetGameToSetup`, Leiterspiel `confirmQuit`, Risiko `resetGame`) → Server `takenTeams` [], `resetCount` erhöht, Gerät zeigt „Das Spiel wurde zurückgesetzt. Bitte den Spielcode neu eingeben“ und Schlüssel weg. **Just One (D2MC), Insider (BEJP), Hochstapler (QXA3):** T1 Beitritt in der Lobby mit Namen, T5 Neuladen → gleiche `playerId`, kein Doppeleintrag, T3 Kick → `players` leer, Gerät zurück auf Namenseingabe, Id weg; T4 nicht anwendbar (kein Guard-Reset). Seitenladen ohne Konsolenfehler (Konsole nur 3 × HTTP 400 von eigenen Fehl-Fetches mit falschem Prefix `lab-game`): `admin.html`, `risiko-quiz` admin/practice/index/view (+`?tafel=1`), alle sieben Tafelseiten (`board.html`), `spiele.html`, alle Lehrkraft- und Schülerseiten der acht Spiele; 167 Script-/CSS-Requests von 25 Seiten alle 200. Testspiele gelöscht (3W4S/H5RX unberührt, Fragen-/Begriffs-DB unverändert, Begriffe nur im Speicher). Nicht getestet: T6, komplette Spielrunden, geänderte Vorlage zur Laufzeit. |
+| 2026-12-16 | AP-6.rev | Gesamtabnahme nur lesend; 168/168; 23 Mutationsproben (20 erkannt, Rest folgenlos); Schlüsselvergleich alt/neu; Vorlage in Node ausgeführt (M1, M2 reproduziert); Browser: vollständige Runde Just One und QuizPfad, Risiko-Quiz MC und „Nochmal spielen“. Nicht geprüft: `file://`, ungepuffertes SSE, volle Runden der übrigen fünf Spiele | bestanden (0 kritisch) | Opus-Agent |
 
 ## 10. Dokumentation
 
@@ -2448,3 +2483,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N16 | Nach „Spiel zurücksetzen“ bleibt ein auf der Lehrkraftseite offenes Fragenmodal stehen (`currentQuestionId` wird nicht geleert); „Weiter“ schließt es, danach läuft alles normal. Nur einmal beobachtet | `risiko-quiz/js/game.js` `resetGame`/`replayGame` | AP-5.4 | offen |
 | N17 | War ein Gerät bei Kick oder Reset geschlossen, behält es seine gespeicherte Teamwahl und übernimmt später ein Team, das inzwischen ein anderes Gerät hat (`takenTeams` kennt nur Team-Ids). Idee: `resetCount` zur gespeicherten Wahl ablegen und beim Reconnect vergleichen | `js/game-session.js` `reconnect`, alle Team-Spiele | AP-5.rev M2 | offen |
 | N18 | `file://` mit mehreren Fenstern: Lehrkraft-Save schreibt bis zu 1,5 s altes `takenTeams`, ein Beitritt kurz davor kann verloren gehen | `js/game-session.js` `save` (offline) | AP-5.rev G3 | offen |
+| N19 | Einzelspiel-ZIPs (`dist/<Spiel>.zip`) sind allein nicht lauffähig: Der gemeinsame Ordner `js/` (und `css/`, `lib/`) fehlt darin; Just One, Insider und Hochstapler fehlen in `$gameMap`. `backups/Spiele.zip` ist nicht betroffen | `create-zip.ps1` | AP-6.rev G3 | offen |
