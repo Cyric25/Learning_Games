@@ -1742,7 +1742,7 @@ Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (u
 
 ### AP-5.1: `StorageManager`-Spielstand-Methoden an den Kern delegieren
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-4.doc
@@ -2070,7 +2070,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.rev | Review Phase 4 | opus | ☑ | AP-4.1–4.4 | 0 kritisch, keine Regression; M1/G2/G5 → AP-4.fix1, G1/G3 offen |
 | AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ☑ | AP-4.rev | Commit a16895a; M1 (`'*'` vor erstem Load), G2 (`!myPlayerId` → return), +6 Roster-Tests (147/147) |
 | AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
-| AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
+| AP-5.1 | Risiko `StorageManager` delegiert | opus | ◐ | AP-4.doc | |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
