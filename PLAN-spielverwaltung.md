@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.2 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -2043,7 +2043,7 @@ Neue Spiele sollen den Kern nutzen statt zu kopieren (E6).
 
 ### AP-6.2: Duplikat-Prüfung und Aufräumen
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-6.1
@@ -2066,15 +2066,30 @@ verwaister Hilfsfunktionen, die nur noch von den alten Kopien genutzt wurden.
    Ladequelle entfernen).
 
 **Akzeptanzkriterien:**
-- [ ] Trefferliste in der Übergabenotiz, alle Treffer erklärt oder entfernt.
-- [ ] `js/session-guard.js` gelöscht; keine Seite verweist mehr darauf; Kern-Tests grün.
-- [ ] Abschluss-Integrationstest: T1, T3, T4, T5 für alle 8 Spiele.
-- [ ] Datei-Map aktualisiert.
+- [x] Trefferliste in der Übergabenotiz, alle Treffer erklärt oder entfernt.
+- [x] `js/session-guard.js` gelöscht; keine Seite verweist mehr darauf; Kern-Tests grün.
+- [x] Abschluss-Integrationstest: T1, T3, T4, T5 für alle 8 Spiele (T4 bei den drei Roster-Spielen nicht anwendbar, siehe Notiz).
+- [x] Datei-Map aktualisiert.
 
 **Tests:**
 - Grep; Abschluss-Integrationstest.
 
 **Übergabenotiz:**
+- **Commit 02a8516** (Start 7875e0a). **Trefferliste Grep** (alle `*.js`/`*.html`/`*.php` außer `js/game-session.js`, `codenames/`, `escape-room/`, `tests/`, `docs/`):
+  - `new EventSource(`: **0 Treffer** außerhalb des Kerns.
+  - `generateCode()`: nur Delegationen an den Kern (`generateCode: () => _xxCore.generateCode()` in den Storage-Wrappern von QuizPfad, Labyrinth, Leiterspiel, Schiffeversenken, Just One, Insider, Hochstapler, in der Vorlage) und ein Aufruf `GameSync.generateCode()` in `Labyrint-Quiz/js/labyrinth.js` (geht über den Wrapper) – erklärt. **Zeichenliste:** einzige Kopie war `GameModel.generateGameCode()` in `risiko-quiz/js/shared.js` → **entfernt**, delegiert jetzt an `_rqCore.generateCode()` (gleiche Zeichenliste, Eindeutigkeitsprüfung `generateUniqueGameCode` bleibt).
+  - `?f=…-games` / `-sse`: **0 Treffer** in Seiten und Spiel-JS (nur Kommentare in `api.php` Z. 3–4 und Legacy-Endpunkt `?f=gamestate`, beides Server).
+  - `_baseRev`: nur in `api.php` (Server, Z. 305–332) – Client sendet es nur aus dem Kern.
+  - `AbortSignal.timeout(`: `Leiterspiel-quiz/js/leiterspiel.js` Z. 48 und `designer.html` Z. 298 prüfen die Brett-/Designer-API (`_LS_BOARDS_API`), keinen Spielstand – erklärt, bleiben.
+  - `session-guard`: 5 Kommentare (Labyrinth `labyrinth.js` ×2, `play.js`, `play.html`; `quizpfad.js`; Vorlage) auf `js/game-session.js` umgestellt; Kopfkommentare in `game-session.js` angepasst (nur Kommentare, Guard-Code unverändert). Rest: nur noch Doku/Plan/Übergabe/CLAUDE.md (→ AP-6.doc: `CLAUDE.md` Projektbaum + Abschnitt „Beitritt erst nach Spielstart“, `docs/architektur.md`, `docs/spiele/quizpfad.md`, `risiko-quiz.md`, `schiffeversenken.md`, `_templates/README.md` ist bereits bereinigt).
+- **Verwaiste Funktionen:** Skript prüft jede Funktionsdeklaration/Wrapper-Methode der migrierten Spiele auf Aufrufer (Wortgrenze, über alle `*.js`/`*.html`/`*.php`, also auch `onclick`-Strings und Cross-Includes). Treffer ohne Aufrufer – **alle vor der Migration entstanden und nicht von ihr verursacht, deshalb stehen gelassen** (nicht anfassen, wenn Zweifel): `risiko-quiz/js/shared.js` `saveGamesRegistry` (öffentliche API, in `docs/spiele/risiko-quiz.md` schon als „ohne Aufrufer“ vermerkt), `createTeam`, `findSubSubcategoryForQuestion`; `risiko-quiz/js/admin.js` `mkCollapseBtn`; `Leiterspiel-quiz/js/leiterspiel.js` `renderTeamConfigList`; `Labyrint-Quiz/js/maze.js` `_getOpenNeighborCount`, `js/play.js` `getDoorOnPassage`, `js/renderer.js` `getCellFromClick`/`startPulseLoop`/`stopPulseLoop`; `schiffeversenken/index.html` `coordKey`/`parseCoord`; `quizpfad/js/quizpfad-admin.js` `previewMD`/`importMD`/`saveAll` (Legacy-Editor); `just-one/js/wordlist-shared.js` `totalWords`; `vorschlaege.html` `getLeafPaths`. **Entfernt wurde keine Funktion** außer dem Zeichenlisten-Duplikat oben.
+- **`js/session-guard.js` gelöscht** (`git rm`); Grep ergibt keine Seite mit Verweis; Testserver liefert 404 für die Datei, kein Seiten-Request darauf (167 Script/CSS-Requests von 25 Seiten geprüft, 0 Fehler).
+- **Tests umgestellt** (`tests/game-session.guard.test.js`): `FILES` nur noch `js/game-session.js`; `both()` führt das Szenario nur noch gegen eine Datei aus (kein Ergebnisvergleich), Testinhalte unverändert. Entfallen sind der Quelltext-Gleichheits-Test (er prüfte die Kopie gegen die gelöschte Datei; die Aussage „globale Namen und Texte vorhanden“ bleibt als kleiner Test `Guard: game-session.js definiert die globalen Namen und Texte`) und der Doppeleinbindungs-Test (nur mit zwei Dateien sinnvoll). **Testanzahl 169 → 168** (Guard-Datei 11 → 10).
+- **Vorlage `_templates/spielverwaltung/game-session-setup.js` (Abnahme AP-6.1):** (a) `xxResetGame` setzt `takenTeams = []` ausdrücklich, Kommentar berichtigt (sgMarkReset leert nur ein vorhandenes Array). (b) `xxOnUpdate`: `finished` vor der Teamwahl; nach erfolgreichem `reconnect` wird normal weitergerendert. (c) Roster: `roster.forget` löscht die Viewer-Id; Just One/Insider/Hochstapler (`handleKicked`) beenden **vorher** den Sync (`sub.unsubscribe()`), sonst würde ungefiltert weitergepollt. Vorlage zeigt es jetzt genauso (`xxSub.unsubscribe()` vor `forget`, Hinweis auf `setViewerId('*')` als Alternative, neue Zeile in „Bekannte Fallen“).
+- **Cache-Bust:** `game-session.js?v=6` auf allen 25 Einbindungsseiten; `risiko-quiz/js/shared.js?v=3` (admin.html Root, risiko-quiz admin/index/practice/view); `labyrinth.js?v=5`, Labyrinth `play.js?v=3`, `quizpfad.js?v=3`.
+- **Hinweise für AP-6.doc:** `CLAUDE.md` (Kopfzeile „game-session.js … ersetzt bis Phase 6 session-guard.js“, Projektbaum-Eintrag `session-guard.js`, Abschnitt „Beitritt erst nach Spielstart + Reset“ mit „Stand Kern-Umbau“, Version `?v=`); `docs/architektur.md` §7 (Guard-Parallelbetrieb, `?v=5`→`?v=6`); `docs/spiele/quizpfad.md`, `risiko-quiz.md`, `schiffeversenken.md` (Erwähnungen von `session-guard.js`); Datei-Map-Abschnitt „Session-Guard“ ist bereits angepasst.
+- **Tests:** `node --check` aller geänderten JS ok; Inline-Skripte aller 25 geänderten HTML-Seiten per `new Function` geparst (0 Fehler); `node tests/run-tests.js` **168/168**. Browser (siehe Testprotokoll). **Nicht getestet:** T6 (Offline) und T7/T8 (nicht gefordert, nur Löschen als Aufräumen genutzt); T4 bei Just One/Insider/Hochstapler (kein Reset-Konzept, Guard dort nicht aktiv); eine komplette Spielrunde (nur Beitritt/Kick/Reconnect/Reset); die geänderte Vorlage wurde nur syntaktisch (`node --check`) geprüft, nicht erneut mit simuliertem Server ausgeführt.
+- **Neue Altfehler:** keine neuen. Beobachtung (nicht Phase 6): ein `?f=…-game` mit ungültigem Prefix liefert HTTP 400 (nur eigener Tippfehler im Test).
 
 ---
 
@@ -2339,7 +2354,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ☑ | AP-5.rev | Commit 146f28b (rot: 3833ff3); M1, M2, G1, G2, G4; `game-session.js?v=5` |
 | AP-5.doc | Doku Phase 5 | sonnet | ☑ | AP-5.fix1 | Commit ec62054; Merge/ZIP folgen durch Orchestrator |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☑ | AP-5.doc | |
-| AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ◐ | AP-6.1 | |
+| AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
@@ -2393,6 +2408,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-5.fix1 | `node --check` game-session.js, game.js, cache-Test ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (3833ff3) 167/2, grün (146f28b) `node tests/run-tests.js` 169/169 (+5); Guard byte-gleich; `?v=5` auf allen 25 Seiten. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`), Spiel RALY: **M1** Cache `setup` → `running` per SSE → SSE-Fehler + `fetch`-Fehler (simuliert): Zuschauer 12,5 s und Teamwahl 3,5 s ohne Abmeldung, danach normal weiter; **Reset während des Aussetzers** → S1 (Teamwahl) und S2 (im Team) nach Wiederkehr auf der Code-Eingabe, `resetCount` 2; **M2** S1 Team 1 → Ende (Rangliste ok, Schlüssel weg) → „Nochmal spielen“ → S2 wählt Team 1 → S1 öffnet neu: Teamwahl, Team 1 „belegt“; **G2** Abfragen der Lehrkraft: im Spiel 9 in 4 s, nach Ende 0, nach Reset 0, nach Start und „Fortsetzen“ läuft der Poll, Belegung live; **G1** Screenshots dunkel/hell, Kontrast gemessen 4,6–7,2:1; Kick per ✕ und F5-Reconnect ok. QuizPfad (QBBX) und Just One (BDQP): Beitritt, F5, Kick ok. Testspiele gelöscht, Fragen-DB unverändert (Prüfsumme). Konsole ohne JS-Fehler | bestanden (`file://` und ungepuffertes SSE nicht getestet) | Opus-Agent |
 | 2026-12-16 | AP-5.doc | Doku-AP; `node tests/run-tests.js` 169/169; Relativlinks und Anker aller geänderten MD-Dateien per Wegwerf-Skript geprüft (nur drei Platzhalter-Treffer, schon vorher vorhanden); `git diff` nur MD; Aussagen der Notizen an `shared.js`, `admin.js`, `view.html`, `game.js`, `game-session.js` und den `?v=`-Ständen geprüft | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-6.1 | `node --check` `_templates/spielverwaltung/game-session-setup.js` ok; Probelauf mit `tests/helpers/fake-env.js` + simuliertem Server (Temp-Skript, nicht im Repo): Spiel anlegen, Registry, Start, claim/Doppel-claim/release/lost-seat, Reset (`resetCount`), Roster join/kick; `node tests/run-tests.js` 169/169; Grep `XxxStorage.js\|game-manager` ohne Treffer außer Plan/Übergabe | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-6.2 | `node --check` aller geänderten JS ok; Inline-Skripte der 25 geänderten Seiten parsen; `node tests/run-tests.js` 168/168 (Guard-Tests nur noch gegen `game-session.js`, 169 → 168). Testserver nach Sync (`session-guard.js` dort 404), Lehrkraft `localhost`, Schüler `127.0.0.1`, je Spiel neues Testspiel über die Lehrkraft-Oberfläche/Funktionen: **Schiffeversenken (7X4L), QuizPfad (D3F8), Labyrinth (2Z2U), Leiterspiel (DNQD), Risiko-Quiz (STPV):** T1 Code-Eingabe → `view`/`play` mit „⏳ Warte auf den Spielstart…“ (Leiterspiel: erst nach Start der Startreihe Teamwahl); T5 Teamwahl, Neuladen → wieder im Team (Schlüssel `*_myteam_<CODE>`); T3 Kick → `takenTeams` leer, Gerät landet nach ~20–30 s in der Teamwahl, Schlüssel weg (Schiffeversenken zeigt „getrennt“-Meldung); T4 Reset (Schiffeversenken `startGame()`, QuizPfad `startGame()`, Labyrinth `resetGameToSetup`, Leiterspiel `confirmQuit`, Risiko `resetGame`) → Server `takenTeams` [], `resetCount` erhöht, Gerät zeigt „Das Spiel wurde zurückgesetzt. Bitte den Spielcode neu eingeben“ und Schlüssel weg. **Just One (D2MC), Insider (BEJP), Hochstapler (QXA3):** T1 Beitritt in der Lobby mit Namen, T5 Neuladen → gleiche `playerId`, kein Doppeleintrag, T3 Kick → `players` leer, Gerät zurück auf Namenseingabe, Id weg; T4 nicht anwendbar (kein Guard-Reset). Seitenladen ohne Konsolenfehler (Konsole nur 3 × HTTP 400 von eigenen Fehl-Fetches mit falschem Prefix `lab-game`): `admin.html`, `risiko-quiz` admin/practice/index/view (+`?tafel=1`), alle sieben Tafelseiten (`board.html`), `spiele.html`, alle Lehrkraft- und Schülerseiten der acht Spiele; 167 Script-/CSS-Requests von 25 Seiten alle 200. Testspiele gelöscht (3W4S/H5RX unberührt, Fragen-/Begriffs-DB unverändert, Begriffe nur im Speicher). Nicht getestet: T6, komplette Spielrunden, geänderte Vorlage zur Laufzeit. |
 
 ## 10. Dokumentation
 
