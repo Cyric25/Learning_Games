@@ -664,6 +664,26 @@ body.light .type-mc   { background: rgba(40,167,69,0.15);  color: #1a6e30; }
 
 .gs-game-actions { flex-shrink: 0; }
 
+/* Löschen-Knopf + Leer-/Ladehinweis der vom Kern (gsCreateSelector) erzeugten Karten:
+   entspricht dem früheren Markup "btn btn-danger btn-sm" bzw. dem Inline-Stil */
+.gs-game-actions .gs-btn-delete {
+  padding: 0.35rem 0.8rem;
+  border-radius: 8px;
+  border: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--danger);
+  color: #fff;
+}
+.gs-game-actions .gs-btn-delete:hover { opacity: 0.85; }
+.gs-game-actions .gs-btn-delete:active { transform: scale(0.98); }
+.gs-game-list .gs-empty { color: var(--text-secondary); font-style: italic; }
+
 /* ── Game Code Badge (im Header) ─────────────────────────── */
 .game-code-badge {
   display: inline-flex;

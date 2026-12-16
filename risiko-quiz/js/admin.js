@@ -28,54 +28,35 @@ async function init() {
 }
 
 // ── Spielwähler ──────────────────────────────────────────────
-async function showGameSelector() {
-  document.getElementById('game-selector').style.display = '';
-  document.getElementById('admin-header').style.display = 'none';
-  document.getElementById('tabs').style.display = 'none';
-  document.getElementById('content').style.display = 'none';
-
-  const registry = await StorageManager.loadGamesRegistry();
-  const list = document.getElementById('gs-game-list');
-  const entries = Object.entries(registry);
-
-  if (entries.length === 0) {
-    list.innerHTML = '<p style="color:var(--text-secondary);font-style:italic;">Noch keine Spiele vorhanden.</p>';
-    return;
+// Kartenliste/Löschen kommen aus dem Kern (js/game-session.js → gsCreateSelector).
+// Im Spiel bleiben: createNewGame (eindeutiger Code per Registry-Abgleich) und
+// enterGame (lädt zusätzlich die Fragenbank, blendet Admin-Bereiche ein).
+// storage = _rqCore (shared.js), nie StorageManager. Der Adapter filtert Codes
+// strikt: Registry ist unauthentifiziert beschreibbar, Codes landen in
+// Inline-onclick-Handlern (XSS-Schutz; der Kern escaped nur &, <, >, ").
+const _rqSelectorStorage = Object.assign({}, _rqCore, {
+  async loadGamesRegistry() {
+    const registry = (await _rqCore.loadGamesRegistry()) || {};
+    const out = {};
+    Object.keys(registry).forEach(code => { if (/^[A-Z0-9]{4,6}$/.test(code)) out[code] = registry[code]; });
+    return out;
   }
+});
+const selector = gsCreateSelector({
+  storage: _rqSelectorStorage,
+  defaultTitle: 'Unbenannt',
+  statusLabels: { running: '🟢 Läuft', finished: '🏁 Beendet', paused: '⏸ Pausiert' },
+  pageUrl: code => 'admin.html' + (code ? '?code=' + code : ''),
+  showScreen: () => {
+    document.getElementById('game-selector').style.display = '';
+    document.getElementById('admin-header').style.display = 'none';
+    document.getElementById('tabs').style.display = 'none';
+    document.getElementById('content').style.display = 'none';
+  }
+});
 
-  // Sortieren: neueste zuerst
-  entries.sort((a, b) => (b[1].updatedAt || b[1].createdAt || '').localeCompare(a[1].updatedAt || a[1].createdAt || ''));
-
-  list.innerHTML = entries.map(([code, info]) => {
-    // Registry ist unauthentifiziert beschreibbar — Codes strikt validieren,
-    // bevor sie in Inline-onclick-Handler interpoliert werden (XSS-Schutz)
-    if (!/^[A-Z0-9]{4,6}$/.test(code)) return '';
-    const status = info.status === 'running' ? '🟢 Läuft' :
-                   info.status === 'finished' ? '🏁 Beendet' :
-                   info.status === 'paused' ? '⏸ Pausiert' : '⚙ Setup';
-    const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-    // Verbleibende Zeit bis Auto-Löschung (24h nach letztem Update)
-    let expiryHint = '';
-    const ts = info.updatedAt || info.createdAt;
-    if (ts) {
-      const remaining = 24 * 60 * 60 * 1000 - (Date.now() - new Date(ts).getTime());
-      if (remaining > 0) {
-        const h = Math.floor(remaining / 3600000);
-        const m = Math.floor((remaining % 3600000) / 60000);
-        expiryHint = ` · ${h}h ${m}m übrig`;
-      }
-    }
-    return `<div class="gs-game-card" onclick="enterGame('${code}')">
-      <div class="gs-game-code">${code}</div>
-      <div class="gs-game-info">
-        <div class="gs-game-title">${escHtml(info.title || 'Unbenannt')}</div>
-        <div class="gs-game-meta">${status} · ${date}${expiryHint}</div>
-      </div>
-      <div class="gs-game-actions">
-        <button class="btn btn-danger btn-sm gs-btn-delete" onclick="event.stopPropagation();deleteGameFromSelector('${code}')">✕</button>
-      </div>
-    </div>`;
-  }).join('');
+async function showGameSelector() {
+  return selector.show();
 }
 
 async function createNewGame() {
@@ -89,10 +70,12 @@ async function createNewGame() {
 }
 
 async function deleteGameFromSelector(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await StorageManager.deleteGame(code);
-  showGameSelector();
+  return selector.remove(code);
 }
+
+// Die vom Kern erzeugten Karten rufen window._gsEnter / window._gsDelete auf
+window._gsEnter = enterGame;
+window._gsDelete = deleteGameFromSelector;
 
 async function enterGame(code) {
   StorageManager.setGameCode(code);
