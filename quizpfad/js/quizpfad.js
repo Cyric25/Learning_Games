@@ -580,7 +580,7 @@ function startGame() {
 
   if (!gameCreatedAt) gameCreatedAt = new Date().toISOString();
   // Spielstart = frischer Durchgang: resetCount erhöhen + takenTeams serverseitig
-  // leeren (js/session-guard.js). Schüler wählen ihr Team erst NACH diesem Save
+  // leeren (Session-Guard in js/game-session.js). Schüler wählen ihr Team erst NACH diesem Save
   // (Setup → nur Warte-Screen), daher geht dabei kein Beitritt verloren.
   const startState = buildCurrentGameState();
   if (typeof sgMarkReset === 'function') { sgMarkReset(startState); resetCount = startState.resetCount; }

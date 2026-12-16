@@ -187,7 +187,7 @@ const selector = gsCreateSelector({
       GameSync.subscribe(code, applyRemoteState);
     } else {
       // Bereits gestartetes/beendetes Spiel zurück ins Setup = Zurücksetzen:
-      // Schülergeräte werden per session-guard abgemeldet (→ Code-Eingabe),
+      // Schülergeräte werden per Session-Guard (js/game-session.js) abgemeldet (→ Code-Eingabe),
       // takenTeams wird geleert (via mutate, da save() das Feld nicht sendet).
       if (state.phase && state.phase !== 'setup') {
         if (!confirm('Spiel ' + code + ' ist beendet. Mit demselben Code neu einrichten?\n\nAlle Schülergeräte werden abgemeldet und müssen den Code neu eingeben.')) {
@@ -729,7 +729,7 @@ async function startGame() {
     usedQuestionIds: [],
     activeQuestion: null
   };
-  // Reset-Zähler (session-guard) über den Neustart hinweg erhalten
+  // Reset-Zähler (Session-Guard in js/game-session.js) über den Neustart hinweg erhalten
   if (gameState && gameState.meta?.gameCode === gameCode && gameState.resetCount) {
     state.resetCount = gameState.resetCount;
   }

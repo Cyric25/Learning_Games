@@ -68,8 +68,8 @@ Screens ohne Spielverwaltung (z.B. QuizPfad):
    - Variante A (Leiterspiel: `--bg-sidebar`/`--bg-field`/`--border`) oder
    - Variante B (Labyrinth: `--bg-secondary`/`--bg-card`/`--border-card`) wählen
    - `--bg-primary` in `:root` + `body.dark` definieren (flache Farbe, kein Gradient)
-6. **JS**: `<script src="../js/game-session.js?v=…">` vor dem Spielskript einbinden
-   (nie zusätzlich `session-guard.js`); `game-session-setup.js` als Vorlage in das
+6. **JS**: `<script src="../js/game-session.js?v=…">` vor dem Spielskript einbinden;
+   `game-session-setup.js` als Vorlage in das
    Spiel-JS übernehmen (Abschnitt 4A Team-Spiel ODER 4B Roster-Spiel, den anderen
    löschen) + `cat-selector.js`. **Keine Storage-Kopie** — der Kern ist die einzige Implementierung.
 7. **Suchen & Ersetzen**:

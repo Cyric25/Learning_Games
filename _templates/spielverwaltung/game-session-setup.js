@@ -9,7 +9,7 @@
 //
 // ERSETZEN: Xx/xx → Spielname (z. B. Qp/qp), 'xx-' → API-Prefix, 'xx_gs_' →
 // localStorage-Präfix, 'Spielname' → Titel. Einbindung VOR dem Spielskript:
-//   <script src="../js/game-session.js?v=…"></script>   (nie zusätzlich session-guard.js)
+//   <script src="../js/game-session.js?v=…"></script>
 //
 // Aufbau der Datei:
 //   1. Kern + dünner Wrapper            (immer)
@@ -35,6 +35,8 @@
 //     sonst bleibt der Platz für alle anderen gesperrt.
 //   • Roster-Spiele: Viewer-Id '*' (Tafel/vor Beitritt) bzw. eigene playerId setzen,
 //     BEVOR das erste Mal geladen/abonniert wird (viewerFilter:true).
+//   • Roster-Spiele nach Kick: erst sub.unsubscribe(), dann roster.forget (löscht die Viewer-Id);
+//     sonst pollt das Gerät danach ungefiltert und sieht Geheimfelder.
 //   • Neue Runde braucht eine NEUE currentRound.num (Geheimfeld-Schutz in api.php).
 //   • Eigener localStorage-Präfix (lsKey/lsScanPrefix) pro Spiel, nie wiederverwenden.
 //   • api.php: neuen Prefix in $gameDirs eintragen (Verzeichnis + Titel), bei
@@ -187,7 +189,8 @@ async function xxStartGame() {
   await XxStorage.save(gameState, { withTakenTeams: true });
 }
 async function xxResetGame() {
-  sgMarkReset(gameState);                             // resetCount + 1, takenTeams = []
+  sgMarkReset(gameState);                             // resetCount + 1; leert takenTeams NUR, wenn das Feld schon ein Array ist
+  gameState.takenTeams = [];                          // deshalb ausdrücklich leeren (sonst bleiben Plätze belegt)
   resetCount = gameState.resetCount;
   gameState.phase = 'setup';
   await XxStorage.save(gameState, { withTakenTeams: true });
@@ -214,14 +217,14 @@ async function xxOnUpdate(state) {
   if (g === 'kicked') return;                         // Guard meldet ab (Reset)
   if (g === 'waiting') { /* showWait(SG_WAIT_TEXT) */ return; }
   if (g === 'lost-seat') { /* Meldung, Timer/Modal beenden */ seat.forget(); /* Teamwahl zeigen */ return; }
-  const mine = seat.team();
+  // 'finished' VOR der Teamwahl: nach seat.forget() darf das nächste Update nicht wieder die Teamwahl zeigen
+  if (state.phase === 'finished') { seat.forget(); /* Teamwahl vergessen, Sieger zeigen, keine Teamwahl */ return; }
+  let mine = seat.team();
   if (mine === null) {
-    const saved = await seat.reconnect(_xxCore.getCode(), state);   // gespeicherte Wahl oder null
-    if (saved === null) { /* Teamwahl rendern (liest nur state.takenTeams) */ }
-    return;
+    mine = await seat.reconnect(_xxCore.getCode(), state);          // gespeicherte Wahl oder null
+    if (mine === null) { /* Teamwahl rendern (liest nur state.takenTeams) */ return; }
   }
-  if (state.phase === 'finished') { seat.forget(); /* Teamwahl vergessen, Sieger zeigen */ return; }
-  /* normal rendern */
+  /* normal rendern (mit Team `mine`) */
 }
 async function xxPickTeam(teamId) {
   const res = await seat.claim(_xxCore.getCode(), teamId);          // Stand | false (belegt) | null (Fehler)
@@ -266,8 +269,12 @@ async function xxPlayEnter(code) {
 }
 function xxOnRosterUpdate(state) {
   if (roster.me() && roster.isKicked(state)) {        // Kick-Erkennung zuerst
+    // ERST den Sync beenden, DANN forget: forget löscht die Viewer-Id; ein weiterlaufendes
+    // Poll/SSE würde danach UNGEFILTERT laden (Geheimwort/Rollen sichtbar). Alternative:
+    // nach forget _xxCore.setViewerId('*') setzen, falls der Sync weiterlaufen muss.
+    if (xxSub) { xxSub.unsubscribe(); xxSub = null; }
     roster.forget(_xxCore.getCode());                 // Schlüssel weg, Viewer-Id weg
-    /* Meldung, zurück zur Namenseingabe */ return;
+    /* Meldung, zurück zur Namenseingabe (danach neu: setViewerId('*') + load/subscribe) */ return;
   }
   if (!roster.me()) roster.reconnect(_xxCore.getCode(), state);   // Id | null
   /* rendern */

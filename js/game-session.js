@@ -10,9 +10,8 @@
  *
  * Einbindung (klassisches Skript, keine ES-Module, VOR dem Spielskript):
  *   <script src="../js/game-session.js"></script>
- * Ab AP-1.5 enthält diese Datei auch den Session-Guard (sgCreateGuard,
- * sgMarkReset) und ersetzt damit js/session-guard.js — eine Seite bindet
- * dann NIE beide Dateien ein.
+ * Diese Datei enthält auch den Session-Guard (sgCreateGuard, sgMarkReset); die
+ * frühere Einzeldatei js/session-guard.js wurde in AP-6.2 gelöscht.
  *
  * Kurzbeispiel (QuizPfad):
  *   const _qpCore = gsCreateStorage({ apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
@@ -69,10 +68,8 @@
  * function joinAsStudent(){ selector.joinAsStudent(); }, window._gsEnter = _gsEnter; usw.
  * Das Lehrermodus-Gate (body.teacher) bleibt im Markup/CSS des Spiels.
  *
- * Session-Guard (sgCreateGuard, sgMarkReset, SG_WAIT_TEXT, SG_RESET_TEXT): unveränderte
- * Kopie von js/session-guard.js (Entscheidung E4) weiter unten — nur var + Function
- * Declarations, daher bricht auch eine versehentliche Doppeleinbindung beider Dateien
- * nichts. Guard-Code bis zur Löschung von session-guard.js (AP-6.2) NICHT ändern.
+ * Session-Guard (sgCreateGuard, sgMarkReset, SG_WAIT_TEXT, SG_RESET_TEXT): Abschnitt
+ * weiter unten (Entscheidung E4; übernommen aus der gelöschten js/session-guard.js).
  * Team-Beitritt gsCreateTeamSeat(cfg) und offenes Spieler-Roster gsCreateRoster(cfg)
  * (Just One, Insider, Hochstapler): siehe die Abschnittsköpfe am Dateiende.
  *
@@ -471,7 +468,7 @@ function gsCreateSelector(cfg) {
 }
 
 /* ============================================================================
- * session-guard.js — gemeinsame Beitritts-/Reset-Regel für Schülergeräte
+ * Session-Guard — gemeinsame Beitritts-/Reset-Regel für Schülergeräte
  * ============================================================================
  * Verbindlich für alle Spiele mit festen Teams auf Schülergeräten
  * (Risiko-Quiz, QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):

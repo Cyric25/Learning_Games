@@ -343,7 +343,7 @@ function applyStateToGrid(grid, symbols) {
 }
 
 function onRemoteUpdate(data) {
-  // Reset durch die Lehrkraft (session-guard) VOR der takenTeams-Kick-Prüfung:
+  // Reset durch die Lehrkraft (Session-Guard, js/game-session.js) VOR der takenTeams-Kick-Prüfung:
   // sgMarkReset leert takenTeams — sonst landete man in der Teamwahl-Schleife
   const g = seat.check(data);
   if (g === 'kicked') return;

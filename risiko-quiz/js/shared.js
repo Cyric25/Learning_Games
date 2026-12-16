@@ -198,10 +198,7 @@ const GameModel = {
 
   // Spielcode ohne verwechselbare Zeichen (kein O/I/0/1)
   generateGameCode() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let out = '';
-    for (let i = 0; i < 4; i++) out += ch[Math.floor(Math.random() * ch.length)];
-    return out;
+    return _rqCore.generateCode();   // Kern: gleiche Zeichenliste, keine eigene Kopie mehr
   },
 
   // Prüft gegen die Registry, damit zwei Klassen nicht denselben Code bekommen

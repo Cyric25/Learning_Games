@@ -1,14 +1,13 @@
 'use strict';
 // Kern-Tests fuer den Session-Guard (sgCreateGuard, sgMarkReset, SG_WAIT_TEXT,
-// SG_RESET_TEXT). Entscheidung E4 (PLAN-spielverwaltung.md 4.0): der Guard zieht
-// unveraendert von js/session-guard.js nach js/game-session.js um. Jeder Test
-// laeuft gegen BEIDE Dateien und vergleicht die Ergebnisse – das sichert die
-// Gleichheit der Kopien bis zur Loeschung von js/session-guard.js (AP-6.2).
+// SG_RESET_TEXT). Entscheidung E4 (PLAN-spielverwaltung.md 4.0): der Guard lebt
+// in js/game-session.js (js/session-guard.js wurde in AP-6.2 geloescht; die
+// frueheren Vergleichs- und Doppeleinbindungs-Tests gegen die alte Datei entfielen).
 // Diese Tests sind die Spezifikation – nicht abaendern, damit sie bestehen.
 const assert = require('assert');
 const { createEnv } = require('./helpers/fake-env');
 
-const FILES = ['js/session-guard.js', 'js/game-session.js'];
+const FILES = ['js/game-session.js'];
 const plain = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
 function setup(file) {
@@ -36,42 +35,21 @@ function makeGuard(env, extra) {
   return { guard, log };
 }
 
-// Szenario gegen beide Dateien ausfuehren; Ergebnisse muessen gleich sein
+// Szenario gegen js/game-session.js ausfuehren
 async function both(fn) {
   const results = [];
   for (const f of FILES) results.push(plain(await fn(setup(f), f)));
-  assert.deepStrictEqual(results[1], results[0], 'game-session.js weicht von session-guard.js ab');
   return results[0];
 }
 
 const S = (phase, extra) => Object.assign({ meta: { gameCode: 'AB12' }, phase, takenTeams: [0, 1] }, extra || {});
 
 module.exports = {
-  'Guard: beide Dateien definieren dieselben globalen Namen mit identischem Quelltext': async () => {
-    const src = FILES.map(f => {
-      const env = setup(f);
-      return {
-        wait: env.ctx.SG_WAIT_TEXT, reset: env.ctx.SG_RESET_TEXT,
-        // Zeilenenden normalisieren (CRLF/LF je nach Git-Checkout), Inhalt muss gleich bleiben
-        create: env.ctx.sgCreateGuard.toString().replace(/\r/g, ''), mark: env.ctx.sgMarkReset.toString().replace(/\r/g, ''),
-      };
-    });
-    assert.strictEqual(typeof src[0].wait, 'string');
-    assert.ok(src[0].wait.includes('Warte auf den Spielstart'), 'SG_WAIT_TEXT');
-    assert.ok(src[0].reset.includes('zurückgesetzt'), 'SG_RESET_TEXT');
-    assert.deepStrictEqual(src[1], src[0], 'Guard-Code muss unveraendert uebernommen sein');
-  },
-
-  'Guard: Doppeleinbindung beider Dateien (beide Reihenfolgen) wirft keinen Fehler': async () => {
-    for (const order of [FILES, [...FILES].reverse()]) {
-      const env = createEnv({ protocol: 'http:' });
-      env.load(order[0]);
-      env.load(order[1]);   // SyntaxError bei top-level const/let-Doppeldeklaration
-      const g = env.ctx.sgCreateGuard({ isStarted: s => s.phase !== 'setup' });
-      assert.strictEqual(g.check(S('setup')), 'waiting');
-      assert.strictEqual(g.check(S('playing')), 'started');
-      assert.strictEqual(typeof env.ctx.gsCreateStorage, 'function', 'Kern bleibt verfuegbar');
-    }
+  'Guard: game-session.js definiert die globalen Namen und Texte': async () => {
+    const env = setup('js/game-session.js');
+    assert.strictEqual(typeof env.ctx.SG_WAIT_TEXT, 'string');
+    assert.ok(env.ctx.SG_WAIT_TEXT.includes('Warte auf den Spielstart'), 'SG_WAIT_TEXT');
+    assert.ok(env.ctx.SG_RESET_TEXT.includes('zurückgesetzt'), 'SG_RESET_TEXT');
   },
 
   'sgMarkReset erhoeht resetCount und leert takenTeams': async () => {
