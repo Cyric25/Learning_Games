@@ -186,6 +186,7 @@
 </div>
 
 <script src="js/shared.js"></script>
+<script src="../js/session-guard.js"></script>
 <script>
 // ── Konstanten ────────────────────────────────────────────────────
 const TEAM_COLORS  = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
@@ -499,6 +500,13 @@ async function startGame() {
     usedQuestionIds: new Set(),
     questionPlayCounts: {}
   };
+
+  // Session-Guard (js/session-guard.js): resetCount fortführen. Lief unter
+  // diesem Code bereits ein Spiel, gilt der Neustart als Reset → alle
+  // Schülergeräte werden abgemeldet und landen auf der Code-Eingabe.
+  const prev = await BsStorage.load(BsStorage.getCode());
+  gameState.resetCount = (prev && prev.resetCount) || 0;
+  if (prev && prev.phase && prev.phase !== 'setup') sgMarkReset(gameState);
 
   await BsStorage.save(gameState);
   enterGameScreen();

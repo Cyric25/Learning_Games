@@ -2318,6 +2318,19 @@ function resetToSetup() {
 
 function confirmQuit() {
   if (confirm('Spiel wirklich beenden?')) {
+    // Laufendes Spiel beenden = zurücksetzen: Stand mit phase='setup' und
+    // erhöhtem resetCount speichern → alle Schülergeräte werden abgemeldet
+    // (js/session-guard.js) und landen wieder auf der Code-Eingabe.
+    if (gameState && LsStorage.getCode()) {
+      const ns = {
+        ...gameState,
+        phase: 'setup', teams: [], turnOrder: [], currentTurnIdx: 0,
+        usedQuestionIds: new Set(), pendingDice: null, liveQuestion: null
+      };
+      if (typeof sgMarkReset === 'function') sgMarkReset(ns);
+      gameState.resetCount = ns.resetCount;
+      LsStorage.save(ns); // Code/Payload werden synchron gebunden
+    }
     resetToSetup();
   }
 }

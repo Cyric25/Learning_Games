@@ -272,6 +272,7 @@
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
   <script src="../js/mc-utils.js"></script>
+  <script src="../js/session-guard.js"></script>
 </head>
 <body>
 
@@ -542,6 +543,29 @@ let qTimerInterval = null;
 let qTimerRemaining = 0;
 let qResolved = false;
 let _closingAfterResult = false;
+let sessionGuard = null;   // js/session-guard.js — Beitritt erst nach Start, Reset → Abmeldung
+
+function showWait(msg) {
+  showScreen('screen-wait');
+  document.getElementById('wait-msg').textContent = msg;
+}
+
+function makeSessionGuard() {
+  return sgCreateGuard({
+    // 'dice-order' zählt bereits als gestartet (Teams stehen fest)
+    isStarted: s => s.phase !== 'setup',
+    loginUrl: 'view.html',            // ohne ?code → Code-Eingabe
+    storageKeys: () => [],            // Leiterspiel speichert keine Teamwahl lokal
+    onKick: () => {
+      if (sub) { sub.unsubscribe(); sub = null; }
+      clearQTimer();
+      document.getElementById('q-overlay').classList.remove('open');
+      myTeamIdx = null;
+      myTeamIdxSpectator = false;
+    },
+    showMessage: msg => showWait(msg)
+  });
+}
 
 // ── Init ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -594,7 +618,14 @@ async function joinGame() {
   }
   gameCode = code;
   lastGs = gs;
-  showTeamSelect(gs);
+  myTeamIdx = null;
+  myTeamIdxSpectator = false;
+  sessionGuard = makeSessionGuard();
+  // Sofort abonnieren: im Setup wartet das Gerät, die Teamwahl erscheint
+  // erst, wenn die Lehrkraft startet
+  if (sub) sub.unsubscribe();
+  sub = LsStorage.subscribe(code, onUpdate);
+  onUpdate(gs);
 }
 
 function showTeamSelect(gs) {
@@ -629,8 +660,7 @@ function selectTeam(idx) {
 function startGame(gs) {
   showScreen('screen-game');
   renderAll(gs);
-  if (sub) sub.unsubscribe();
-  sub = LsStorage.subscribe(gameCode, onUpdate);
+  if (!sub) sub = LsStorage.subscribe(gameCode, onUpdate);
 }
 
 function leaveGame() {
@@ -641,6 +671,7 @@ function leaveGame() {
   myTeamIdxSpectator = false;
   gameCode = null;
   lastGs = null;
+  sessionGuard = null;
   LsStorage.setCode(null);
   // Brett verwerfen — beim nächsten Beitritt wird das neue Board gebaut
   const grid = document.getElementById('board-grid');
@@ -650,7 +681,17 @@ function leaveGame() {
 
 // ── SSE Update Handler ────────────────────────────────────
 function onUpdate(gs) {
+  if (!gameCode || !sessionGuard) return;
+  // Guard ZUERST: Reset durch die Lehrkraft → abmelden + Code-Eingabe
+  const r = sessionGuard.check(gs);
+  if (r === 'kicked') return;
   lastGs = gs;
+  if (r === 'waiting') { showWait(SG_WAIT_TEXT); return; }
+  // Gestartet, aber noch kein Team gewählt → Teamwahl (einmalig aufbauen)
+  if (myTeamIdx === null && !myTeamIdxSpectator) {
+    if (!document.getElementById('screen-team').classList.contains('active')) showTeamSelect(gs);
+    return;
+  }
   renderAll(gs);
 }
 

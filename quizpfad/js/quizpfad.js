@@ -30,14 +30,16 @@ const QpStorage = {
   },
   _ser(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : (gs.usedQuestionIds||[]))]};},
   _deser(d) { return _qpSanitizeTeams({...d, usedQuestionIds: new Set(d.usedQuestionIds||[])});},
-  async save(gs) {
+  async save(gs, opts) {
     if (!this._code) return;
     const code = this._code; // gegen Code-Wechsel während await binden
     const full = this._ser(gs);
     localStorage.setItem('qp_gs_'+code, JSON.stringify(full));
     if (await this.checkServer()) {
-      // takenTeams nur über mutate() schreiben (Server merged das Feld)
-      const { takenTeams, ...payload } = full;
+      // takenTeams nur über mutate() schreiben (Server merged das Feld) —
+      // Ausnahme: opts.withTakenTeams (Spielstart/Reset: Liste bewusst leeren)
+      const { takenTeams, ...rest } = full;
+      const payload = (opts && opts.withTakenTeams) ? full : rest;
       try { await fetch('../api.php?f=qp-game&code='+code, {method:'POST', body:JSON.stringify(payload), headers:{'Content-Type':'application/json'}}); } catch {}
     }
   },
@@ -731,7 +733,12 @@ function startGame() {
   updateTurnBanner();
 
   if (!gameCreatedAt) gameCreatedAt = new Date().toISOString();
-  QpStorage.save(buildCurrentGameState());
+  // Spielstart = frischer Durchgang: resetCount erhöhen + takenTeams serverseitig
+  // leeren (js/session-guard.js). Schüler wählen ihr Team erst NACH diesem Save
+  // (Setup → nur Warte-Screen), daher geht dabei kein Beitritt verloren.
+  const startState = buildCurrentGameState();
+  if (typeof sgMarkReset === 'function') sgMarkReset(startState);
+  QpStorage.save(startState, { withTakenTeams: true });
   startSSESubscription();
 }
 

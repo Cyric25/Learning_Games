@@ -140,6 +140,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/session-guard.js"></script>
 </head>
 <body>
 
@@ -170,9 +171,9 @@
   <div class="screen" id="screen-wait">
     <div class="wait-card">
       <div class="wait-icon">⏳</div>
-      <div class="wait-title">Verbunden!</div>
+      <div class="wait-title" id="wait-title">Verbunden!</div>
       <div class="wait-code" id="wait-code"></div>
-      <div class="wait-sub">Warte auf den Spielstart…</div>
+      <div class="wait-sub" id="wait-sub">Warte auf den Spielstart…</div>
       <div id="wait-team-badge"></div>
     </div>
   </div>
@@ -335,6 +336,31 @@
   let gameCode = null;
   let answeredCurrentQ = false;
 
+  // ─── Session-Guard (js/session-guard.js) ─────────────────
+  // Teamwahl erst nach Spielstart; Reset durch die Lehrkraft → abmelden
+  // und zurück zur Code-Eingabe (view.html ohne ?code).
+  function qpIsStarted(s) { return s.phase === 'playing' || s.phase === 'finished'; }
+  function createSessionGuard() {
+    return sgCreateGuard({
+      isStarted:   qpIsStarted,
+      loginUrl:    'view.html',
+      storageKeys: () => gameCode ? ['qp_myteam_' + gameCode] : [],
+      onKick:      () => { closeQuestion(); if (sub) { sub.unsubscribe(); sub = null; } myTeamId = null; },
+      showMessage: msg => showWait(msg)
+    });
+  }
+  let sessionGuard = null;
+
+  // Warte-Screen mit Meldung (Setup-Phase bzw. Reset-Hinweis), ohne Teamwahl
+  function showWait(msg) {
+    closeQuestion();
+    document.getElementById('wait-title').textContent = 'Verbunden!';
+    document.getElementById('wait-code').textContent = gameCode || '';
+    document.getElementById('wait-sub').textContent = msg;
+    document.getElementById('wait-team-badge').innerHTML = '';
+    showScreen('screen-wait');
+  }
+
   // ─── Screens ─────────────────────────────────────────────
   function showScreen(id) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -357,6 +383,16 @@
     const gs = await QpStorage.load(gameCode);
     if (!gs) { document.getElementById('join-error').textContent = 'Spiel nicht gefunden.'; return; }
     remoteState = gs;
+    myTeamId = null;
+    sessionGuard = createSessionGuard(); // pro Beitritt frisch (Code-Wechsel)
+
+    // Spiel noch im Setup → nur warten; keine Teamwahl, kein Auto-Reconnect
+    if (sessionGuard.check(gs) !== 'started') {
+      showWait(SG_WAIT_TEXT);
+      if (sub) sub.unsubscribe();
+      sub = QpStorage.subscribe(gameCode, applyGameState);
+      return;
+    }
 
     // Auto-reconnect saved team
     const saved = localStorage.getItem('qp_myteam_' + gameCode);
@@ -445,6 +481,7 @@
     } else {
       const team = gs.teams && myTeamId !== null ? gs.teams[myTeamId] : null;
       document.getElementById('wait-code').textContent = gameCode;
+      document.getElementById('wait-sub').textContent = 'Warte auf den Spielstart…';
       const badge = document.getElementById('wait-team-badge');
       if (team) {
         badge.innerHTML = `<div class="wait-team-badge" style="background:${team.color}">${esc(team.name)}</div>`;
@@ -457,6 +494,14 @@
   function applyGameState(gs) {
     remoteState = gs;
 
+    // Session-Guard ZUERST (vor der takenTeams-Kick-Prüfung): Reset → abmelden,
+    // Setup → warten (keine Teamwahl)
+    if (sessionGuard) {
+      const g = sessionGuard.check(gs);
+      if (g === 'kicked') return;
+      if (g === 'waiting') { showWait(SG_WAIT_TEXT); return; }
+    }
+
     // Check if kicked
     if (myTeamId !== null && Array.isArray(gs.takenTeams) && !gs.takenTeams.includes(myTeamId)) {
       handleKicked(); return;
@@ -468,6 +513,13 @@
       if (winner) document.getElementById('winner-name').style.color = winner.color;
       showScreen('screen-winner');
       closeQuestion();
+      return;
+    }
+
+    // Spiel läuft, aber noch kein Team gewählt → Teamwahl (erst jetzt)
+    if (myTeamId === null && gs.phase === 'playing') {
+      closeQuestion();
+      showTeamSelect(gs);
       return;
     }
 
@@ -511,7 +563,8 @@
       if (state && state.teams) {
         remoteState = state;
         document.querySelector('.kicked-msg')?.remove();
-        showTeamSelect(state);
+        applyGameState(state); // Guard: Setup → warten, sonst Teamwahl
+        if (sessionGuard && sessionGuard.isKicked()) return;
         sub = QpStorage.subscribe(gameCode, applyGameState);
       }
     }, 2000);

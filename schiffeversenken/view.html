@@ -373,7 +373,7 @@
 <div class="screen screen-center" id="screen-wait">
   <div class="card">
     <div style="font-size:3rem;" class="pulse">⚓</div>
-    <h2>Warte auf Spielstart…</h2>
+    <h2 id="wait-title">Warte auf Spielstart…</h2>
     <p id="wait-sub">Die Lehrkraft startet das Spiel.</p>
     <div id="wait-team-info" style="margin-top:.5rem;font-size:.9rem;color:var(--text-2);"></div>
   </div>
@@ -426,6 +426,7 @@
 <button id="board-view-btn" onclick="window.location.href='board.html?code='+gameCode" title="Tafelansicht öffnen">📺 Tafelansicht</button>
 
 <script src="js/shared.js"></script>
+<script src="../js/session-guard.js"></script>
 <script>
 const TEAM_COLORS = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
 const TEAM_EMOJIS = ['🔵','🔴','🟢','🟡'];
@@ -444,6 +445,43 @@ let submittingShot = false;
 let mcTimerInterval = null;
 let soloMode = false;
 let soloTimerSeconds = 0;
+let sessionGuard = null; // js/session-guard.js — Beitritt erst nach Spielstart, Reset → Abmelden
+
+// Guard pro beigetretenem Spielcode (Solo-Modus nutzt keinen Guard)
+function createSessionGuard(code) {
+  return sgCreateGuard({
+    isStarted:   s => s.phase !== 'setup',
+    loginUrl:    'view.html',
+    storageKeys: () => ['bs_myteam_' + code],
+    onKick: () => {
+      clearTimeout(window._kickTimer);
+      clearMCTimer();
+      if (bsSub) { bsSub.unsubscribe(); bsSub = null; }
+      myTeamId = null;
+      document.getElementById('q-overlay').classList.add('hidden');
+    },
+    showMessage: msg => showWaitScreen(msg, '🔄 Spiel zurückgesetzt')
+  });
+}
+
+// Spiel läuft: gespeicherte Teamwahl übernehmen oder Teamwahl zeigen
+function enterStartedGame(state) {
+  const saved = localStorage.getItem('bs_myteam_' + gameCode);
+  if (saved !== null) {
+    const tid = parseInt(saved, 10);
+    // Nur übernehmen, wenn das Team noch für uns belegt ist (nach einem Reset
+    // ist takenTeams leer → sonst sofortiger Kick zurück zur Teamwahl)
+    const stillOurs = !Array.isArray(state.takenTeams) || state.takenTeams.includes(tid);
+    if (!stillOurs) localStorage.removeItem('bs_myteam_' + gameCode);
+    else if (state.teams && state.teams[tid]) {
+      myTeamId = tid;
+      startGameView();
+      return;
+    }
+  }
+  showTeamSelect(state);
+  startSSE();
+}
 
 // ── Utilities ─────────────────────────────────────────────────────
 function escapeHtml(s) {
@@ -608,20 +646,14 @@ async function doJoin() {
   const boardBtn = document.getElementById('board-view-btn');
   if (boardBtn) boardBtn.style.display = 'flex';
 
-  // Gespeicherte Teamwahl?
-  const saved = localStorage.getItem('bs_myteam_' + code);
-  if (saved !== null) {
-    const tid = parseInt(saved, 10);
-    if (state.teams[tid]) {
-      myTeamId = tid;
-      startGameView();
-      return;
-    }
+  // Session-Guard: Teamwahl (auch gespeicherte) erst nach Spielstart
+  sessionGuard = createSessionGuard(code);
+  if (sessionGuard.check(state) !== 'started') {
+    showWaitScreen(SG_WAIT_TEXT);
+    startSSE(); // Spielstart kommt per Update → dann Teamwahl
+    return;
   }
-  showTeamSelect(state);
-  // Subscription schon jetzt starten: Wer vor Spielstart beitritt, bekommt
-  // sonst nie Updates (leere/statische Teamliste bis zur Code-Neueingabe)
-  startSSE();
+  enterStartedGame(state);
 }
 window.doJoin = doJoin;
 
@@ -692,11 +724,15 @@ function startGameView() {
   startSSE();
 }
 
-function showWaitScreen() {
+function showWaitScreen(msg, title) {
   showScreen('screen-wait');
-  const myTeam = remoteState && myTeamId !== null ? remoteState.teams[myTeamId] : null;
+  const titleEl = document.getElementById('wait-title');
+  if (titleEl) titleEl.textContent = title || 'Warte auf Spielstart…';
+  const sub = document.getElementById('wait-sub');
+  if (sub) sub.textContent = msg || 'Die Lehrkraft startet das Spiel.';
+  const myTeam = remoteState && myTeamId !== null && remoteState.teams ? remoteState.teams[myTeamId] : null;
   const info = document.getElementById('wait-team-info');
-  if (info && myTeam) info.textContent = `Du spielst als: ${myTeam.emoji} ${myTeam.name}`;
+  if (info) info.textContent = myTeam ? `Du spielst als: ${myTeam.emoji} ${myTeam.name}` : '';
 }
 
 // ── SSE ───────────────────────────────────────────────────────────
@@ -707,6 +743,24 @@ function startSSE() {
 
 function onRemoteUpdate(data) {
   if (!data || !data.meta) return;
+
+  // Session-Guard ZUERST (vor der takenTeams-Kick-Prüfung): Reset → abmelden,
+  // Setup → nur Warte-Screen (keine Teamwahl vor Spielstart)
+  if (sessionGuard) {
+    const g = sessionGuard.check(data);
+    if (g === 'kicked') return;
+    if (g === 'waiting') {
+      if (!submittingShot) remoteState = data;
+      showWaitScreen(SG_WAIT_TEXT);
+      return;
+    }
+    // Gerade gestartet, Gerät stand noch im Warte-Screen ohne Team → Teamwahl
+    if (myTeamId === null && document.getElementById('screen-wait')?.classList.contains('active')) {
+      remoteState = data;
+      enterStartedGame(data);
+      return;
+    }
+  }
 
   // Kick-Detection
   if (myTeamId !== null && Array.isArray(data.takenTeams) && !data.takenTeams.includes(myTeamId)) {
