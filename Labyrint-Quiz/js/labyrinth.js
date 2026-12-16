@@ -240,13 +240,14 @@ async function resetGameToSetup(code) {
   };
   const res = await GameSync.mutate(code, toSetup);
   if (res) return res;
-  // Fallback (CAS fehlgeschlagen): Plain-Save — phase 'setup' meldet die
-  // Schülergeräte trotzdem ab; takenTeams bleibt dann serverseitig stehen.
+  // Fallback (CAS fehlgeschlagen): Save ohne CAS, aber MIT takenTeams
+  // (withTakenTeams) — phase 'setup' meldet die Schülergeräte ab, und der
+  // Server übernimmt das geleerte takenTeams (sonst bliebe es stehen).
   const cur = await GameSync.load(code);
   if (!cur) return null;
   toSetup(cur);
   delete cur._rev;
-  await GameSync.save(code, cur);
+  await _labCore.save(cur, { code, withTakenTeams: true });
   return cur;
 }
 

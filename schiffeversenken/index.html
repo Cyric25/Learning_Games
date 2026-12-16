@@ -185,8 +185,8 @@
   <button class="btn-primary" onclick="resetToSelector()" style="margin-top:1rem;">Neues Spiel</button>
 </div>
 
-<script src="../js/game-session.js"></script>
-<script src="js/shared.js"></script>
+<script src="../js/game-session.js?v=2"></script>
+<script src="js/shared.js?v=2"></script>
 <script>
 // ── Konstanten ────────────────────────────────────────────────────
 const TEAM_COLORS  = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
@@ -934,7 +934,7 @@ window.confirmEndGame = confirmEndGame;
 // Öffentliche Namen bleiben Function Declarations (Hoisting-Regel, CLAUDE.md);
 // die Logik liegt im Kern. Spielspezifisch: Skeleton, onCreated, onEnter, onReset.
 const selector = gsCreateSelector({
-  storage: BsStorage,
+  storage: _bsCore,   // Kern-Objekt (einheitlich mit seat), nicht der Wrapper
   defaultTitle: 'Spiel',
   createSkeleton: code => ({
     meta: { gameCode: code, title: 'Schiffeversenken', createdAt: new Date().toISOString() },

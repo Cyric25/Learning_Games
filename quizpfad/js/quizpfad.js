@@ -148,7 +148,7 @@ function buildCurrentGameState() {
 // Öffentliche Namen bleiben Function Declarations (Hoisting-Regel, CLAUDE.md);
 // die Logik liegt im Kern. Spielspezifisch: Skeleton, onCreated, onEnter, onReset, Banner.
 const selector = gsCreateSelector({
-  storage: QpStorage,
+  storage: _qpCore,   // Kern-Objekt (einheitlich mit seat), nicht der Wrapper
   defaultTitle: 'QuizPfad',
   createSkeleton: code => {
     // Lokalen Stand zurücksetzen, bevor das Skeleton gespeichert wird (wie bisher)

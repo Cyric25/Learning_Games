@@ -965,6 +965,7 @@ function resolveOrderRolls() {
     drawLaddersAndSnakes();
     window.addEventListener('resize', drawLaddersAndSnakes);
     startSSESubscription();
+    refreshTakenTeams();   // Belegung aus der Startreihe sofort zeigen (nicht erst nach dem ersten SSE-Stand)
   };
 }
 
@@ -1423,6 +1424,19 @@ async function kickTeam(teamIdx) {
   refreshTeamConn();
 }
 window.kickTeam = kickTeam;
+
+// Belegung (takenTeams) einmal frisch laden: Schülergeräte können schon in der
+// Startreihe (dice-order) beitreten; ohne Laden erschienen Punkt/✕ erst mit dem
+// ersten SSE-Stand (auf gepufferten Servern bis ~30 s).
+async function refreshTakenTeams() {
+  const code = LsStorage.getCode();
+  if (!code || !gameState) return;
+  const gs = await LsStorage.load(code);
+  if (!gs || !gameState || LsStorage.getCode() !== code || !Array.isArray(gs.takenTeams)) return;
+  if (JSON.stringify(gameState.takenTeams || []) === JSON.stringify(gs.takenTeams)) return;
+  gameState.takenTeams = gs.takenTeams.slice();
+  refreshTeamConn();
+}
 
 // Team-Liste neu zeichnen (Verbindungspunkte/Kick), nur wenn sie schon aufgebaut ist
 function refreshTeamConn() {
