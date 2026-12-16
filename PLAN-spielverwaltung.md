@@ -2006,7 +2006,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.1 | `gsCreateRoster` | opus | ☑ | AP-3.doc | Rot ca32b06, grün 77516f6 |
 | AP-4.2 | Just One auf Kern | sonnet | ☑ | AP-4.1 | Commit ffeefc3; `JoStorage` 12 Z. Wrapper, `_joCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`jo_playerId_`) |
 | AP-4.3 | Insider auf Kern | sonnet | ☑ | AP-4.2 | Commit e5a9729; `InStorage` 12 Z. Wrapper, `_inCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`in_playerId_`, `onJoin`/`onKick`) |
-| AP-4.4 | Hochstapler auf Kern | sonnet | ☐ | AP-4.3 | |
+| AP-4.4 | Hochstapler auf Kern | sonnet | ◐ | AP-4.3 | |
 | AP-4.rev | Review Phase 4 | opus | ☐ | AP-4.1–4.4 | |
 | AP-4.doc | Doku Phase 4 | sonnet | ☐ | AP-4.rev | |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
