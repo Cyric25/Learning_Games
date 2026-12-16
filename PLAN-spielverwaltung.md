@@ -1776,7 +1776,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
 | AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☑ | AP-1.rev | Commit d85f73b (rot: 64eca47); M1, M2, M4, M5, G5, G8, G9, G11, G12, Testserver-CSP |
 | AP-1.doc | Doku Phase 1 | sonnet | ☑ | AP-1.fix1 | Commit 020f19a; Merge/ZIP durch Orchestrator offen |
-| AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit COMMITHASH; BsStorage 9 Z. Wrapper |
+| AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit 4c745eb; BsStorage 9 Z. Wrapper |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
 | AP-2.rev | Review Phase 2 | opus | ☐ | AP-2.1–2.3 | |
