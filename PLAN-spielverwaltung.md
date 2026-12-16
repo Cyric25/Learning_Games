@@ -1987,7 +1987,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ☑ | AP-3.rev | Commits 8351d4e (M1, rot: 7d471f5), ba6078f (G1–G4); Plan 1a38da1, fc3ecb0; Fixture-Korrektur `_rev:3` freigegeben |
 | AP-3.doc | Doku Phase 3 | sonnet | ☑ | AP-3.fix1 | Commit 085a804 |
 | AP-4.1 | `gsCreateRoster` | opus | ☑ | AP-3.doc | Rot ca32b06, grün 77516f6 |
-| AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
+| AP-4.2 | Just One auf Kern | sonnet | ◐ | AP-4.1 | |
 | AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
 | AP-4.4 | Hochstapler auf Kern | sonnet | ☐ | AP-4.3 | |
 | AP-4.rev | Review Phase 4 | opus | ☐ | AP-4.1–4.4 | |
