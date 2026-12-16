@@ -333,6 +333,9 @@
     .pr-mc-btn:disabled { cursor: default; }
     .pr-mc-btn.correct  { border-color: var(--success); background: rgba(46,204,113,0.15); color: var(--success); }
     .pr-mc-btn.wrong    { border-color: var(--danger); background: rgba(231,76,60,0.12); color: var(--danger); }
+    .pr-mc-btn.pending  { border-color: var(--accent); background: var(--bg-card-hover); box-shadow: inset 0 0 0 2px var(--accent); }
+    .pr-mc-confirm      { grid-column: 1 / -1; justify-content: center; background: var(--accent); color: #fff; font-weight: 700; }
+    .pr-mc-hint         { grid-column: 1 / -1; font-size: .85rem; color: var(--text-secondary); }
     .pr-mc-btn.neutral  { opacity: 0.5; }
     .pr-mc-letter {
       font-weight: 700;
@@ -695,6 +698,7 @@
 <!-- ══════════════════════════════════════════════════════════ -->
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
+<script src="../js/mc-utils.js"></script>
 <script src="js/shared.js"></script>
 <script>
   // ── State ─────────────────────────────────────────────────
@@ -746,6 +750,13 @@
   // ── Load ──────────────────────────────────────────────────
   async function init() {
     questionBank = await StorageManager.loadQuestions();
+    // MC normalisieren: Multi-Correct erhalten, MC ohne Lösung → offen
+    (function norm(nodes) {
+      (nodes || []).forEach(n => {
+        if (Array.isArray(n.questions)) n.questions = n.questions.map(mcNormalize);
+        norm(n.subcategories);
+      });
+    })(questionBank.categories);
     buildCategoryList();
     updateQuestionCount();
   }
@@ -951,14 +962,30 @@
   function buildMcOptions(q) {
     const container = el('pr-mc-options');
     container.innerHTML = '';
-    const letters = ['A', 'B', 'C', 'D'];
+    const multi = mcIsMulti(q);
+    const pending = new Set();
+    if (multi) {
+      const h = document.createElement('div');
+      h.className = 'pr-mc-hint';
+      h.textContent = 'Mehrere Antworten richtig – alle auswählen und bestätigen.';
+      container.appendChild(h);
+    }
     (q.options || []).forEach((opt, idx) => {
       const btn = document.createElement('button');
       btn.className = 'pr-mc-btn';
-      btn.innerHTML = `<span class="pr-mc-letter">${letters[idx]}</span>${renderRichContent(opt)}`;
-      btn.onclick = () => selectMcOption(idx, q);
+      btn.innerHTML = `<span class="pr-mc-letter">${String.fromCharCode(65 + idx)}</span>${renderRichContent(opt)}`;
+      btn.onclick = multi
+        ? () => { if (answered) return; pending.has(idx) ? pending.delete(idx) : pending.add(idx); btn.classList.toggle('pending', pending.has(idx)); }
+        : () => selectMcOption(idx, q);
       container.appendChild(btn);
     });
+    if (multi) {
+      const c = document.createElement('button');
+      c.className = 'pr-mc-btn pr-mc-confirm';
+      c.textContent = '✓ Auswahl bestätigen';
+      c.onclick = () => { if (pending.size) selectMcOption([...pending], q); };
+      container.appendChild(c);
+    }
   }
 
   // ── MC answer ─────────────────────────────────────────────
@@ -967,12 +994,16 @@
     answered = true;
     stopTimer();
 
-    const correct = idx === q.correctIndex;
+    const correct = mcIsCorrect(q, idx);
+    const chosen = new Set(Array.isArray(idx) ? idx : [idx]);
+    const cs = mcCorrectSet(q);
+    el('pr-mc-options').querySelectorAll('.pr-mc-confirm').forEach(b => b.remove());
     const btns = el('pr-mc-options').querySelectorAll('.pr-mc-btn');
     btns.forEach((btn, i) => {
       btn.disabled = true;
-      if (i === q.correctIndex) btn.classList.add('correct');
-      else if (i === idx && !correct) btn.classList.add('wrong');
+      btn.classList.remove('pending');
+      if (cs.has(i)) btn.classList.add('correct');
+      else if (chosen.has(i)) btn.classList.add('wrong');
       else btn.classList.add('neutral');
     });
 
@@ -1043,11 +1074,14 @@
           if (selectedQs[currentIdx].type === 'mc') {
             // Reveal correct answer without scoring
             answered = true;
-            const btns = el('pr-mc-options').querySelectorAll('.pr-mc-btn');
             const q = selectedQs[currentIdx];
+            el('pr-mc-options').querySelectorAll('.pr-mc-confirm').forEach(b => b.remove());
+            const btns = el('pr-mc-options').querySelectorAll('.pr-mc-btn');
+            const cs = mcCorrectSet(q);
             btns.forEach((btn, i) => {
               btn.disabled = true;
-              if (i === q.correctIndex) btn.classList.add('correct');
+              btn.classList.remove('pending');
+              if (cs.has(i)) btn.classList.add('correct');
               else btn.classList.add('neutral');
             });
             updateStats(false, q);

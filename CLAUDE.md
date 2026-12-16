@@ -32,6 +32,7 @@ Spiele/
   js/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
+    mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
   lib/
     katex/                      ← KaTeX lokal, zentral (JS + CSS + Fonts; früher memory/lib/katex)
   data/
@@ -381,6 +382,20 @@ Das Risiko-Quiz-Format ist das Master-Format. Spiele, die ein anderes internes F
   }]
 }
 ```
+
+### MC-Auswertung (verbindlich für alle Quiz-Spiele)
+Jede Konvertierung läuft über `mcNormalize(q)` aus `js/mc-utils.js`
+(einbinden nach `rich-content.js`): Indizes werden Integer, Multi-Correct
+(`correctIndices`, ≥2 Einträge) bleibt erhalten, MC **ohne** gültige Lösung
+wird zur offenen Frage (nie still „Option A richtig"). Wertung/Markierung nur
+über `mcIsCorrect(q, idx|[idx…])` / `mcCorrectSet(q)`; bei `mcIsMulti(q)`
+Auswahl-Toggle + „✓ Auswahl bestätigen" anbieten.
+
+### Keine Fragenwiederholung (verbindlich)
+Innerhalb eines Spiels wiederholt sich keine Frage, bis der Pool der gewählten
+Kategorien (bzw. der gewählten Schwierigkeitsstufe) erschöpft ist — erst dann
+`usedQuestionIds` (bzw. die Stufe) zurücksetzen und von vorne beginnen. Der
+Spielstand muss das Feld persistieren, auch Schülergeräte schreiben es fort.
 
 ### Standard-Konvertierung (für neue Spiele übernehmen)
 | Master-Feld | Konvertiert |

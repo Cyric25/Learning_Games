@@ -230,6 +230,16 @@ body {
   z-index: 5;
 }
 
+/* Leere Felder (keine Frage in dieser Kategorie/Stufe) — Lehrkraft + Schüler */
+.board-cell.cell-empty {
+  background: #0d0d1f !important;
+  cursor: default !important;
+  pointer-events: none;
+  box-shadow: none !important;
+}
+.board-cell.cell-empty .cell-value { opacity: 0.2; }
+body.light .board-cell.cell-empty { background: rgba(0,0,0,0.06) !important; }
+
 /* Played cells */
 .board-cell.played {
   background: var(--played) !important;

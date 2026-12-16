@@ -214,6 +214,9 @@
     .mc-opt[disabled] { cursor: default; }
     .mc-opt.opt-correct { border-color: var(--success)!important; background: rgba(46,204,113,.12)!important; color: var(--success)!important; }
     .mc-opt.opt-wrong   { border-color: var(--danger)!important; background: rgba(231,76,60,.1)!important; color: var(--danger)!important; opacity:.7; }
+    .mc-opt.opt-pending { border-color: var(--accent)!important; box-shadow: inset 0 0 0 2px var(--accent); }
+    .mc-confirm { background: var(--accent)!important; color: #fff!important; font-weight: 700; text-align: center; }
+    .mc-multi-hint { font-size: .85rem; color: var(--text-secondary); margin-bottom: .2rem; }
     .open-waiting { padding: 1rem; text-align: center; color: var(--text-2); font-size: .9rem; }
     .q-result {
       text-align: center; padding: .6rem 1rem; border-radius: 10px;
@@ -224,6 +227,10 @@
     .q-hint { font-size: .82rem; color: var(--text-2); font-style: italic; margin-top: .5rem; }
     .q-timer { margin: .6rem 0 .3rem; }
     .q-timer.hidden { display: none; }
+    /* Generische Sperr-Klasse: open-waiting, elim-banner, winner-banner hatten
+       keine eigene .hidden-Regel → "Beantworte mündlich" erschien unter
+       den MC-Buttons, Versenkt-Banner war immer sichtbar */
+    .hidden { display: none !important; }
     .q-timer-bar { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
     .q-timer-fill {
       height: 100%; border-radius: 4px;
@@ -292,6 +299,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/mc-utils.js"></script>
 </head>
 <body>
 
@@ -460,7 +468,7 @@ function flattenQuestions(cats) {
   function walk(cat) {
     const subs = cat.subcategories || [];
     const hasQ = (cat.questions||[]).length > 0;
-    if (hasQ && !subs.length) { cat.questions.forEach(q => result.push({...q, kategorieId: cat.id, kategorieName: cat.name})); return; }
+    if (hasQ && !subs.length) { cat.questions.forEach(q => result.push({...mcNormalize(q), kategorieId: cat.id, kategorieName: cat.name})); return; }
     subs.forEach(s => walk(s));
   }
   cats.forEach(c => walk(c));
@@ -1175,28 +1183,50 @@ function showQuestionOverlay(lq) {
   if (isMC && lq.autoCorrect === null) {
     // MC: noch nicht beantwortet
     openWait.classList.add('hidden');
-    mcOpts.innerHTML = (lq.question.options||[]).map((opt, i) =>
-      `<button class="mc-opt" onclick="submitMCAnswer(${i})">${renderRichContent(opt)}</button>`
-    ).join('');
+    if (mcIsMulti(lq.question)) {
+      // Mehrere richtige Antworten: auswählen + bestätigen (sonst wäre jede
+      // Einzelwahl falsch bzw. nur die erste Richtige zählte)
+      _mcPending = new Set();
+      mcOpts.innerHTML = '<div class="mc-multi-hint">Mehrere Antworten richtig – alle auswählen und bestätigen.</div>' +
+        (lq.question.options||[]).map((opt, i) =>
+          `<button class="mc-opt" onclick="toggleMCPending(${i}, this)">${renderRichContent(opt)}</button>`
+        ).join('') +
+        '<button class="mc-opt mc-confirm" onclick="submitMCAnswer([..._mcPending])">✓ Auswahl bestätigen</button>';
+    } else {
+      mcOpts.innerHTML = (lq.question.options||[]).map((opt, i) =>
+        `<button class="mc-opt" onclick="submitMCAnswer(${i})">${renderRichContent(opt)}</button>`
+      ).join('');
+    }
     startMCTimer(remoteState.mcTimerSeconds || 0);
   } else if (isMC && lq.autoCorrect !== null) {
     // MC: bereits beantwortet, zeige Ergebnis
     openWait.classList.add('hidden');
     renderMCResult(lq, mcOpts, result);
   } else {
-    // Offene Frage
+    // Offene Frage (Text zurücksetzen — showSpectatorQuestion überschreibt ihn)
     mcOpts.innerHTML = '';
+    openWait.innerHTML = '📢 Beantworte die Frage mündlich.<br>Der Spielleiter bewertet deinen Schuss.';
     openWait.classList.remove('hidden');
   }
 
   overlay.classList.remove('hidden');
 }
 
+let _mcPending = new Set();
+function toggleMCPending(i, btn) {
+  if (submittingShot) return;
+  if (_mcPending.has(i)) _mcPending.delete(i); else _mcPending.add(i);
+  btn.classList.toggle('opt-pending', _mcPending.has(i));
+}
+window.toggleMCPending = toggleMCPending;
+
 function renderMCResult(lq, mcOpts, result) {
+  const cs = mcCorrectSet(lq.question);
+  const chosen = new Set(Array.isArray(lq.selectedMcIndices) ? lq.selectedMcIndices : [lq.selectedMcIndex]);
   mcOpts.innerHTML = (lq.question.options||[]).map((opt, i) => {
     let cls = 'mc-opt';
-    if (i === lq.question.correctIndex) cls += ' opt-correct';
-    else if (i === lq.selectedMcIndex && !lq.autoCorrect) cls += ' opt-wrong';
+    if (cs.has(i)) cls += ' opt-correct';
+    else if (chosen.has(i) && !lq.autoCorrect) cls += ' opt-wrong';
     return `<button class="${cls}" disabled>${renderRichContent(opt)}</button>`;
   }).join('');
   result.style.display = '';
@@ -1210,6 +1240,7 @@ function renderMCResult(lq, mcOpts, result) {
 }
 
 async function submitMCAnswer(idx) {
+  if (Array.isArray(idx) && !idx.length) return; // Mehrfachwahl: noch nichts gewählt
   if (myTeamId === null) return; // gekickt → nichts mehr schreiben
   if (!remoteState || !remoteState.liveQuestion) return;
   const lq = remoteState.liveQuestion;
@@ -1217,13 +1248,19 @@ async function submitMCAnswer(idx) {
   submittingShot = true;
   clearMCTimer();
 
-  const correct = idx === lq.question.correctIndex;
+  // idx: Zahl (Einfachwahl) oder Array (Mehrfachwahl)
+  const correct = mcIsCorrect(lq.question, idx);
+  const chosen = new Set(Array.isArray(idx) ? idx : [idx]);
+  const cs = mcCorrectSet(lq.question);
 
   // Ergebnis sofort anzeigen
   const mcOpts = document.getElementById('q-mc-opts');
+  mcOpts.querySelectorAll('.mc-confirm, .mc-multi-hint').forEach(el => el.remove());
   mcOpts.querySelectorAll('.mc-opt').forEach((el, i) => {
-    if (i === lq.question.correctIndex) el.classList.add('opt-correct');
-    else if (i === idx && !correct) el.classList.add('opt-wrong');
+    el.disabled = true;
+    el.classList.remove('opt-pending');
+    if (cs.has(i)) el.classList.add('opt-correct');
+    else if (chosen.has(i)) el.classList.add('opt-wrong');
   });
   const result = document.getElementById('q-result');
   result.style.display = '';
@@ -1281,7 +1318,7 @@ function showSpectatorQuestion(lq) {
   document.getElementById('q-text').innerHTML = renderRichContent(q.question || '');
 
   const hint = document.getElementById('q-hint');
-  if (q.hint) { hint.textContent = `💡 ${q.hint}`; hint.style.display = ''; }
+  if (q.hint) { hint.innerHTML = '💡 ' + renderRichContent(q.hint); hint.style.display = ''; }
   else { hint.style.display = 'none'; }
 
   const mcOpts = document.getElementById('q-mc-opts');
@@ -1292,7 +1329,7 @@ function showSpectatorQuestion(lq) {
   if (isMC) {
     openWait.classList.add('hidden');
     mcOpts.innerHTML = (q.options||[]).map((opt, i) =>
-      `<div class="mc-opt" style="cursor:default;opacity:.85;">${String.fromCharCode(65+i)}) ${escapeHtml(opt)}</div>`
+      `<div class="mc-opt" style="cursor:default;opacity:.85;">${String.fromCharCode(65+i)}) ${renderRichContent(opt)}</div>`
     ).join('');
   } else {
     mcOpts.innerHTML = '';

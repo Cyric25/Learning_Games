@@ -10,7 +10,7 @@ Risiko-Quiz-Admin (`../admin.html`) ist der zentrale Frageneditor, und das
 |-------|-------|
 | `risiko-quiz/index.html` | Lehrergerät (Setup, Brett, Fragen-Auflösung) |
 | `risiko-quiz/js/game.js` | Spiellogik des Lehrergeräts |
-| `risiko-quiz/view.html` | Schülergerät (Team wählen, MC beantworten, „Ich weiß es!") |
+| `risiko-quiz/view.html` | Schülergerät (Team wählen, MC beantworten, „Ich weiß es!"); mit `&tafel=1` direkt Tafel-/Zuschauermodus (Header-Button „📺 Tafel" im Lehrkraft-Board). Leere Felder (keine Frage in Kategorie/Stufe) erscheinen wie auf dem Lehrkraft-Board als „–" (`.cell-empty`) |
 | `risiko-quiz/practice.html` | Freistehender Übungsmodus (kein Server) |
 | `risiko-quiz/index.html` (Screen) / `admin.html` | Admin = zentrale Fragendatenbank |
 | `risiko-quiz/js/shared.js` | `StorageManager` + `GameModel` + `MDParser` (von allen Quiz-Spielen genutzt!) |

@@ -105,6 +105,10 @@ einem MD-Import, bei dem die Antwort nicht in den Optionen stand →
 `correctIndex: null`) darf nicht automatisch als „Option A richtig" gewertet
 werden. Das Risiko-Quiz degradiert solche Fragen beim Laden zu offenen Fragen
 (`GameModel.normalizePlayableQuestions`), damit die Lehrkraft manuell wertet.
+Alle anderen Quiz-Spiele (Schiffeversenken, QuizPfad, Leiterspiel, Labyrinth,
+Risiko-Übungsmodus) normalisieren über `mcNormalize()` aus `js/mc-utils.js`
+(gleiche Regel, zusätzlich numerische Strings → Integer) und werten mit
+`mcIsCorrect()` — Mehrfach-Richtige brauchen Auswahl + Bestätigen.
 
 ## 2. GameState (Multi-Game-Spiele)
 

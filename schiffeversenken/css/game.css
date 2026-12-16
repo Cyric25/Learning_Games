@@ -450,6 +450,9 @@ button { cursor: pointer; font-family: inherit; }
 .mc-option.wrong { border-color: var(--danger); background: rgba(231,76,60,.1); color: var(--danger); opacity: .6; }
 .mc-option.selected-correct { border-color: var(--success); background: rgba(46,204,113,.15); }
 .mc-option.selected-wrong { border-color: var(--danger); background: rgba(231,76,60,.12); }
+.mc-option.pending { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.mc-option.mc-confirm { background: var(--accent); color: #fff; font-weight: 700; text-align: center; }
+.mc-multi-hint { font-size: .85rem; color: var(--text-secondary); }
 .modal-result-banner {
   text-align: center; padding: .6rem 1rem; border-radius: 10px;
   font-weight: 700; font-size: 1rem; margin-bottom: 1rem;
@@ -457,6 +460,7 @@ button { cursor: pointer; font-family: inherit; }
 .modal-result-banner.hit { background: rgba(46,204,113,.15); color: var(--success); }
 .modal-result-banner.miss { background: rgba(231,76,60,.1); color: var(--danger); }
 .modal-result-banner.waiting { background: var(--accent-bg); color: var(--accent); }
+.modal-result-banner.hidden { display: none; }
 .modal-btns { display: flex; gap: .8rem; justify-content: center; flex-wrap: wrap; }
 .btn-modal-correct {
   padding: .7rem 1.5rem; background: var(--success);

@@ -62,6 +62,9 @@ function updateGameCodeDisplays() {
   // Header
   const headerEl = document.getElementById('header-game-code');
   if (headerEl) { headerEl.textContent = '🎮 ' + code; headerEl.style.display = ''; }
+  // Tafelansicht: view.html direkt im Zuschauer-/Tafelmodus
+  const boardBtn = document.getElementById('btn-board-view');
+  if (boardBtn) { boardBtn.href = 'view.html?code=' + encodeURIComponent(code) + '&tafel=1'; boardBtn.style.display = ''; }
 }
 
 function copyCode(el) {
@@ -684,9 +687,9 @@ function renderBoard() {
       cell.dataset.diff = diff;
 
       if (allQ.length === 0) {
-        cell.innerHTML = `<span class="cell-value" style="opacity:0.2;">–</span>`;
-        cell.style.background = '#0d0d1f';
-        cell.style.cursor = 'default';
+        cell.classList.add('cell-empty');
+        cell.title = 'Keine Frage in dieser Kategorie/Stufe';
+        cell.innerHTML = `<span class="cell-value">–</span>`;
         board.appendChild(cell);
         return;
       }

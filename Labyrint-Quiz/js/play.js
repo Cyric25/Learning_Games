@@ -172,8 +172,8 @@ function convertAndStoreQuestions(rqData) {
       activeCategories.add(cat.id);
       (cat.questions || []).forEach(q => {
         const diff = q.difficulty <= 200 ? 'leicht' : q.difficulty >= 400 ? 'schwer' : 'mittel';
-        allQuestions.push({ ...q, kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
-          type: q.type === 'mc' ? 'multiple_choice' : 'offen' });
+        allQuestions.push({ ...mcNormalize(q), kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
+          type: mcNormalize(q).type === 'mc' ? 'multiple_choice' : 'offen' });
       });
     }
   }
@@ -726,7 +726,12 @@ function showQuestionModal() {
   const cats = remoteState.config?.kategorien || [...activeCategories];
   const used = new Set(remoteState.usedQuestionIds || []);
   let pool = allQuestions.filter(q => cats.includes(q.kategorieId) && matchesMode(q) && !used.has(q.id));
-  if (!pool.length) pool = allQuestions.filter(q => cats.includes(q.kategorieId) && matchesMode(q));
+  if (!pool.length) {
+    // Alle Fragen der Auswahl gespielt → neue Runde: usedQuestionIds beim
+    // Abschluss zurücksetzen (sonst zufällige Wiederholungen ohne Zyklus)
+    pool = allQuestions.filter(q => cats.includes(q.kategorieId) && matchesMode(q));
+    questionContext.resetUsed = true;
+  }
   if (!pool.length) { resolveQuestionResult(false); return; }
   const q = pool[Math.floor(Math.random() * pool.length)];
   questionContext.question = q;
@@ -914,7 +919,7 @@ function continueAfterQuestion() {
 
   const newState = JSON.parse(JSON.stringify(remoteState));
   newState.activeQuestion = null;
-  const used = new Set(newState.usedQuestionIds || []);
+  const used = ctx.resetUsed ? new Set() : new Set(newState.usedQuestionIds || []);
   if (ctx.question) used.add(ctx.question.id);
   newState.usedQuestionIds = [...used];
 

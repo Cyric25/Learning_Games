@@ -374,13 +374,14 @@ function convertRQtoLeiterspiel(rqData) {
       }
 
       node.questions.forEach(q => {
+        q = mcNormalize(q); // MC ohne gültige Lösung → offen (keine ??0-Falle)
         const schwierigkeit = q.difficulty <= 200 ? 'leicht' : q.difficulty <= 300 ? 'mittel' : 'schwer';
         let typ, antworten, richtig, correctIndices = null;
 
         if (q.type === 'mc' && q.options && q.options.length > 0) {
           typ = 'multiple_choice';
           antworten = q.options.slice();
-          richtig = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
+          richtig = q.correctIndex;
           if (Array.isArray(q.correctIndices) && q.correctIndices.length > 0) {
             correctIndices = q.correctIndices.slice();
           }

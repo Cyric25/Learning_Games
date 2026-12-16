@@ -367,6 +367,12 @@ async function init() {
 
   StorageManager.setGameCode(code);
 
+  // Tafelansicht (Button in der Spielleiter-Ansicht): direkt Zuschauermodus
+  if (params.get('tafel') === '1') {
+    myTeamId = 'spectator';
+    document.body.classList.add('spectator-view');
+  }
+
   // Questions einmalig laden; MC ohne markierte Lösung → offene Frage
   questionsCache = await StorageManager.loadQuestions();
   if (questionsCache && questionsCache.categories) GameModel.normalizePlayableQuestions(questionsCache.categories);
@@ -574,11 +580,27 @@ function renderBoard(gs) {
     h.className = 'category-header'; h.textContent = slot.displayName || '';
     board.appendChild(h);
   });
+  // Gleicher Fragenfilter wie auf dem Lehrkraft-Board (game.js applyQuestionFilter)
+  const qFilter = gs.meta?.settings?.questionFilter || 'all';
+  const filterQ = qs => qFilter === 'mc' ? qs.filter(q => q.type === 'mc')
+    : qFilter === 'open' ? qs.filter(q => q.type !== 'mc') : qs;
+
   diffs.forEach(diff => {
     slots.forEach((slot, si) => {
       const cell = document.createElement('div');
       cell.className = 'board-cell'; cell.dataset.diff = diff;
-      const isPlayed = GameModel.isCellPlayed(gs, slot, diff);
+      const allQ = filterQ(GameModel.getSlotQuestionsForDiff(gs, slot, diff));
+      if (!allQ.length) {
+        // Keine Frage in dieser Kategorie/Stufe → wie auf dem Lehrkraft-Board
+        // als leeres Feld markieren (nicht anwählbar)
+        cell.classList.add('cell-empty');
+        cell.title = 'Keine Frage in dieser Kategorie/Stufe';
+        const v = document.createElement('span'); v.className = 'cell-value'; v.textContent = '–';
+        cell.appendChild(v); board.appendChild(cell);
+        return;
+      }
+      const isPlayed = GameModel.isCellPlayed(gs, slot, diff)
+        || allQ.every(q => gs.session?.playedQuestions?.[q.id]);
       if (isPlayed) {
         cell.classList.add('played');
         const qs = GameModel.getSlotQuestionsForDiff(gs, slot, diff);

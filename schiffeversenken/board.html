@@ -229,6 +229,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/mc-utils.js"></script>
 </head>
 <body>
 
@@ -381,7 +382,7 @@ function showBQModal(lq, showAnswer) {
   const optsEl = document.getElementById('bq-opts');
   if (isMC) {
     optsEl.innerHTML = (q.options||[]).map((opt, i) => {
-      const cls = showAnswer && i === q.correctIndex ? 'bq-opt correct' : 'bq-opt';
+      const cls = showAnswer && mcCorrectSet(q).has(i) ? 'bq-opt correct' : 'bq-opt';
       return `<div class="${cls}">${String.fromCharCode(65+i)}) ${renderRichContent(opt)}</div>`;
     }).join('');
   } else {

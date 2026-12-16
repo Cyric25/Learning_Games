@@ -14,6 +14,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/mc-utils.js"></script>
 </head>
 <body>
 
@@ -238,12 +239,12 @@ function flattenQuestions(cats) {
     const hasQ  = (cat.questions || []).length > 0;
     const isLeaf = !subs.length;
     if (hasQ && isLeaf) {
-      cat.questions.forEach(q => result.push({ ...q, kategorieId: cat.id, kategorieName: cat.name }));
+      cat.questions.forEach(q => result.push({ ...mcNormalize(q), kategorieId: cat.id, kategorieName: cat.name }));
       return;
     }
     subs.forEach(s => walk(s, cat.id));
     if (hasQ && !isLeaf) {
-      cat.questions.forEach(q => result.push({ ...q, kategorieId: cat.id, kategorieName: cat.name }));
+      cat.questions.forEach(q => result.push({ ...mcNormalize(q), kategorieId: cat.id, kategorieName: cat.name }));
     }
   }
   cats.forEach(c => walk(c, null));
@@ -752,7 +753,7 @@ function showQuestionModal(lq) {
     opts.innerHTML = (lq.question.options||[]).map((opt, i) => {
       let cls = 'mc-option';
       if (lq.autoCorrect !== null && lq.autoCorrect !== undefined) {
-        if (i === lq.question.correctIndex) cls += ' correct';
+        if (mcCorrectSet(lq.question).has(i)) cls += ' correct';
         else if (i === lq.selectedMcIndex && !lq.autoCorrect) cls += ' wrong';
       }
       return `<div class="${cls}">${renderRichContent(opt)}</div>`;

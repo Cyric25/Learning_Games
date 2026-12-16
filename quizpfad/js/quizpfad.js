@@ -505,6 +505,7 @@ function convertRQtoQuizPfad(rqData) {
       }
 
       node.questions.forEach(q => {
+        q = mcNormalize(q); // MC ohne gültige Lösung → offen (keine ??0-Falle)
         const diff = q.difficulty || 100;
         const schwierigkeit = diff <= 200 ? 'leicht' : diff <= 300 ? 'mittel' : 'schwer';
         let typ, antworten, richtig, correctIndices = null;
@@ -512,7 +513,7 @@ function convertRQtoQuizPfad(rqData) {
         if (q.type === 'mc' && q.options && q.options.length > 0) {
           typ = 'multiple_choice';
           antworten = q.options.slice();
-          richtig = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
+          richtig = q.correctIndex;
           if (Array.isArray(q.correctIndices) && q.correctIndices.length > 0) correctIndices = q.correctIndices.slice();
         } else {
           typ = 'offen';
@@ -629,17 +630,26 @@ function calculateFieldCount(fragen, numTeams) {
   return Math.max(12, Math.min(60, Math.round(raw / COLS) * COLS));
 }
 
+// Jede Schwierigkeit mit mindestens einer Frage bleibt wählbar: Fragen
+// wiederholen sich erst, wenn alle Fragen dieser Schwierigkeit (in den
+// gewählten Kategorien) gespielt wurden — dann beginnt nur diese Stufe neu.
 function getAvailableDifficulties() {
   if (!activeFragenBank) return [];
   const avail = new Set();
-  activeFragenBank.fragen.filter(q => !usedQuestionIds.has(q.id)).forEach(q => avail.add(q.difficulty));
+  activeFragenBank.fragen.forEach(q => avail.add(q.difficulty));
   return [100, 200, 300, 400, 500].filter(d => avail.has(d));
 }
 
 function pickQuestionByDifficulty(difficulty) {
   if (!activeFragenBank) return null;
-  const pool = activeFragenBank.fragen.filter(q => q.difficulty === difficulty && !usedQuestionIds.has(q.id));
-  if (!pool.length) return null;
+  const all = activeFragenBank.fragen.filter(q => q.difficulty === difficulty);
+  if (!all.length) return null;
+  let pool = all.filter(q => !usedQuestionIds.has(q.id));
+  if (!pool.length) {
+    // Stufe erschöpft → nur diese Stufe zurücksetzen
+    all.forEach(q => usedQuestionIds.delete(q.id));
+    pool = all;
+  }
   const q = pool[Math.floor(Math.random() * pool.length)];
   usedQuestionIds.add(q.id);
   return q;
@@ -1310,15 +1320,8 @@ function nextTurn() {
   qpLiveQ = null;
   QpStorage.save(buildCurrentGameState());
 
-  // Check if all questions exhausted
-  if (getAvailableDifficulties().length === 0) {
-    setTimeout(() => {
-      if (!gameOver) {
-        const winner = teams.reduce((best, t, i) => t.position > teams[best].position ? i : best, 0);
-        showWinner(winner);
-      }
-    }, 500);
-  }
+  // Fragen gehen nicht aus: pickQuestionByDifficulty beginnt eine erschöpfte
+  // Schwierigkeitsstufe von vorne (keine Wiederholung vorher)
 }
 
 // ── takenTeams Management ────────────────────────────────────

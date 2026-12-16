@@ -202,6 +202,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/mc-utils.js"></script>
 </head>
 <body>
 
@@ -419,8 +420,8 @@
       if (!subs.length) {
         (cat.questions || []).forEach(q => {
           const diff = q.difficulty <= 200 ? 'leicht' : q.difficulty >= 400 ? 'schwer' : 'mittel';
-          out.push({ ...q, kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
-            type: q.type === 'mc' ? 'multiple_choice' : 'offen' });
+          out.push({ ...mcNormalize(q), kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
+            type: mcNormalize(q).type === 'mc' ? 'multiple_choice' : 'offen' });
         });
       } else {
         subs.forEach(s => walk(s, full));
@@ -956,7 +957,8 @@
     const cats=[...activeCategories];
     const used=soloState.usedQuestionIds;
     let pool=allQuestions.filter(q=>cats.includes(q.kategorieId)&&!used.has(q.id));
-    if (!pool.length) pool=allQuestions.filter(q=>cats.includes(q.kategorieId));
+    // Alle gespielt → von vorne (Zyklus neu starten statt Zufallswiederholung)
+    if (!pool.length) { used.clear(); pool=allQuestions.filter(q=>cats.includes(q.kategorieId)); }
     if (!pool.length) { resolveQuestionResult(false); return; }
     const q=pool[Math.floor(Math.random()*pool.length)];
     questionCtx.question=q;

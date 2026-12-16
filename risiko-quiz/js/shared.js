@@ -596,7 +596,10 @@ const GameModel = {
     const cat = (gameData.categories || []).find(c => c.id === slot.categoryId);
     if (!cat) return [];
     if (slot.type === 'category') {
-      return (cat.subcategories || []).flatMap(s => this._getAllQuestionsInNode(s, diff));
+      // Kategorie ohne Unterkategorien: Fragen direkt am Knoten (wie game.js)
+      const subs = cat.subcategories || [];
+      if (!subs.length) return this._getAllQuestionsInNode(cat, diff);
+      return subs.flatMap(s => this._getAllQuestionsInNode(s, diff));
     }
     const sub = (cat.subcategories || []).find(s => s.id === slot.subcategoryId);
     if (!sub) return [];

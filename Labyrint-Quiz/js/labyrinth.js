@@ -189,8 +189,8 @@ function convertRQtoLabyrinth(rqData) {
     if (!subs.length) {
       (cat.questions || []).forEach(q => {
         const diff = q.difficulty <= 200 ? 'leicht' : q.difficulty >= 400 ? 'schwer' : 'mittel';
-        fragen.push({ ...q, kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
-          type: q.type === 'mc' ? 'multiple_choice' : 'offen' });
+        fragen.push({ ...mcNormalize(q), kategorieId: cat.id, kategorieName: full, schwierigkeit: diff,
+          type: mcNormalize(q).type === 'mc' ? 'multiple_choice' : 'offen' });
       });
     } else {
       subs.forEach(s => walk(s, full));

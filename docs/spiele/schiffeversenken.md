@@ -54,6 +54,16 @@ True-Leaf-Regel.
 - **Solo:** `startSolo` setzt den Code auf null und speichert nicht auf den
   Server (sonst Müll-Spiel unter fremdem Code).
 - **XSS:** `color`/`emoji` bei der Deserialisierung geklemmt.
+- **`.hidden` in view.html:** generische Regel `.hidden{display:none!important}`
+  — vorher fehlte sie für `open-waiting`/`elim-banner`/`winner-banner`, sodass
+  „Beantworte die Frage mündlich…" unter den MC-Buttons und das Versenkt-Banner
+  dauerhaft sichtbar waren (MC wirkte „kaputt").
+- **Mehrfach-Richtige (`correctIndices`):** view.html und solo.html bieten
+  Auswahl + „✓ Auswahl bestätigen"; Wertung über `mcIsCorrect`, Fragen beim
+  Laden über `mcNormalize` (`js/mc-utils.js`). Vorher zählte nur die erste
+  richtige Option, MC ohne Lösung war immer „falsch".
+- **Keine Wiederholung:** `questionPlayCounts` im Spielstand — gewählt wird
+  immer aus den am wenigsten gespielten Fragen (erst alle einmal, dann neu).
 
 ## Wichtige Funktionen (`index.html` inline)
 

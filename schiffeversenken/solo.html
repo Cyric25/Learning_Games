@@ -95,6 +95,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
+  <script src="../js/mc-utils.js"></script>
 </head>
 <body>
 
@@ -358,9 +359,9 @@ function flattenQuestions(cats) {
   function walk(cat) {
     const subs = cat.subcategories || [];
     const hasQ = (cat.questions||[]).length > 0;
-    if (hasQ && !subs.length) { cat.questions.forEach(q => result.push({...q, kategorieId:cat.id, kategorieName:cat.name})); return; }
+    if (hasQ && !subs.length) { cat.questions.forEach(q => result.push({...mcNormalize(q), kategorieId:cat.id, kategorieName:cat.name})); return; }
     subs.forEach(s => walk(s));
-    if (hasQ && subs.length) cat.questions.forEach(q => result.push({...q, kategorieId:cat.id, kategorieName:cat.name}));
+    if (hasQ && subs.length) cat.questions.forEach(q => result.push({...mcNormalize(q), kategorieId:cat.id, kategorieName:cat.name}));
   }
   cats.forEach(c => walk(c));
   return result;
@@ -753,8 +754,12 @@ function showQuestion(coord) {
   const isMC = q.type === 'mc' || q.type === 'multiple_choice';
   const tb = document.getElementById('timer-bar-wrap'), tf = document.getElementById('timer-bar-fill');
   if (isMC) {
-    document.getElementById('modal-mc-options').innerHTML = (q.options||[])
-      .map((opt,i) => `<button class="mc-option" onclick="submitMC(${i})">${renderRichContent(opt)}</button>`).join('');
+    soloPending = new Set();
+    document.getElementById('modal-mc-options').innerHTML = mcIsMulti(q)
+      ? '<div class="mc-multi-hint">Mehrere Antworten richtig – alle auswählen und bestätigen.</div>' +
+        (q.options||[]).map((opt,i) => `<button class="mc-option" onclick="toggleSoloPending(${i}, this)">${renderRichContent(opt)}</button>`).join('') +
+        '<button class="mc-option mc-confirm" onclick="if(soloPending.size)submitMC([...soloPending])">✓ Auswahl bestätigen</button>'
+      : (q.options||[]).map((opt,i) => `<button class="mc-option" onclick="submitMC(${i})">${renderRichContent(opt)}</button>`).join('');
     if (mcTimerSec > 0) {
       tb.style.display = ''; tf.style.width = '100%'; let rem = mcTimerSec;
       if (mcTimerHandle) clearInterval(mcTimerHandle);
@@ -775,16 +780,28 @@ function showQuestion(coord) {
   modal.classList.remove('hidden');
 }
 
+let soloPending = new Set();
+function toggleSoloPending(i, btn) {
+  if (soloPending.has(i)) soloPending.delete(i); else soloPending.add(i);
+  btn.classList.toggle('pending', soloPending.has(i));
+}
+window.toggleSoloPending = toggleSoloPending;
+
+// selectedIdx: Zahl, Array (Mehrfachwahl) oder -1 (Zeit abgelaufen)
 function submitMC(selectedIdx) {
   if (mcTimerHandle) { clearInterval(mcTimerHandle); mcTimerHandle = null; }
   const q = document.getElementById('question-modal')._q;
   if (!q) return;
   document.getElementById('timer-bar-wrap').style.display = 'none';
-  const correct = selectedIdx !== -1 && selectedIdx === q.correctIndex;
+  const correct = selectedIdx !== -1 && mcIsCorrect(q, selectedIdx);
+  const chosen = new Set(Array.isArray(selectedIdx) ? selectedIdx : [selectedIdx]);
+  const cs = mcCorrectSet(q);
+  document.querySelectorAll('#modal-mc-options .mc-confirm, #modal-mc-options .mc-multi-hint').forEach(el => el.remove());
   document.querySelectorAll('#modal-mc-options .mc-option').forEach((btn,i) => {
     btn.onclick = null;
-    if (i === q.correctIndex) btn.classList.add('correct');
-    else if (i === selectedIdx && !correct) btn.classList.add('wrong');
+    btn.classList.remove('pending');
+    if (cs.has(i)) btn.classList.add('correct');
+    else if (chosen.has(i)) btn.classList.add('wrong');
     btn.style.cursor = 'default';
   });
   applyPlayerShot(correct, q);
