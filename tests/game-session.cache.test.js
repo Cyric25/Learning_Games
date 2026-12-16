@@ -120,4 +120,106 @@ module.exports = {
     assert.strictEqual(got.length, 0);
     sub.unsubscribe();
   },
+
+  // ── AP-5.fix1 (Review Phase 5, M1/G4) ─────────────────────────────────────
+  'cacheLoads M1: setup im Cache, running per SSE, dann SSE- und Poll-Fehler → kein Rueckfall auf setup': async () => {
+    const { env, core } = setup();
+    env.localStorage.setItem(KEY, JSON.stringify(GS({ status: 'setup', _rev: 1 })));   // erstes Laden vor dem Start
+    env.fetch.on('GET', '?f=game&code=AB12', { throw: true });
+    const got = [];
+    const sub = core.subscribe('AB12', gs => got.push(plain(gs)));
+    await env.flush();
+    env.lastEventSource().emitMessage(GS({ _rev: 2 }));
+    env.lastEventSource().emitMessage(GS({ _rev: 3 }));
+    assert.deepStrictEqual(cached(env), GS({ _rev: 3 }), 'SSE-Stand roh gespiegelt (vor sanitize, mit _rev)');
+    env.lastEventSource().emitError();
+    await env.flush();
+    await env.advance(5000);
+    assert.deepStrictEqual(got.map(g => [g.status, g._rev]), [['running', 2], ['running', 3]]);
+    sub.unsubscribe();
+  },
+
+  'cacheLoads M1: Guard uebersteht den Aussetzer; echter Reset waehrend des Aussetzers meldet danach ab': async () => {
+    for (const via of ['poll', 'sse']) {
+      const { env, core } = setup();
+      env.localStorage.setItem(KEY, JSON.stringify(GS({ status: 'setup', _rev: 1 })));
+      let res = { throw: true };
+      env.fetch.on('GET', '?f=game&code=AB12', () => res);
+      let kicks = 0;
+      const guard = env.ctx.sgCreateGuard({
+        isStarted: gs => gs.status !== 'setup', loginUrl: 'index.html', onKick: () => { kicks++; }, showMessage: () => {},
+      });
+      const seen = [];
+      const sub = core.subscribe('AB12', gs => seen.push(guard.check(gs)));
+      await env.flush();
+      env.lastEventSource().emitMessage(GS({ _rev: 2 }));
+      env.lastEventSource().emitError();
+      await env.advance(3000);
+      assert.deepStrictEqual(seen, ['started'], via);
+      assert.strictEqual(kicks, 0, via);
+
+      const reset = GS({ status: 'setup', resetCount: 1, takenTeams: [], _rev: 3 });   // Reset am Server
+      if (via === 'poll') { res = { body: reset }; await env.advance(1000); }
+      else { await env.advance(7000); env.lastEventSource().emitMessage(reset); }        // SSE nach sseRetryMs wieder da
+      assert.strictEqual(kicks, 1, via);
+      assert.strictEqual(seen[seen.length - 1], 'kicked', via);
+      assert.strictEqual(cached(env).resetCount, 1, via);
+      sub.unsubscribe();
+    }
+  },
+
+  'cacheLoads M1: SSE ohne meta / kaputt wird nicht gespiegelt, nach unsubscribe kein Schreiben': async () => {
+    const { env, core } = setup();
+    env.localStorage.setItem(KEY, JSON.stringify(GS()));
+    const got = [];
+    const sub = core.subscribe('AB12', gs => got.push(gs));
+    await env.flush();
+    const es = env.lastEventSource();
+    for (const raw of ['{}', 'null', '[]', '{kaputt', '']) es.emitMessage(raw);
+    assert.deepStrictEqual(cached(env), GS());
+    assert.strictEqual(got.length, 0);
+    const late = es.onmessage;
+    sub.unsubscribe();
+    late({ data: JSON.stringify(GS({ status: 'finished' })) });   // schon zugestelltes Ereignis
+    assert.deepStrictEqual(cached(env), GS());
+    assert.strictEqual(got.length, 0);
+  },
+
+  'ohne cacheLoads (Standard): SSE schreibt kein localStorage': async () => {
+    const { env, core } = setup({ cacheLoads: undefined });
+    const got = [];
+    const sub = core.subscribe('AB12', gs => got.push(gs));
+    await env.flush();
+    env.lastEventSource().emitMessage(GS());
+    assert.strictEqual(got.length, 1);
+    assert.strictEqual(env.localStorage.getItem(KEY), null);
+    sub.unsubscribe();
+  },
+
+  'cacheLoads G4: HTTP-Fehler (500) im Poll → Cache gilt, Fehlerantwort wird weder gemeldet noch gespiegelt': async () => {
+    const { env, core } = setup();
+    let res = { body: GS() };
+    env.fetch.on('GET', '?f=game&code=AB12', () => res);
+    const got = [];
+    const sub = core.subscribe('AB12', gs => got.push(plain(gs)));
+    await env.flush();
+    env.lastEventSource().emitError();
+    await env.flush();
+    assert.strictEqual(got.length, 1);
+
+    res = { status: 500, body: GS({ status: 'setup', _rev: 9 }) };   // Inhalt einer Fehlerantwort zaehlt nie
+    await env.advance(1000);
+    assert.strictEqual(got.length, 1);
+    assert.deepStrictEqual(cached(env), GS());
+
+    env.localStorage.setItem(KEY, JSON.stringify(GS({ status: 'paused' })));   // anderer Tab im selben Browser
+    await env.advance(1000);
+    assert.deepStrictEqual(got.map(g => g.status), ['running', 'paused']);
+
+    res = { body: GS({ _rev: 4 }) };                                 // Server wieder da
+    await env.advance(1000);
+    assert.strictEqual(got[2]._rev, 4);
+    assert.strictEqual(cached(env)._rev, 4);
+    sub.unsubscribe();
+  },
 };
