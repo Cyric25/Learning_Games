@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.fix1 in Arbeit)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.fix1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1390,7 +1390,7 @@ Statisch: 101/101, `node --check` aller fünf geänderten JS ok, Inline-Skripte 
 
 ### AP-3.fix1: Korrekturen aus Review Phase 3
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-3.rev
@@ -1416,10 +1416,10 @@ Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTe
 6. G2: Cache-Bust-Parameter der in Phase 3 geänderten Spielskripte erhöhen bzw. ergänzen.
 
 **Akzeptanzkriterien:**
-- [ ] Neue Tests zuerst rot committet, danach grün; bestehende Tests unverändert; `node tests/run-tests.js` grün.
-- [ ] Guard-Abschnitt byte-gleich zu `js/session-guard.js`.
-- [ ] Browser: Leiterspiel und QuizPfad – Beitritt in den ersten 30 s nach dem Laden der Schülerseite (Testserver mit SSE-Pufferung), Seat bleibt erhalten (≥ 60 s beobachtet); Kick und Reset funktionieren weiter.
-- [ ] G1–G4 umgesetzt oder begründet zurückgestellt; Datei-Map aktualisiert.
+- [x] Neue Tests zuerst rot committet (7d471f5), danach grün (8351d4e, 109/109); bestehende Tests unverändert bis auf die freigegebene Fixture-Korrektur (zwei Kick-Stände `_rev: 3`, Orchestrator-Entscheidung); `node tests/run-tests.js` grün.
+- [x] Guard-Abschnitt byte-gleich zu `js/session-guard.js`.
+- [x] Browser: Leiterspiel und QuizPfad – Beitritt in den ersten 30 s nach dem Laden der Schülerseite (Testserver mit SSE-Pufferung), Seat bleibt erhalten (≥ 60 s beobachtet); Kick und Reset funktionieren weiter.
+- [x] G1–G4 umgesetzt (G4: Anzeige in dice-order begründet zurückgestellt, Laden beim Wechsel umgesetzt); Datei-Map aktualisiert.
 
 **Tests:**
 - `node --check`, Inline-Skripte parsen, `node tests/run-tests.js`.
@@ -1433,6 +1433,17 @@ Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTe
 - **Fertige Implementierung (damals nicht committet), Patch:** `C:\tmp\ap3fix1-m1-impl.patch` (~15 Zeilen in `gsCreateTeamSeat`, Guard-Abschnitt unberührt): `seatRev` = `_rev` des Stands, der den eigenen Platz belegt (gesetzt in `claim` aus dem Mutate-Ergebnis, in `reconnect` aus dem übergebenen Stand; nur Zahlen > 0); `check` gibt bei fehlender eigener Id `'started'` zurück, wenn `seatRev` und `gs._rev` Zahlen sind und `gs._rev < seatRev`; sonst `'lost-seat'` wie bisher. `join`, `forget` (also auch `lost-seat`) und gescheitertes `reconnect` setzen `seatRev = null`. Stände ohne `_rev` und Offline-Stände (kein Server-`_rev`) verhalten sich unverändert; Kick (`release`) und Reset erzeugen auf dem Server eine höhere `_rev` bzw. greifen über den Guard.
 - **Optionaler `subscribe`-Rev-Dedup:** bewusst weggelassen – `api.php` setzt `_rev` beim Löschen + Neuanlegen desselben Codes zurück (neue Datei → `rev 1`), und lokale Stände (localStorage-Poll offline, Plain-Saves) tragen teils veraltete `_rev`; ein Dedup könnte echte Stände verwerfen.
 - **Für die Fortsetzung (AP-3.fix1 erneut bzw. AP-3.fix2):** nach Freigabe die zwei Fixture-Stellen ändern, Patch anwenden, dann G1–G4 und Browser-Nachweise wie im AP. Datei-Map nicht geändert (keine Produktivdatei geändert).
+
+---
+- **Abschluss nach Freigabe (Status ☑):** Die zwei Testvorgaben geändert, Patch angewendet. **Grün-Commit 8351d4e:** 109 bestanden, 0 fehlgeschlagen (101 + 8 neue). Guard-Abschnitt byte-gleich zu `js/session-guard.js` (geprüft per `includes` nach `\r`-Entfernung). Rev-Dedup in `subscribe` bleibt weggelassen (siehe oben). **G1–G4: Commit ba6078f.**
+  - **G1:** `gsCreateSelector({ storage: _qpCore })` in `quizpfad/js/quizpfad.js` und `storage: _bsCore` in `schiffeversenken/index.html`. Der Selector nutzt nur `setCode`/`getCode`/`generateCode`/`save`/`load`/`loadGamesRegistry`/`deleteGame`, die Signaturen sind gleich.
+  - **G2:** `?v=2` für `../js/game-session.js` auf allen 11 Seiten der vier migrierten Spiele (QuizPfad index/view/board, Labyrinth index/play/board, Leiterspiel index/view, Schiffeversenken index/view/board), weil der Kern geändert wurde. Dazu `quizpfad.js?v=2`, `labyrinth.js?v=4`, `play.js?v=2`, `leiterspiel.js?v=8`, Schiffeversenken `shared.js?v=2`. **Regel für Phase 4/5:** Bei jeder Kern-Änderung die `?v=` von `game-session.js` auf allen Einbindungsseiten erhöhen. Neu eingebundene Seiten bekommen gleich `?v=`.
+  - **G3:** Labyrinth `resetGameToSetup`-Rückfall: `_labCore.save(cur, { code, withTakenTeams: true })`.
+  - **G4:** Leiterspiel-Lehrkraft: neue Funktion `refreshTakenTeams()` (lädt `takenTeams` einmal per `LsStorage.load` und ruft `refreshTeamConn`). Sie wird beim Klick „Spiel starten" (dice-order → playing) aufgerufen. **Punkt/✕ schon in dice-order anzeigen** ist zurückgestellt: Die Startreihen-Liste (`renderDiceOrderList`) hat ein eigenes Markup und wird während der Würfelanimation neu gezeichnet. Ein Kick dort wäre ein Umbau. Außerdem abonniert die Lehrkraft in einem neuen Spiel während dice-order nicht (Bestand).
+- **Hinweise für AP-3.doc:** Den Vertrag `gsCreateTeamSeat` um die Rev-Grenze ergänzen (Kopfkommentar in `js/game-session.js`). Die Cache-Bust-Regel aus G2 in `docs/entwicklung.md` aufnehmen. G5–G7 aus AP-3.rev stehen noch aus (nur Doku bzw. späteres Sicherheits-AP).
+- **Hinweise für Phase 4/5:**
+  - **Risiko-Quiz (AP-5.3/5.4)** bekommt den Rev-Schutz automatisch, weil es `gsCreateTeamSeat` nutzt. Voraussetzung: Der Storage liefert `_rev` im `mutate`-Ergebnis und in den SSE-/Poll-Ständen. Bei `StorageManager` (M3, eigener Code) prüfen, dass `_rev` nicht gestrippt wird.
+  - **Roster (`gsCreateRoster`, AP-4.1)** hat dasselbe Muster: `isKicked(gs, id)` würde bei einem verspäteten Stand von vor dem eigenen `join` „gekickt" melden. Empfehlung: dieselbe Rev-Grenze (`_rev` des `join`-Mutate-Ergebnisses) mit eigenen Tests von Anfang an einbauen. Achtung: Die Roster-Spiele sind viewer-gefiltert. Der Filter in `api.php` gibt `_rev` mit durch (Feld wird nicht entfernt), bitte im AP verifizieren.
 
 ---
 
@@ -1941,7 +1952,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☑ | AP-3.5 | Commit 9e6b646; `selector` (`storage: _lsCore`, `bannerId:'ls-code-banner'`) + `seat` (`exclusive:false`, `savedKey:null`) |
 | AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☑ | AP-3.6 | Commit b0a5f3e; `seat` exklusiv (`ls_myteam_<CODE>`), Kick + Verbindungspunkt, Reset/Start mit `withTakenTeams` |
 | AP-3.rev | Review Phase 3 | opus | ☑ | AP-3.1–3.7 | 0 kritisch, M1 + G1–G7 → AP-3.fix1 |
-| AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ◐ | AP-3.rev | rot: 7d471f5; Freigabe Fixture `_rev:3` durch Orchestrator |
+| AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ☑ | AP-3.rev | Commits 8351d4e (M1, rot: 7d471f5), ba6078f (G1–G4); Plan 1a38da1, fc3ecb0; Fixture-Korrektur `_rev:3` freigegeben |
 | AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.fix1 | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
@@ -1986,6 +1997,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-3.7 | `node --check leiterspiel.js` ok; Inline-Skripte index 2/2, view 2/2 parsen; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=localhost-Tab), JS-Cache per `fetch(…,{cache:'reload'})` umgangen. **T7** Altstand OLD7 (laufend, ohne `takenTeams`, vor Sync angelegt): L öffnet unverändert, S1 Teamwahl ohne falschen Kick ✓; **T2** S1 wählt Gruppe 1 → Server `takenTeams` [0], S2 sieht „belegt“ (`.team-option.taken`, `.ts-taken`), L Punkt + ✕ (live, ~8 s) ✓; **T3** ✕ → Server [], S1 Meldung „Du wurdest vom Spielleiter getrennt…“ → Teamwahl, `ls_myteam_OLD7` weg ✓; **T5** Team wählen, Seite neu (`view.html?code=`) → direkt wieder Team im Spiel, Schlüssel `0` ✓; Würfeln + MC-Antwort vom Schülergerät → `takenTeams` [0] bleibt, `usedQuestionIds` [q-extra7], Zug weiter; Plain-Save der Lehrkraft lässt `takenTeams` stehen ✓; **T4** `confirmQuit`: Server `takenTeams` [], `resetCount` 1, phase setup; S1 und S2 landen auf der Code-Eingabe (`view.html` ohne Code), Schlüssel weg ✓; **T1** neues Spiel DDVJ (Liste, Registry, Badge), S1 „ab1“ → Fehlertext, „ddvj“ im Spielwähler → `view.html?code=`, „⏳ Warte auf den Spielstart…“ (S1 + S2); Start (dice-order) → Server `takenTeams` [] , Teamwahl live bei S1/S2 ✓; Teamwahl Gruppe 3: S1 gewinnt, S2 sieht „belegt“ (sequenziell); **Race** 3 parallele `claim` auf Team 4 (drei Sitze, ein Tab) → genau einer gewinnt, Server [2,3] ✓; **T8** DDVJ löschen → Registry/localStorage/Datei weg ✓; **T6** Node-Static-Server 127.0.0.1:8097 ohne PHP (danach per Port-Prozess gestoppt): Spiel erstellen → Seite neu → in Liste (`ls_gs_`), Löschen ✓. Phasen-Smoke: Spielwähler/Beitrittsseiten QuizPfad, Labyrinth, Schiffeversenken laden (Karten sichtbar, `gsCreateTeamSeat` vorhanden); Vollmatrix dort nicht wiederholt (Dateien unverändert). Konsole: keine JS-Fehler (nur 409-CAS, 404 `api.php` im Offline-Test) | bestanden (Phasen-Integration nur Smoke) | Sonnet-Agent |
 | 2026-12-16 | AP-3.rev | Review nur lesend; 101/101; `node --check` + Inline-Parse aller geänderten Dateien; Browser-Kurzmatrix QuizPfad/Labyrinth/Leiterspiel/Schiffeversenken (Beitritt, belegt, Kick, Reset, Zug danach rc stabil, Löschen) | bestanden (0 kritisch, M1 → AP-3.fix1) | Opus-Agent |
 | 2026-12-16 | AP-3.fix1 | `node --check` teamseat-Test ok; rot (7d471f5): 106 bestanden, 3 fehlgeschlagen (M1 a, b2, e); mit Implementierung (Patch `C:\tmp\ap3fix1-m1-impl.patch`) 107/2 – zwei BESTEHENDE Tests (Kick-Stand `GAME({takenTeams:[0]})` mit Fixture-`_rev 1`) widersprechen Vorgehen 1a; Gegenprobe mit diesen zwei Stellen auf `_rev: 3` (Testkopie außerhalb des Repos) 109/0. Implementierung zurückgenommen, G1–G4 und Browser nicht durchgeführt | blockiert (✗) | Opus-Agent |
+| 2026-12-16 | AP-3.fix1 (Abschluss) | Nach Freigabe: `node --check` game-session.js, quizpfad.js, labyrinth.js, leiterspiel.js ok; Inline-Skripte aller 11 geänderten HTML parsen (QuizPfad 3/3, 2/2, 2/2; Labyrinth 2/2, 0/0, 1/1; Leiterspiel 2/2, 2/2; Schiffeversenken 3/3, 2/2, 2/2); grün (8351d4e) `node tests/run-tests.js` 109/109; Guard byte-gleich. Testserver nach Sync (L=localhost, S1=127.0.0.1, JS-Cache per `fetch(…,{cache:'reload'})` + neue `?v=`): **M1 Leiterspiel** JT5E: Schülerseite neu geladen, nach ~2 s Gruppe 1 gewählt, 72 s beobachtet → `ls_myteam_JT5E`=0 durchgehend, Server `takenTeams` [0], Warte-Screen; gezielter Aufruf `seat.check` mit Altstand (`_rev` 2 < 3, ohne eigene Id) → `started`, Sitz bleibt; **G4** Startreihe gewürfelt, „Spiel starten“ → `takenTeams` [] → [0], Punkt + ✕ nach < 1 s (vorher erst mit SSE-Stand); **T5** F5 → direkt `screen-game`, Team 0; **T3** ✕ → Server [] (rev 5), S1 nach 16 s Meldung → Teamwahl, Schlüssel weg; **T4** `confirmQuit` → Server setup, [] , rc 1; S1 → `view.html` ohne Code, Schlüssel weg. **M1 QuizPfad** YGUY: neu geladen, sofort Team 1 gewählt, 64 s beobachtet → `qp_myteam_YGUY`=0, `screen-game` durchgehend; L Punkt + ✕; **T5** F5 → direkt Team; **T3** ✕ → Server [] , S1 nach 18 s Teamwahl, Schlüssel weg; **T4** Reset (`startGame` auf laufendem Spiel) → Server [] , rc 2; S1 → `view.html` Code-Eingabe. **G1** QuizPfad + Schiffeversenken (Live-Skript mit Kern-Objekt geprüft): Spiel erstellen, in Liste, `_gsEnter` (Screen, Banner, `?code=`), Löschen → Liste/Registry/localStorage ohne Eintrag. **Labyrinth** Y47Y: Reset (`resetGameToSetup`) leert `takenTeams` [0,1] → [] (rc 1); **G3** gezielt mit `GameSync.mutate`→`null`: Rückfall-Save → Server `takenTeams` [] , phase setup, rc 2. Testspiele JT5E, YGUY, Y47Y, DARU, CLUR gelöscht, Schlüssel entfernt. Konsole: keine JS-Fehler (nur 409-CAS) | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
