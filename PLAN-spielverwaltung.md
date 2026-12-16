@@ -1,0 +1,1632 @@
+# Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
+
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16_
+
+> **Status des Plans: ENTWURF – wartet auf Freigabe durch den Betreiber.**
+> Vor dem Start von AP-1.1 müssen die Entscheidungen in Abschnitt 4.0
+> (E1–E6) bestätigt oder geändert sein. Solange dort „offen" steht, darf
+> kein AP begonnen werden.
+
+## 0. Anweisungen für den ausführenden Agenten
+
+Du arbeitest nach diesem Plan. Er ist die einzige Wahrheitsquelle – du hast
+keinen Zugriff auf das Gespräch, in dem er entstand. Halte dich an diese Regeln:
+
+**Rollen und Modelle:**
+A. Wird die Abarbeitung von einem Orchestrator koordiniert (Opus), gilt:
+   Der Orchestrator delegiert APs an Subagenten und implementiert NIEMALS
+   selbst. Er gibt jedem Subagenten dessen AP-Text plus die Abschnitte
+   0–5 dieses Plans als Kontext (Abschnitt 4 enthält die technische
+   Spezifikation, auf die die APs verweisen), prüft jede Rückmeldung gegen
+   die Akzeptanzkriterien des APs, bevor er abhängige APs freigibt, und
+   pflegt die Statustabelle. Subagenten werden **AP für AP** beauftragt
+   (nach jedem AP anhalten und berichten lassen), nie eine ganze Phase am
+   Stück.
+B. Jedes AP nennt sein Ausführungsmodell (**Modell:** sonnet | opus).
+   Subagenten mit genau diesem Modell starten.
+C. Unabhängige APs derselben Phase (keine gemeinsamen Abhängigkeiten,
+   disjunkte Dateien) dürfen parallel in getrennten Git-Worktrees laufen.
+   APs, die dieselben Dateien ändern, nie parallel ausführen. Alle APs, die
+   `js/game-session.js` ändern, sind sequenziell.
+D. **Fortschrittsmeldung (Vorgabe des Betreibers):** Bei jedem Start eines
+   APs meldet der Orchestrator im Chat in genau dieser Form:
+   ```
+   Phase <N> – AP-<N.x> (<Kurztitel>) läuft / <k> APs offen
+   Noch zu machen:
+   - Phase <N+1> – <Titel>
+   - Phase <N+2> – <Titel>
+   ```
+
+**Arbeitsweise:**
+1. Bearbeite genau EIN Arbeitspaket (AP) pro Auftrag.
+2. Prüfe vor Beginn die Abhängigkeiten deines APs in der Statustabelle
+   (Abschnitt 8). Sind sie nicht ☑, brich ab und melde das.
+3. Setze deinen AP-Status auf ◐ (in Arbeit), bevor du beginnst.
+4. Bleibe strikt im Scope des APs. Fällt dir Verbesserungspotenzial außerhalb
+   auf, notiere es in der Übergabenotiz – setze es nicht um.
+5. Beachte die Nicht-Ziele (Abschnitt 2) und Constraints (Abschnitt 3).
+6. Zeilennummern in diesem Plan sind Näherungen vom 2026-12-16. Suche immer
+   per Grep nach dem genannten Funktions-, Objekt- oder Variablennamen.
+7. **Verhaltensgleichheit ist das oberste Ziel jeder Migration.** Ein
+   Migrations-AP ersetzt duplizierten Code durch den Kern, ändert aber
+   kein für Lehrkraft oder Schüler sichtbares Verhalten, kein
+   localStorage-Schlüsselformat, keinen API-Aufruf und kein Feld im
+   Spielstand – außer das AP sagt ausdrücklich etwas anderes.
+
+**Tests (Pflicht, ein AP ohne bestandene Tests ist nicht fertig):**
+8. Nach Abschluss: alle Akzeptanzkriterien einzeln nachweisen + die im AP
+   definierten Tests durchführen. Immer zusätzlich: `node --check` für jede
+   geänderte `.js`-Datei; bei geänderten HTML-Dateien jeden `<script>`-Block
+   ohne `src` extrahieren und mit `new Function(src)` in Node parsen
+   (Wegwerf-Skript im Temp-Ordner, nicht im Repo); `php -l api.php`, falls
+   `api.php` doch geändert wurde (sollte in keinem AP nötig sein).
+9. Sieht das AP TDD vor: Tests zuerst schreiben, Fehlschlag bestätigen,
+   rote Tests committen, dann implementieren bis grün. **Tests niemals
+   abändern, damit sie bestehen.** Hältst du einen Test für inhaltlich
+   falsch, dokumentiere das in der Übergabenotiz und stoppe.
+10. Die Kern-Tests laufen mit `node tests/run-tests.js` (ab AP-1.1). Sie
+    müssen nach JEDEM AP ab Phase 1 vollständig grün sein.
+11. Browser-Klickpfade laufen auf dem lokalen Testserver (Abschnitt 3) mit
+    **mindestens zwei Browser-Kontexten** (z. B. normales Fenster =
+    Lehrkraft, privates Fenster = Schülergerät), damit getrennte
+    localStorage-Bereiche entstehen. Die Browser-Konsole muss frei von
+    Fehlern bleiben.
+12. Ergebnis ins Testprotokoll (Abschnitt 9) eintragen.
+13. Erst dann Status auf ☑. Bei Fehlschlag: Status ✗ (blockiert), Ursache in
+    die Übergabenotiz, nicht mit abhängigen APs weitermachen.
+14. Nach dem letzten Implementierungs-AP einer Phase zusätzlich:
+    Integrationstest der Phase + Regressionscheck aller vorherigen Phasen
+    (deren „lauffähiger Endzustand" muss weiterhin funktionieren; bei den
+    Migrationsphasen heißt das: die Standard-Testmatrix aus Abschnitt 4.7
+    für jedes bereits migrierte Spiel im Kurzdurchlauf T1, T3, T5).
+    Eintrag ins Testprotokoll.
+15. Danach folgt das Review-AP (`AP-<N>.rev`): frischer Agent, der KEINES
+    der APs dieser Phase implementiert hat, ausschließlich lesend. Kritische
+    Befunde führen zu Korrektur-APs (Regel 21).
+
+**Übergabe:**
+16. Fülle die Übergabenotiz deines APs aus: was geändert wurde, getroffene
+    Entscheidungen, was für Folge-APs relevant ist.
+17. Hat dein AP Dateien angelegt, verschoben oder wesentlich geändert:
+    aktualisiere deren Einträge in der Datei-Map (Pfad in Abschnitt 10).
+    Die Projektdokumentation unter `docs/` und `CLAUDE.md` werden im
+    `AP-<N>.doc` nachgezogen.
+18. Aktualisiere „Letzte Aktualisierung" im Dateikopf.
+19. Git: Commit-Messages auf Deutsch mit AP-ID, z. B.
+    `AP-1.3: Storage-Fabrik gsCreateStorage`. Jede Message endet mit der
+    Zeile `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+    Branch-Modell siehe Abschnitt 3 („Git-Strategie"). Nach jedem AP den
+    Phasen-Branch pushen. **Nie direkt auf `main` committen und kein ZIP
+    auf Phasen-Branches erzeugen** – Merge nach `main` und ZIP erst im
+    Abschluss der Phase (nach `AP-<N>.doc`, durch den Orchestrator).
+20. Commit nur der Dateien, die dein AP geändert hat. Kein `git stash`,
+    kein `reset`, kein Branch-Wechsel außer dem in Abschnitt 3 beschriebenen.
+
+**Umplanung:**
+21. Trägt der Plan nicht (Review-Befunde, blockierte APs, falsche
+    Annahmen), werden Korrektur-APs ergänzt (`AP-<N>.fix1`, …) und in
+    Statustabelle und Testprotokoll aufgenommen. Bestehende APs und
+    Übergabenotizen werden nie gelöscht, nur ergänzt.
+
+## 1. Projektziel
+
+Alle Multi-Device-Spiele (Risiko-Quiz, QuizPfad, Leiterspiel, Labyrinth,
+Schiffeversenken, Just One, Insider, Hochstapler) nutzen für Spielverwaltung
+und Anmeldung **ein gemeinsames Modul `js/game-session.js`** – analog zur
+zentralen Fragendatenbank: eine Storage-Fabrik (Code, save/load, CAS-`mutate`,
+Registry, SSE/Polling, localStorage-Fallback), ein Spielwähler-Baustein
+(Spielliste, Neues Spiel, Beitreten, Löschen, Code-Badge), ein Team-Beitritts-
+Baustein (exklusive Teamwahl, Kick, Kick-Erkennung, Reconnect, Anbindung an
+`js/session-guard.js`) und ein Roster-Baustein (offenes Spieler-Roster).
+Die heute 12 Kopien der Storage-Objekte schrumpfen auf je eine kurze
+Konfiguration pro Spiel; Spielstände, API-Endpunkte und das sichtbare
+Verhalten bleiben unverändert.
+
+## 2. Nicht-Ziele
+
+- **Keine Änderung am Datenformat der Spielstände** (`data/games/<spiel>/<CODE>.json`,
+  `schiffeversenken/data/games/…`, `index.json`-Registries). Keine Migration,
+  keine Feldumbenennung.
+- **Keine Änderung an `api.php`** und an keinem `…-game`/`…-games`/`…-sse`-Endpunkt.
+  Der Server ist heute schon generisch (`$gameDirs`, `gameEndpoint()`,
+  `sseStream()`, `$gameFilters`, `$gameProtectedFields`) – der Umbau betrifft
+  nur die Clients.
+- **Keine Änderung der localStorage-Schlüssel** (`rq_…`, `qp_gs_`, `ls_gs_`,
+  `lab_`, `bs_gs_`, `jo_gs_`, `in_gs_`, `hs_gs_`, `qp_myteam_`, `lab_myteam_`,
+  `bs_myteam_`, `jo_playerId_`, `in_playerId_`, `hs_playerId_`, `spiele_theme`,
+  `spiele_lp_mode`) – laufende Spiele und gespeicherte Teamwahlen müssen den
+  Umbau überleben.
+- **Codenames** (action-basiert, eigenes `apiGet`/`apiPost`, PIN statt Code)
+  wird nicht migriert.
+- **Escape Room, Memory, Stadt Land Fluss, Lernkarten, Labyrinth-Solo,
+  Leiterspiel-Solo** (kein Multi-Device-Sync) werden nicht angefasst.
+- **Keine Spiellogik-Änderungen** (Rundenablauf, Wertung, Fragenauswahl,
+  `usedQuestionIds`-Logik, Rich-Content, MC-Auswertung).
+- **Kein neues Spielwähler-Design.** `css/spielwaehler.css` und das kanonische
+  Markup (CLAUDE.md → „Einheitlicher Spielwähler-Look") bleiben, wie sie sind.
+- **Keine neuen Abhängigkeiten**, kein Build-System, keine ES-Module
+  (`<script src>` mit globalen Funktionen, wie `js/session-guard.js`).
+- **Das Vorhaben `PLAN-datenbank.md`** (Inhalte in MySQL) wird nicht berührt;
+  es klammert Live-Spielstände ausdrücklich aus – beide Pläne sind disjunkt.
+- Bekannte Fehler außerhalb von Spielverwaltung/Anmeldung werden nicht
+  behoben, nur in Übergabenotizen vermerkt.
+
+## 3. Kontext & Constraints
+
+- **Projekt:** Interaktive Unterrichtsspiele, reines HTML/CSS/JS ohne Build und
+  ohne Framework, ein zentrales `api.php` (~770 Zeilen). Verbindliche
+  Kurzreferenz: `CLAUDE.md`; ausführliche Doku: `docs/` (Einstieg
+  `docs/README.md`; Sync/Storage: `docs/architektur.md` §5–7,
+  `docs/api-referenz.md`; Entwicklung: `docs/entwicklung.md`).
+- **Umgebung live:** Shared Hosting All-Inkl, Apache + PHP 8.x, kein SSH.
+  Spiele müssen zusätzlich per `file://` (ohne Server, localStorage-Fallback)
+  laufen.
+- **Testumgebung:** lokaler All-Inkl-Nachbau unter `C:\allinkl-testserver`
+  (Start `start-server.cmd`, Stopp `stop-server.cmd`). Webroot
+  `C:\allinkl-testserver\www\htdocs\w0000001` enthält fremde Projekte – nur
+  den Unterordner `spiele-test\` benutzen. URL:
+  `http://localhost:8080/spiele-test/`. Das Repo wird mit
+  `tools/sync-testserver.ps1` dorthin gespiegelt (Skript entsteht in AP-1.1,
+  falls es noch nicht existiert). Offline-Test: Seite direkt per `file:///…`
+  aus dem Repo öffnen.
+- **Node.js** (für `node --check` und `node tests/run-tests.js`) ist auf dem
+  Entwicklungsrechner vorhanden; die Tests nutzen nur Node-Bordmittel
+  (`assert`, `vm`), keine npm-Pakete.
+- **Bestehende Konventionen (verbindlich):** UI und Kommentare deutsch; knappe
+  Kommentare; bestehenden Stil je Datei übernehmen; **öffentliche Funktions-
+  und Objektnamen nicht umbenennen** (hängen an inline `onclick` und an
+  anderen Dateien: `createNewGame`, `joinAsStudent`, `_gsEnter`, `_gsDelete`,
+  `kickTeam`, `showCodeBanner`, `StorageManager`, `QpStorage`, `LsStorage`,
+  `BsStorage`, `GameSync`, `BoardSync`, `JoStorage`, `InStorage`, `HsStorage`);
+  IIFE-Scope-Regel (CLAUDE.md → „Kritisches Muster: IIFE-Scope"): alles, was
+  aus `onclick` erreichbar sein muss, ist eine top-level Function Declaration
+  oder ein expliziter `window.`-Export; Admin-Token `X-Admin-Key: LP-Spiele-2026`
+  bei DELETE unverändert.
+- **Einbindung gemeinsamer Skripte:** wie `js/session-guard.js` per
+  `<script src="../js/game-session.js"></script>` VOR dem spielspezifischen
+  Skript; `js/session-guard.js` vor `js/game-session.js`.
+- **Hinweis Auto-Commit:** In der Arbeitsumgebung des Betreibers committet und
+  pusht ein Stop-Hook nach jedem Agenten-Turn automatisch („Auto: Spiele
+  aktualisiert") – auf dem gerade ausgecheckten Branch. Deshalb vor jedem AP
+  prüfen, dass der Phasen-Branch ausgecheckt ist, und am Ende des APs selbst
+  einen sauberen AP-Commit machen.
+- **Git-Strategie:** Pro Phase ein Branch `sv-phase-<N>` von `main`. Merge
+  nach `main` erst nach Integrationstest UND Review UND Doku der Phase (jede
+  Phase hinterlässt ein lauffähiges Spieleset, deshalb sind Zwischen-Merges
+  gewollt: der Betreiber kann nach jeder Phase live gehen). Nach dem Merge
+  erzeugt der Orchestrator das ZIP mit
+  `powershell -ExecutionPolicy Bypass -File "<Repo>/create-zip.ps1"` und
+  nennt es im Chat.
+- **Remote-Repository:** https://github.com/Cyric25/Learning_Games (bereits verbunden).
+
+## 4. Architekturentscheidungen und technische Spezifikation
+
+### 4.0 Entscheidungen des Betreibers (vor Start bestätigen)
+
+| Nr | Frage | Vorschlag (Default) | Status |
+|---|---|---|---|
+| E1 | Plan-Dateiname: `PLAN-spielverwaltung.md` (Konvention neben `PLAN-datenbank.md`) statt `PLAN.md`? | ja | offen |
+| E2 | Risiko-Quiz und Leiterspiel haben heute **keinen exklusiven Team-Beitritt** (mehrere Geräte können dasselbe Team wählen, keine gespeicherte Teamwahl, kein Kick). Bei der Migration so lassen (`exclusive:false`) oder vereinheitlichen (exklusiv + Kick + Reconnect wie QuizPfad)? | So lassen; Vereinheitlichung als optionale APs AP-3.7 / AP-5.4 (nur nach ausdrücklichem Ja) | offen |
+| E3 | Kern-Tests als Node-Skripte im Repo unter `tests/` (vom ZIP ausgeschlossen) | ja | offen |
+| E4 | `js/session-guard.js` bleibt eigene Datei (bereits in 10 Seiten eingebunden); `game-session.js` nutzt es, wenn geladen | ja | offen |
+| E5 | Reihenfolge: Pilot Schiffeversenken → QuizPfad/Labyrinth/Leiterspiel → Just One/Insider/Hochstapler → Risiko-Quiz zuletzt (Master) | ja | offen |
+| E6 | `_templates/spielverwaltung/XxxStorage.js` und `game-manager.js` werden am Ende durch eine Konfigurations-Vorlage für `game-session.js` ersetzt (alte Vorlagen gelöscht) | ja | offen |
+
+### 4.1 Bestandsaufnahme (Stand 2026-12-16)
+
+| Spiel | Objekt | API-Prefix | LS-Spielstand | Kopien (Datei:Zeile ca.) | Besonderheiten |
+|---|---|---|---|---|---|
+| Risiko-Quiz | `StorageManager` | `''` | `rq_gamestate_<CODE>` (via `_LS_GS` + `_gsKey()`) | `risiko-quiz/js/shared.js:7` (1 Kopie, ~240 Z.) | verwaltet zusätzlich die Fragen-DB (`loadQuestions`/`saveQuestions`), Methodennamen `loadGameStateByCode`/`saveGameStateByCode`/`subscribeGameState`/`setGameCode`; `mutate(fn)`; strippt `categories` beim Speichern; kein exklusiver Beitritt |
+| QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | `quizpfad/js/quizpfad.js:11`, `quizpfad/view.html:221`, `quizpfad/board.html:272` | `_ser/_deser` (`usedQuestionIds` als Set); `save(gs, {withTakenTeams})`; `mutate(code, fn)`; exklusiver Beitritt `qp_myteam_` |
+| Leiterspiel | `LsStorage` | `ls-` | `ls_gs_` | `Leiterspiel-quiz/js/leiterspiel.js:16`, `Leiterspiel-quiz/view.html:380` | `_ser/_deser` + Emoji-Klemmung; **kein `mutate`**, kein exklusiver Beitritt, Teamwahl nur im Speicher (`myTeamIdx`) |
+| Labyrinth | `GameSync` / `BoardSync` | `labyrinth-` | `lab_` | `Labyrint-Quiz/js/labyrinth.js:11`, `Labyrint-Quiz/js/play.js:16`, `Labyrint-Quiz/board.html:~202` (`BoardSync`) | Signaturen **code-first**: `save(code, state)`, `mutate(code, fn)`; `hasServer()` nur per Protokoll; `_url()` berechnet API-Pfad aus `location.pathname`; Subscription am Objekt (`unsubscribe()`), SSE-Retry nach 2 s; `_san` (color/emoji/symbolIcon); exklusiver Beitritt `lab_myteam_` |
+| Schiffeversenken | `BsStorage` | `bs-` | `bs_gs_` | `schiffeversenken/js/shared.js:16` (1 Kopie, von index/view/board genutzt) | `_ser/_deser`; Poll **500 ms** (schnelle Client-Sync); Spielstände unter `schiffeversenken/data/games/`; exklusiver Beitritt `bs_myteam_` |
+| Just One | `JoStorage` | `jo-` | `jo_gs_` | `just-one/js/shared.js:4` | **viewer-gefiltert** (`setViewerId` → `&playerId=`); `_sanitizeState` (Namen klemmen, `clues: [] → {}`); `mutate(fn)` mit Abbruch per `return false`; offenes Roster `jo_playerId_` |
+| Insider | `InStorage` | `in-` | `in_gs_` | `insider/js/shared.js:6` (Duplikat von `JoStorage`) | wie Just One; Server schützt `secretWord`/`insiderId` |
+| Hochstapler | `HsStorage` | `hs-` | `hs_gs_` | `hochstapler/js/shared.js:6` (Duplikat von `JoStorage`) | wie Just One; Server schützt `secretWord`/`impostorIds` |
+
+Weitere Duplikate: Spielwähler-Funktionen (`showGameSelector`, `createNewGame`,
+`_gsEnter`, `_gsDelete`, `joinAsStudent`, `showCodeBanner`) in jedem
+Lehrkraft-Skript (`quizpfad/js/quizpfad.js`, `Leiterspiel-quiz/js/leiterspiel.js`,
+`Labyrint-Quiz/js/labyrinth.js`, `schiffeversenken/index.html`,
+`just-one/js/game.js`, `insider/js/game.js`, `hochstapler/js/game.js`,
+`risiko-quiz/js/admin.js`); Team-Beitritt/Kick (`selectTeam`, `showTeamSelect`,
+`handleKicked`, `kickTeam`) in QuizPfad, Labyrinth, Schiffeversenken.
+
+Bereits zentral: `css/spielwaehler.css`, `js/session-guard.js`
+(`sgCreateGuard`, `sgMarkReset`), `js/mc-utils.js`, `js/rich-content.js`,
+`js/lp-gate.js`.
+
+### 4.1a Entscheidungen
+
+| Entscheidung | Begründung | Verworfene Alternative |
+|---|---|---|
+| Eine Datei `js/game-session.js` mit vier Fabriken (`gsCreateStorage`, `gsCreateSelector`, `gsCreateTeamSeat`, `gsCreateRoster`), globale Funktionen mit Präfix `gs` | passt zum Muster von `session-guard.js` (`sg…`) und `mc-utils.js` (`mc…`); ein `<script src>` pro Seite | mehrere Dateien: mehr Einbindungsfehler; ES-Module: brechen `file://` |
+| **Fabrik + dünner Kompatibilitäts-Wrapper pro Spiel**: jedes Spiel behält sein Objekt (`QpStorage`, `GameSync`, …) mit den heutigen Methodennamen und Signaturen; intern ruft es den Kern | hunderte Aufrufstellen bleiben unverändert → kleine, prüfbare Diffs; Risiko-Quiz kann seine Fragen-Methoden behalten | alle Aufrufstellen auf neue API umschreiben: großes Regressionsrisiko ohne Nutzen |
+| Spielspezifisches bleibt als **Hook** im Spiel (`serialize`, `deserialize`, `sanitize`) | `usedQuestionIds`-Set, XSS-Klemmung, `clues`-Fix, `categories`-Strip sind fachlich je Spiel verschieden | generische Klemmung im Kern: würde Felder anderer Spiele kaputtklemmen |
+| Kern schreibt **dieselben** API-URLs und localStorage-Schlüssel wie heute (konfiguriert, nicht abgeleitet) | Nicht-Ziel „keine Formatänderung"; laufende Spiele überleben das Update | einheitliche neue Schlüssel: würde gespeicherte Spiele/Teamwahlen verwaisen lassen |
+| Server unverändert | `api.php` ist bereits generisch über `$gameDirs` | – |
+| Kern-Tests in Node mit Attrappen für `fetch`, `localStorage`, `EventSource`, `location` | Storage-Verhalten (409-Retry, takenTeams-Strip, Fallbacks) ist im Browser schwer reproduzierbar, in Node deterministisch | nur manuelle Browser-Tests: Regressionen bei 8 Spielen fallen zu spät auf |
+| Migration Spiel für Spiel, jede Phase einzeln nach `main` mergebar | jederzeit lauffähiger Stand, Live-Gang nach jeder Phase möglich | Big Bang: ein Fehler legt alle Spiele lahm |
+
+### 4.2 `gsCreateStorage(cfg)` – Storage-Fabrik
+
+```js
+const core = gsCreateStorage({
+  apiPrefix:   'qp-',              // Pflicht; '' = Risiko-Quiz
+  lsKey:       code => 'qp_gs_' + code,   // Pflicht; exakt heutiger Schlüssel
+  lsScanPrefix:'qp_gs_',           // für Registry-Fallback (Präfix aller Spielstände)
+  apiBase:     '../api.php',       // String oder Funktion () => String (Labyrinth: aus location.pathname)
+  serverCheck: 'head',             // 'head' = HEAD ?f=<prefix>game&code=PING (2 s Timeout) | 'protocol' = nur file:-Prüfung
+  serialize:   gs => gs,           // vor JSON.stringify (z. B. Set → Array, categories entfernen)
+  deserialize: d => d,             // nach JSON.parse (z. B. Array → Set)
+  sanitize:    d => d,             // XSS-/Strukturklemmung, nach deserialize, bei JEDEM eingehenden Stand
+  viewerFilter:false,              // true → setViewerId() hängt &playerId=… an GET/SSE/mutate
+  stripTakenTeams: true,           // Plain-Save sendet takenTeams NICHT (Server merged)
+  pollMs:      1000,               // Polling-Intervall nach SSE-Fehler (Schiffeversenken: 500)
+  sseRetryMs:  10000,              // nach SSE-Fehler: so lange pollen, dann SSE erneut (Labyrinth heute 2000)
+  defaultTitle:'QuizPfad'          // Titel im localStorage-Registry-Fallback
+});
+```
+
+Methoden (alle `code`-Parameter werden zu Großbuchstaben normalisiert; fehlt
+`code`, gilt der mit `setCode` gesetzte):
+
+| Methode | Verhalten (muss exakt dem heutigen entsprechen) |
+|---|---|
+| `setCode(c)` / `getCode()` | aktiver Code (Großbuchstaben) oder `null` |
+| `setViewerId(id)` | nur bei `viewerFilter:true` wirksam |
+| `generateCode()` | 4 Zeichen aus `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` |
+| `checkServer()` → `Promise<bool>` | Ergebnis gecacht; `file:` → immer `false` |
+| `save(gs, {code, withTakenTeams})` → `Promise<{ok,rev}|null>` | schreibt `serialize(gs)` VOLL in localStorage; bei Server POST `?f=<prefix>game&code=…` ohne `takenTeams` (außer `withTakenTeams:true` oder `stripTakenTeams:false`); Code vor dem ersten `await` binden; Netzfehler schlucken |
+| `load(code)` → `Promise<state|null>` | Server-GET (mit `&playerId` bei Filter); nur Stände mit `meta` gelten; sonst localStorage; immer `sanitize(deserialize(d))` |
+| `mutate(fn, {code, tries=6})` → `Promise<state|null>` | lädt, `draft = deepCopy`; `fn(draft) === false` → `null`; offline → localStorage + `draft`; online POST mit `_baseRev = state._rev||0`, **mit** `takenTeams`; 409 → Body als neuen Stand (sanitized) und neu versuchen; OK → `draft._rev = rev`, localStorage schreiben, Ergebnis sanitized zurück; sonst `null` |
+| `loadGamesRegistry()` → `Promise<{CODE:{title,status,updatedAt}}>` | Server `?f=<prefix>games`; Fallback: localStorage-Scan über `lsScanPrefix` (`title = meta.title || defaultTitle`, `status = phase || 'setup'`, `updatedAt = meta.createdAt || ''`) |
+| `deleteGame(code)` | localStorage-Eintrag löschen; Server DELETE mit Header `X-Admin-Key: LP-Spiele-2026` |
+| `subscribe(code, cb)` → `{unsubscribe()}` | Server: SSE `?f=<prefix>sse&code=…`; Event `reconnect` → 500 ms später neu; Fehler → Polling `pollMs`, nach `sseRetryMs` SSE erneut; ohne Server: localStorage-Poll 500 ms; **`cb` nur bei geändertem JSON-Inhalt** (String-Vergleich der Rohdaten); jeder Stand durch `deserialize` + `sanitize`; nach `unsubscribe()` kein einziger weiterer `cb`-Aufruf |
+
+### 4.3 `gsCreateSelector(cfg)` – Spielwähler (Lehrkraft-Startscreen)
+
+Arbeitet auf dem kanonischen Markup (`#game-selector.gs-screen`,
+`#gs-game-list`, `#gs-code-input`, `#gs-join-error`) und erzeugt die
+Kartenliste exakt im heutigen HTML (`gs-game-card`, `gs-game-code`,
+`gs-game-info`, `gs-game-title`, `gs-game-meta`, `gs-btn-delete`).
+
+```js
+const selector = gsCreateSelector({
+  storage: core,                       // aus gsCreateStorage
+  viewUrl: code => 'view.html?code=' + code,   // Ziel für joinAsStudent
+  pageUrl: code => 'index.html' + (code ? '?code=' + code : ''),
+  statusLabels: { playing:'🟢 Läuft', finished:'🏁 Beendet' },  // Rest: '⚙ Setup'
+  createSkeleton: code => ({ meta:{gameCode:code,title:'QuizPfad',createdAt:new Date().toISOString()}, phase:'setup', ... }),
+  onEnter: async (code, gs) => { ... },  // spielspezifisch: Screen wählen, rendern, abonnieren
+  onCreated: async (code, gs) => { ... },// spielspezifisch: Setup-Screen zeigen
+  showScreen: id => showScreen(id),
+  confirmDelete: code => confirm('Spiel ' + code + ' wirklich löschen?')
+});
+// liefert: selector.show(), selector.create(), selector.enter(code),
+//          selector.remove(code), selector.joinAsStudent(), selector.showCodeBanner(),
+//          selector.resetToSelector()
+```
+
+Die öffentlichen Namen bleiben im Spiel als **Function Declarations**, die nur
+delegieren (Hoisting-Regel aus CLAUDE.md):
+`async function createNewGame(){ return selector.create(); }`,
+`function joinAsStudent(){ selector.joinAsStudent(); }`, `async function _gsEnter(c){…}`,
+`window._gsEnter = _gsEnter; window._gsDelete = _gsDelete;`.
+Ablauf-Hinweis (`xh ym übrig`, 24 h ab `updatedAt||createdAt`), Datumsformat
+`de-AT`, `escapeHtml` für Titel, Sortierung nach `updatedAt||createdAt`
+absteigend – wie in CLAUDE.md → „Spielwähler — JS-Logik". Das Lehrermodus-Gate
+(`body.teacher`, `.gs-teacher-action`) bleibt im Markup/CSS der Spiele.
+
+### 4.4 `gsCreateTeamSeat(cfg)` – Team-Beitritt (Schülergerät + Lehrkraft-Kick)
+
+```js
+const seat = gsCreateTeamSeat({
+  storage: core,
+  exclusive: true,                         // false = Risiko/Leiterspiel heute (E2)
+  savedKey: code => 'qp_myteam_' + code,   // null = Teamwahl nicht speichern
+  teamIds: gs => (gs.teams||[]).map(t => t.id),
+  guard: { isStarted: gs => gs.phase !== 'setup', loginUrl: 'index.html',
+           exempt: () => isBoardView, onKick: () => {…}, showMessage: msg => {…} }
+});
+seat.claim(code, teamId)    // exklusiv: mutate → takenTeams += id (abbrechen, wenn belegt); speichert savedKey
+seat.release(code, teamId)  // Lehrkraft-Kick: mutate → takenTeams -= id
+seat.saved(code)            // gespeicherte Team-ID (Zahl) oder null
+seat.check(gs)              // 'kicked' | 'waiting' | 'started' | 'lost-seat'
+                            //   ZUERST guard.check (sgCreateGuard, falls geladen),
+                            //   dann: exklusiv + Array.isArray(gs.takenTeams) + eigenes Team fehlt → 'lost-seat'
+seat.forget(code)           // savedKey löschen, eigenes Team vergessen
+```
+
+`'lost-seat'` ersetzt die heutige Kick-Erkennung (`handleKicked`): das Spiel
+löscht seine UI-Zustände und zeigt wieder die Teamwahl. Die Reihenfolge
+„Guard zuerst, dann takenTeams-Prüfung" ist verbindlich (CLAUDE.md →
+„Beitritt erst nach Spielstart + Reset"). Rendering der Teamliste bleibt im
+Spiel (Optik ist je Spiel verschieden).
+
+### 4.5 `gsCreateRoster(cfg)` – offenes Spieler-Roster (Just One, Insider, Hochstapler)
+
+```js
+const roster = gsCreateRoster({
+  storage: core,                              // viewerFilter:true
+  idKey: code => 'jo_playerId_' + code,       // exakt heutiger Schlüssel
+});
+roster.playerId(code)        // vorhandene oder neue Id (heutiges Format beibehalten: per Grep `getOrCreatePlayerId` ermitteln)
+roster.join(code, name)      // mutate → players[] += {id,name,…} (Felder wie heute), setViewerId
+roster.kick(code, playerId)  // mutate → aus players[] UND turnOrder[] entfernen
+roster.isKicked(gs, id)      // Array.isArray(gs.players) && !players.some(p=>p.id===id)
+```
+
+### 4.6 Spielspezifische Wrapper (Muster)
+
+```js
+// quizpfad/js/quizpfad.js – ersetzt das ~100-zeilige Objekt
+const _qpCore = gsCreateStorage({ apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c, lsScanPrefix:'qp_gs_',
+  serialize:_qpSer, deserialize:_qpDeser, defaultTitle:'QuizPfad' });
+const QpStorage = {
+  setCode: c => _qpCore.setCode(c), getCode: () => _qpCore.getCode(),
+  generateCode: () => _qpCore.generateCode(), checkServer: () => _qpCore.checkServer(),
+  save: (gs, opts) => _qpCore.save(gs, opts),
+  mutate: (code, fn, tries) => _qpCore.mutate(fn, { code, tries }),
+  load: c => _qpCore.load(c), loadGamesRegistry: () => _qpCore.loadGamesRegistry(),
+  deleteGame: c => _qpCore.deleteGame(c), subscribe: (c, cb) => _qpCore.subscribe(c, cb)
+};
+```
+Labyrinth (`GameSync`) zusätzlich: `save(code, state)` → `core.save(state,{code})`,
+`hasServer()` → `serverCheck:'protocol'`, Objekt-`unsubscribe()` merkt sich das
+letzte Handle. Risiko (`StorageManager`): nur die Spielstand-Methoden delegieren;
+Fragen-Methoden bleiben unverändert.
+
+### 4.7 Standard-Testmatrix je Spiel (Browser, Testserver + `file://`)
+
+Für jedes migrierte Spiel gilt, angepasst an dessen Rollen (Lehrkraft-Gerät L,
+Schülergerät S1/S2 in getrennten Browser-Kontexten, Tafel B falls vorhanden):
+
+| Nr | Prüfung | Erwartung |
+|---|---|---|
+| T1 Beitritt | L erstellt Spiel → Code erscheint im Spielwähler-Liste + Code-Badge; S1 gibt Code im Spielwähler ein | S1 landet in `view.html?code=…`; vor Spielstart nur „⏳ Warte auf den Spielstart…" (Team-Spiele) bzw. Lobby (Roster-Spiele) |
+| T2 Teamwahl | L startet; S1 wählt Team A; S2 öffnet Teamwahl | exklusiv: Team A bei S2 als „belegt" deaktiviert, L zeigt grünen Punkt bei A; nicht exklusiv (E2): wie heute |
+| T3 Kick | L klickt ✕ bei Team A (bzw. Spieler bei Roster) | S1 kehrt nach kurzer Meldung zur Teamwahl/Code-Eingabe zurück, `…_myteam_<CODE>` bzw. Roster-Eintrag ist entfernt; Team A wieder frei |
+| T4 Reset | L setzt das Spiel zurück (Reset-Funktion des Spiels) | alle S-Geräte, die das Spiel laufend sahen, landen auf der Code-Eingabe; `takenTeams` ist auf dem Server leer (`?f=<prefix>game&code=…` im Browser prüfen); Tafel wartet nur |
+| T5 Reconnect | S1 lädt die Seite neu (F5) nach dem Start | exklusiv: S1 ist ohne erneute Wahl wieder in Team A; Roster: gleiche playerId |
+| T6 Offline | Spiel per `file:///…/index.html` öffnen, Spiel erstellen, Spielwähler neu laden | Spiel erscheint in der Liste (localStorage-Registry-Fallback); keine Konsolenfehler |
+| T7 Bestand | Ein vor der Migration angelegtes Spiel (Datei unter `data/games/<spiel>/` bzw. localStorage) nach der Migration öffnen | lädt unverändert, Teamwahl/Reconnect funktionieren |
+| T8 Löschen | L löscht ein Spiel im Spielwähler | Eintrag verschwindet, Datei auf dem Server gelöscht |
+
+## 5. Risiken & Rollback
+
+| Risiko | Wahrscheinlichkeit | Auswirkung | Gegenmaßnahme / Rollback |
+|---|---|---|---|
+| Plain-Save strippt `takenTeams`, Reset (`sgMarkReset`) leert sie aber lokal → Server behält alte Belegung | mittel | hoch (Teams nach Reset „belegt") | Reset-Pfade müssen `save(gs,{withTakenTeams:true})` nutzen (QuizPfad tut das heute); Test T4 prüft den Serverstand; im jeweiligen Migrations-AP alle `sgMarkReset`-Aufrufe per Grep prüfen |
+| `usedQuestionIds` als `Set` geht beim Serialisieren verloren (JSON → `{}`) | mittel | mittel (Fragen wiederholen sich) | `serialize`/`deserialize`-Hook je Spiel aus dem heutigen `_ser`/`_deser` übernehmen; Kern-Test mit Set-Feld |
+| Viewer-gefilterter State: `&playerId` fehlt an einer Stelle (GET, SSE oder mutate) → Rater:in sieht Geheimwort | niedrig | hoch | Kern-Test: bei `viewerFilter:true` tragen GET-, SSE- und POST-URL `playerId`; T1–T3 für Just One mit Tafel (`'*'`) |
+| Leere PHP-Objekte kommen als `[]` zurück (`clues`) | mittel | mittel | `sanitize`-Hook aus `_sanitizeState` unverändert übernehmen |
+| Doppelte Callbacks/Flackern durch anderes Dedup-Verhalten | mittel | mittel | Kern-Test „cb nur bei Änderung"; Browser-Check Timer/Eingabefelder |
+| Signatur-Abweichungen (`mutate(fn)` vs. `mutate(code, fn)`, `save(code,state)`) | hoch | hoch | Kompatibilitäts-Wrapper je Spiel; Aufrufstellen nicht anfassen; Grep auf alle Aufrufe im AP |
+| Schiffeversenken-Latenz steigt (Poll 500 ms, fire-and-forget save) | niedrig | mittel | `pollMs:500`; `save` bleibt nicht-blockierend nutzbar |
+| Seite lädt `game-session.js` nicht (falscher Pfad) → alle Funktionen fehlen | mittel | hoch | Klickpfad T1 in jedem AP; Konsole prüfen |
+| Auto-Commit-Hook committet halbfertigen Stand | hoch | gering | Phasen-Branch statt `main`; Merge erst nach Review |
+| Laufende Unterrichtsspiele während eines Deploys | niedrig | mittel | Nicht-Ziel „keine Formatänderung" + T7; Deploy außerhalb der Unterrichtszeit |
+
+**Generelle Rollback-Strategie:** Jede Phase ist ein eigener Branch und ein
+eigener Merge-Commit auf `main`. Rollback einer Phase = `git revert -m 1
+<merge-commit>` und neues ZIP. Da weder Spielstandformat noch API geändert
+werden, ist ein Rollback ohne Datenverlust möglich – laufende Spiele laufen
+mit der alten Client-Version weiter.
+
+## 6. Phasenübersicht
+
+Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokumentation).
+
+| Phase | Ziel | Lauffähiger Endzustand | APs |
+|---|---|---|---|
+| 1 | Fundament | `js/game-session.js` mit Storage-, Selector- und TeamSeat-Fabrik existiert und ist per Node-Tests abgesichert; kein Spiel nutzt es bisher – alle Spiele laufen unverändert | AP-1.1 … AP-1.5, AP-1.rev, AP-1.doc |
+| 2 | Pilot Schiffeversenken | Schiffeversenken (index/view/board) läuft komplett über den Kern; Testmatrix T1–T8 grün | AP-2.1 … AP-2.3, AP-2.rev, AP-2.doc |
+| 3 | Team-Spiele | QuizPfad, Labyrinth, Leiterspiel laufen über den Kern | AP-3.1 … AP-3.6 (+ optional AP-3.7), AP-3.rev, AP-3.doc |
+| 4 | Roster-Spiele | Just One, Insider, Hochstapler laufen über den Kern inkl. Roster-Baustein; Viewer-Filter unverändert wirksam | AP-4.1 … AP-4.4, AP-4.rev, AP-4.doc |
+| 5 | Risiko-Quiz (Master) | Risiko-Quiz-Spielstände, Spielwähler und Schülerbeitritt über den Kern; Fragen-DB-Methoden unverändert | AP-5.1 … AP-5.3 (+ optional AP-5.4), AP-5.rev, AP-5.doc |
+| 6 | Abschluss | Vorlagen, CLAUDE.md und Doku beschreiben nur noch den Kern; keine Storage-Duplikate mehr | AP-6.1 … AP-6.2, AP-6.rev, AP-6.doc |
+
+## 7. Arbeitspakete
+
+### Phase 1: Fundament
+
+### AP-1.1: Test- und Sync-Infrastruktur
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** keine (Entscheidungen E1–E6 bestätigt)
+
+**Ziel & Kontext:**
+Für die Kern-Tests (Node, ohne npm) und die Browser-Tests (lokaler Testserver)
+wird die Infrastruktur angelegt. Noch kein Produktivcode.
+
+**Betroffene Dateien:**
+- `tests/run-tests.js` (neu) – Mini-Testläufer
+- `tests/helpers/fake-env.js` (neu) – Attrappen
+- `tools/sync-testserver.ps1` (neu, nur falls nicht vorhanden)
+- `create-zip.ps1` (ändern: `tests\` und `tools\` ausschließen, falls nicht schon)
+
+**Vorgehen:**
+1. Branch `sv-phase-1` von `main` anlegen und auschecken.
+2. `tests/helpers/fake-env.js`: exportiert `createEnv({protocol:'http:'|'file:'})`
+   mit `localStorage` (Map-basiert, `getItem/setItem/removeItem/key/length`),
+   `fetch`-Attrappe (registrierbare Antworten pro URL-Muster + Methode,
+   protokolliert alle Aufrufe inkl. Body/Headers, kann Netzwerkfehler werfen),
+   `EventSource`-Attrappe (Tests können `message`, `reconnect`, `error`
+   auslösen; protokolliert URLs; `close()`), `location`, `AbortSignal.timeout`,
+   steuerbare Timer (`setTimeout`/`setInterval`/`clearInterval` mit
+   `advance(ms)`), `window`, minimales `document` (für Selector-Tests:
+   `getElementById` auf Fake-Elemente mit `innerHTML`/`value`/`textContent`).
+3. `createEnv().load(pfad)` lädt eine Browser-Skriptdatei per `vm.runInContext`
+   in diesen Kontext, sodass globale Funktionen (`gsCreateStorage`, `sgCreateGuard`)
+   als `env.ctx.<name>` erreichbar sind.
+4. `tests/run-tests.js`: findet alle `tests/*.test.js`, führt exportierte
+   async-Funktionen aus, gibt `✓/✗ <Name>` und eine Summe aus, Exit-Code 1 bei
+   Fehlern. Nur `assert`, `vm`, `fs`, `path`.
+5. Ein Beispieltest `tests/selftest.test.js` prüft die Attrappen selbst
+   (localStorage-Roundtrip, fetch-Protokoll, Timer-advance).
+6. `tools/sync-testserver.ps1` (falls nicht vorhanden): `robocopy` des Repos nach
+   `C:\allinkl-testserver\www\htdocs\w0000001\spiele-test\` mit `/MIR`,
+   ausgeschlossen `.git`, `.claude`, `backups`, `dist`, `tests`, `tools`, **`data`**
+   (Testdaten im Ziel bleiben erhalten; Ordner `data` im Ziel wird nur angelegt,
+   falls er fehlt). Ausgabe der robocopy-Zusammenfassung.
+7. `create-zip.ps1`: prüfen, ob `tests\` und `tools\` ausgeschlossen sind; sonst
+   in die vorhandene Ausschlussliste (dort steht z. B. `'\.claude\'`) ergänzen.
+
+**Akzeptanzkriterien:**
+- [ ] `node tests/run-tests.js` läuft, zeigt den Selbsttest grün, Exit-Code 0.
+- [ ] Ein absichtlich falscher Test (lokal, nicht committen) führt zu Exit-Code 1.
+- [ ] `tools/sync-testserver.ps1` spiegelt das Repo; `http://localhost:8080/spiele-test/spiele.html` lädt (HTTP 200).
+- [ ] `create-zip.ps1` schließt `tests\` und `tools\` aus (Zeilen im Diff sichtbar).
+- [ ] Datei-Map aktualisiert (neue Dateien eingetragen).
+
+**Tests:**
+- `node --check` für alle neuen `.js`-Dateien; `node tests/run-tests.js`.
+- Sync-Skript einmal ausführen, Seite im Browser öffnen.
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.2: Kern-Tests für die Storage-Fabrik (TDD, rot)
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-1.1
+
+**Ziel & Kontext:**
+Die Spezifikation aus Abschnitt 4.2 wird als ausführbare Tests festgeschrieben,
+BEVOR `js/game-session.js` existiert. Vorbild für das erwartete Verhalten sind
+die heutigen Objekte `QpStorage` (`quizpfad/js/quizpfad.js:11`),
+`JoStorage` (`just-one/js/shared.js:4`) und `GameSync`
+(`Labyrint-Quiz/js/labyrinth.js:11`) – vor dem Schreiben lesen.
+
+**Betroffene Dateien:**
+- `tests/game-session.storage.test.js` (neu)
+
+**Vorgehen:**
+Tests laden `js/session-guard.js` (falls benötigt) und `js/game-session.js`
+über `createEnv().load()`. Mindestens diese Fälle (je ein Test):
+1. `generateCode()` liefert 4 Zeichen nur aus `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
+2. `setCode('a3k7')` → `getCode() === 'A3K7'`.
+3. `checkServer()` bei `file:` → `false`, ohne fetch; bei `http:` mit
+   `serverCheck:'head'` → genau ein HEAD auf `<apiBase>?f=<prefix>game&code=PING`,
+   Ergebnis gecacht (zweiter Aufruf ohne fetch); `serverCheck:'protocol'` → kein fetch.
+4. `save()` schreibt `serialize(gs)` vollständig (inkl. `takenTeams`) unter `lsKey(code)`
+   und POSTet ohne `takenTeams`; mit `{withTakenTeams:true}` bzw.
+   `stripTakenTeams:false` mit `takenTeams`.
+5. `save()` bindet den Code vor dem ersten `await` (Code-Wechsel während
+   `checkServer` ändert das Ziel nicht).
+6. `load()`: Serverantwort mit `meta` → `sanitize(deserialize(d))`; Antwort ohne
+   `meta` oder Netzfehler → localStorage; nichts vorhanden → `null`.
+7. `serialize`/`deserialize` mit Set-Feld `usedQuestionIds`: Roundtrip Set → Array → Set.
+8. `mutate()`: sendet `_baseRev` = `_rev` des geladenen Stands und `takenTeams`;
+   409 mit neuem Stand → `fn` wird auf dem neuen Stand erneut ausgeführt;
+   Erfolg → Rückgabe trägt `_rev` aus der Antwort, localStorage aktualisiert;
+   `fn` gibt `false` → `null`, kein POST; nach `tries` Konflikten → `null`;
+   offline → localStorage geschrieben, Draft zurück.
+9. `viewerFilter:true` + `setViewerId('p1')`: GET-, SSE- und mutate-URL enthalten
+   `&playerId=p1`; bei `viewerFilter:false` nie.
+10. `loadGamesRegistry()`: Server-Antwort durchgereicht; offline Scan über
+    `lsScanPrefix` mit `title/status/updatedAt` wie in 4.2.
+11. `deleteGame()`: localStorage-Eintrag weg; DELETE mit Header
+    `X-Admin-Key: LP-Spiele-2026`.
+12. `subscribe()`: SSE-URL korrekt; `message` mit gleichem Inhalt zweimal → `cb`
+    nur einmal; `error` → Polling im Intervall `pollMs`; nach `sseRetryMs`
+    neuer SSE-Versuch; `reconnect` → nach 500 ms neue EventSource; offline →
+    localStorage-Poll; nach `unsubscribe()` keine weiteren `cb`-Aufrufe und
+    keine laufenden Intervalle.
+13. `apiBase` als Funktion wird bei jedem Aufruf ausgewertet.
+Tests laufen lassen, Fehlschlag bestätigen (Datei fehlt), rote Tests committen.
+
+**Akzeptanzkriterien:**
+- [ ] Alle 13 Fälle als eigene Tests vorhanden, Namen deutsch und sprechend.
+- [ ] `node tests/run-tests.js` schlägt fehl, weil `js/game-session.js` fehlt (dokumentiert).
+- [ ] Commit `AP-1.2: Kern-Tests Storage-Fabrik (rot)`.
+
+**Tests:**
+- `node --check tests/game-session.storage.test.js`; Testlauf (rot erwartet).
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.3: Storage-Fabrik `gsCreateStorage` implementieren
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-1.2
+
+**Ziel & Kontext:**
+`js/game-session.js` mit `gsCreateStorage(cfg)` exakt nach Abschnitt 4.2,
+bis alle Tests aus AP-1.2 grün sind. Stil: klassisches Skript mit globalen
+Funktionen (wie `js/session-guard.js`), Kopfkommentar mit Kurzanleitung,
+deutsche Kommentare.
+
+**Betroffene Dateien:**
+- `js/game-session.js` (neu)
+
+**Vorgehen:**
+1. Kopfkommentar: Zweck, Einbindung (`<script src="../js/session-guard.js">`,
+   dann `<script src="../js/game-session.js">`), Kurzbeispiel aus 4.6.
+2. `gsCreateStorage(cfg)` mit Pflichtfeld-Prüfung (`apiPrefix` als String,
+   `lsKey` als Funktion; sonst `throw new Error('gsCreateStorage: …')`).
+3. Methoden nach Tabelle 4.2. Gemeinsame Logik aus `JoStorage.mutate` und
+   `QpStorage.save` übernehmen, keine neue Semantik erfinden.
+4. Tests NICHT ändern. Bis grün iterieren.
+
+**Akzeptanzkriterien:**
+- [ ] `node tests/run-tests.js` vollständig grün.
+- [ ] `node --check js/game-session.js` ok.
+- [ ] Keine Seite im Repo bindet `game-session.js` bisher ein (Grep).
+- [ ] Datei-Map: Eintrag `js/game-session.js` mit Funktion `gsCreateStorage`.
+
+**Tests:**
+- Kern-Tests; Smoke: `spiele.html` und ein Spiel auf dem Testserver öffnen (unverändert lauffähig).
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.4: Spielwähler-Baustein `gsCreateSelector`
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-1.3
+
+**Ziel & Kontext:**
+Spielwähler-Logik (heute in jedem Lehrkraft-Skript dupliziert, Vorbild:
+`showGameSelector`, `createNewGame`, `_gsEnter`, `_gsDelete`, `joinAsStudent`,
+`showCodeBanner`, `resetToSelector` in `quizpfad/js/quizpfad.js` und
+`just-one/js/game.js`) als `gsCreateSelector(cfg)` nach Abschnitt 4.3.
+TDD: Tests zuerst.
+
+**Betroffene Dateien:**
+- `tests/game-session.selector.test.js` (neu)
+- `js/game-session.js` (ändern)
+
+**Vorgehen:**
+1. Tests (rot, committen): Kartenliste-HTML enthält Code, escapten Titel,
+   Statuslabel aus `statusLabels` bzw. `⚙ Setup`, Ablaufhinweis (`h … m übrig`)
+   nur bei Restzeit > 0, Sortierung neuestes zuerst, Leertext
+   `Noch keine Spiele vorhanden.`; `joinAsStudent()` mit `'ab1'` → Fehlertext
+   `Bitte 4-stelligen Code eingeben.`; mit `'ab12'` → Navigation zu
+   `viewUrl('AB12')`; `create()` speichert `createSkeleton(code)` und ruft
+   `onCreated`; `enter(code)` lädt, bei fehlendem Spiel `alert` +
+   Spielwähler, sonst `onEnter(code, gs)`; `remove(code)` fragt
+   `confirmDelete`, löscht, rendert neu; `showCodeBanner()` erzeugt
+   `#code-banner` einmalig und aktualisiert danach nur `.code-val`.
+2. Implementieren bis grün. Markup der Karten exakt wie in CLAUDE.md →
+   „Spielwähler — JS-Logik" (Klassen und `onclick="window._gsEnter('CODE')"`).
+
+**Akzeptanzkriterien:**
+- [ ] Alle Kern-Tests grün (alte + neue).
+- [ ] Kein Spiel geändert.
+- [ ] Datei-Map ergänzt (`gsCreateSelector`).
+
+**Tests:**
+- `node tests/run-tests.js`; `node --check js/game-session.js`.
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.5: Team-Beitritts-Baustein `gsCreateTeamSeat`
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-1.4
+
+**Ziel & Kontext:**
+Exklusiver Team-Beitritt, Kick und Kick-Erkennung (heute dupliziert in
+`quizpfad/view.html`, `Labyrint-Quiz/js/play.js`, `schiffeversenken/view.html`,
+Kick-Seite in den Lehrkraft-Skripten; Muster in CLAUDE.md → „Exklusiver
+Team-Beitritt") als `gsCreateTeamSeat(cfg)` nach Abschnitt 4.4, angebunden an
+`sgCreateGuard` aus `js/session-guard.js`. TDD.
+
+**Betroffene Dateien:**
+- `tests/game-session.teamseat.test.js` (neu)
+- `js/game-session.js` (ändern)
+
+**Vorgehen:**
+1. Tests (rot, committen): `claim` per `mutate` fügt Id zu `takenTeams` hinzu und
+   speichert `savedKey`; Team bereits belegt → Rückgabe `false`, kein Speichern;
+   zwei gleichzeitige `claim` auf dasselbe Team (409-Simulation) → genau einer
+   gewinnt; `release` entfernt Id; `check`: vor Start `'waiting'`, nach Start
+   `'started'`, eigenes Team aus `takenTeams` entfernt → `'lost-seat'` und
+   `savedKey` gelöscht, `takenTeams` fehlt im Stand (Altstand) → kein
+   `'lost-seat'`; Reset (`resetCount` erhöht) → `'kicked'` (über
+   `sgCreateGuard`); Guard-Prüfung läuft vor der takenTeams-Prüfung;
+   `exclusive:false` → `claim` speichert nur lokal, kein `mutate`,
+   nie `'lost-seat'`; `savedKey:null` → nichts in localStorage.
+2. Implementieren bis grün. Ist `sgCreateGuard` nicht geladen, verhält sich
+   `check` wie „immer gestartet, nie gekickt" (für Seiten ohne Guard).
+
+**Akzeptanzkriterien:**
+- [ ] Alle Kern-Tests grün.
+- [ ] Kein Spiel geändert.
+- [ ] Datei-Map ergänzt (`gsCreateTeamSeat`).
+
+**Tests:**
+- `node tests/run-tests.js`; `node --check js/game-session.js`.
+- Phasen-Integrationstest: alle Kern-Tests + Smoke aller 8 Spiele (Spielwähler öffnet, Spiel erstellen) auf dem Testserver – unverändert.
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.rev: Unabhängiges Review Phase 1
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-1.1 … AP-1.5 (inkl. Phasen-Integrationstest)
+
+**Ziel & Kontext:**
+Unabhängige Qualitätsprüfung der Phase 1 durch einen Agenten, der an keiner
+Implementierung beteiligt war. Nur lesend arbeiten – KEINE Datei verändern.
+
+**Vorgehen:**
+1. Für jedes Implementierungs-AP der Phase: Code gegen dessen Akzeptanzkriterien prüfen (Stichproben im Quelltext, nicht nur Übergabenotizen glauben).
+2. `js/game-session.js` Methode für Methode gegen Abschnitt 4.2–4.4 und gegen die heutigen Objekte `QpStorage`, `JoStorage`, `GameSync` vergleichen: jede Verhaltensabweichung ist ein Befund.
+3. Prüfen, ob die Tests die Spezifikation wirklich abdecken (fehlende Fälle = Befund).
+4. Scope-Check gegen Abschnitt 2 (kein Spiel geändert, `api.php` unverändert).
+5. Befunde mit Schweregrad (kritisch / mittel / gering), AP, Datei, Fundstelle in die Übergabenotiz.
+
+**Akzeptanzkriterien:**
+- [ ] Jedes Implementierungs-AP geprüft.
+- [ ] Alle Befunde dokumentiert.
+- [ ] Keine Datei verändert.
+
+**Tests:**
+- entfällt (Review-AP).
+
+**Übergabenotiz:**
+
+---
+
+### AP-1.doc: Dokumentation Phase 1
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-1.rev (und ggf. Korrektur-APs)
+
+**Ziel & Kontext:**
+Doku auf Phasenstand bringen.
+
+**Betroffene Dateien:**
+- `docs/architektur.md` (§7 „Storage-Objekte": Absatz „Gemeinsamer Kern `js/game-session.js` (im Aufbau)")
+- `docs/entwicklung.md` (Abschnitt Tests: `node tests/run-tests.js`, `tools/sync-testserver.ps1`)
+- `CLAUDE.md` (Projektübersicht-Baum: `js/game-session.js`, `tests/`, `tools/`)
+- Datei-Map (Pfad Abschnitt 10)
+
+**Vorgehen:**
+Neue Dateien und Fabriken beschreiben (Zweck, Einbindung, Kurzbeispiel aus 4.6), nicht nur anhängen. Hinweis, dass noch kein Spiel migriert ist.
+
+**Akzeptanzkriterien:**
+- [ ] Alle genannten Dateien aktualisiert; Datei-Map vollständig für Phase-1-Dateien.
+- [ ] Danach: Orchestrator merged `sv-phase-1` nach `main`, pusht, erstellt ZIP.
+
+**Tests:**
+- Links in `docs/` zeigen auf existierende Abschnitte.
+
+**Übergabenotiz:**
+
+---
+
+### Phase 2: Pilot Schiffeversenken
+
+### AP-2.1: `BsStorage` auf den Kern umstellen
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-1.doc
+
+**Ziel & Kontext:**
+`BsStorage` in `schiffeversenken/js/shared.js` (~Z. 16–139) wird durch
+`gsCreateStorage` + Kompatibilitäts-Wrapper ersetzt (Muster 4.6). `shared.js`
+wird von `schiffeversenken/index.html`, `view.html` und `board.html` genutzt.
+
+**Betroffene Dateien:**
+- `schiffeversenken/js/shared.js` (ändern)
+- `schiffeversenken/index.html`, `view.html`, `board.html` (nur `<script src="../js/game-session.js">` ergänzen, vor `js/shared.js`)
+
+**Vorgehen:**
+1. Branch `sv-phase-2` von `main`.
+2. Heutige `_ser`/`_deser` als Funktionen `_bsSer`/`_bsDeser` behalten und als Hooks übergeben; Konfiguration: `apiPrefix:'bs-'`, `lsKey: c=>'bs_gs_'+c`, `lsScanPrefix:'bs_gs_'`, `pollMs:500`, `defaultTitle` = heutiger Fallback-Titel (per Grep in `loadGamesRegistry`).
+3. Wrapper mit exakt den heutigen Methodennamen/Signaturen (`save(gs)`, `mutate(code, fn, tries)`, `load`, `loadGamesRegistry`, `deleteGame`, `subscribe`, `setCode`, `getCode`, `generateCode`, `checkServer`). Alle Aufrufstellen per Grep `BsStorage.` prüfen; eine Signatur, die der Wrapper nicht abdeckt, ergänzen statt Aufrufstelle ändern.
+4. Reset-Pfad (Grep `sgMarkReset` in `schiffeversenken/index.html`): sicherstellen, dass der Reset `takenTeams` auf dem Server leert (falls heute per Plain-Save → `{withTakenTeams:true}` im Wrapper-Aufruf nötig; Befund in Übergabenotiz).
+
+**Akzeptanzkriterien:**
+- [ ] `BsStorage` ist ≤ 25 Zeilen Wrapper; keine eigene fetch-/EventSource-Logik mehr in `shared.js`.
+- [ ] Testmatrix T1, T2, T3, T4, T5, T6, T7, T8 (Abschnitt 4.7) bestanden.
+- [ ] Schnelle Client-Sync: MC-Antwort auf S1 erscheint auf L in ≤ ~1 s.
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check schiffeversenken/js/shared.js`; Inline-Skripte der 3 HTML parsen; Testmatrix auf dem Testserver mit L, S1, S2, B; T6 per `file://`.
+
+**Übergabenotiz:**
+
+---
+
+### AP-2.2: Spielwähler Schiffeversenken auf `gsCreateSelector`
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-2.1
+
+**Ziel & Kontext:**
+Die Spielwähler-Funktionen in `schiffeversenken/index.html` (Grep
+`showGameSelector`, `createNewGame`, `_gsEnter`, `_gsDelete`, `joinAsStudent`,
+`showCodeBanner`) delegieren an `gsCreateSelector` (Abschnitt 4.3). Die
+spielspezifischen Teile (welcher Screen nach `_gsEnter` je `phase`,
+Skeleton-State) gehen in `onEnter`/`createSkeleton`/`onCreated`.
+
+**Betroffene Dateien:**
+- `schiffeversenken/index.html` (ändern)
+
+**Vorgehen:**
+Öffentliche Namen bleiben Function Declarations bzw. `window.`-Exporte (IIFE-Regel). Lehrermodus-Gate unverändert lassen.
+
+**Akzeptanzkriterien:**
+- [ ] T1, T6, T8 bestanden; Kartenliste optisch identisch (Screenshot vorher/nachher in Übergabenotiz beschreiben).
+- [ ] Keine Konsolenfehler; Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- Inline-Skripte parsen; Klickpfade T1, T6, T8.
+
+**Übergabenotiz:**
+
+---
+
+### AP-2.3: Team-Beitritt/Kick Schiffeversenken auf `gsCreateTeamSeat`
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-2.2
+
+**Ziel & Kontext:**
+`selectTeam`, `showTeamSelect` (Rendering bleibt), `handleKicked` und der
+Guard-Aufbau (`sgCreateGuard` ~Z. 452) in `schiffeversenken/view.html` sowie
+`kickTeam` in `schiffeversenken/index.html` nutzen `gsCreateTeamSeat`
+(`exclusive:true`, `savedKey: c=>'bs_myteam_'+c`). Board-Ansicht bleibt
+`exempt`.
+
+**Betroffene Dateien:**
+- `schiffeversenken/view.html` (ändern)
+- `schiffeversenken/index.html` (ändern, nur `kickTeam`)
+
+**Akzeptanzkriterien:**
+- [ ] Volle Testmatrix T1–T8 bestanden (Phasen-Integrationstest).
+- [ ] Keine eigene takenTeams-Lese-/Schreiblogik mehr in `view.html` außer Rendering.
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- Inline-Skripte parsen; Testmatrix; Regressionscheck: Smoke aller anderen 7 Spiele (unverändert).
+
+**Übergabenotiz:**
+
+---
+
+### AP-2.rev: Unabhängiges Review Phase 2
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-2.1 … AP-2.3
+
+**Ziel & Kontext:**
+Wie AP-1.rev, Gegenstand: Diff `main..sv-phase-2`. Schwerpunkt:
+Verhaltensgleichheit Schiffeversenken (Vergleich alter `BsStorage`-Code aus
+`git show main:schiffeversenken/js/shared.js` mit Wrapper + Kern), Reset-Pfad
+leert `takenTeams` auf dem Server, keine geänderten localStorage-Schlüssel.
+Nur lesend; Befunde mit Schweregrad, Datei, Fundstelle.
+
+**Akzeptanzkriterien:**
+- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-2.doc: Dokumentation Phase 2
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-2.rev
+
+**Ziel & Kontext:**
+`docs/spiele/schiffeversenken.md` (Storage/Beitritt über Kern), `docs/architektur.md`
+§7-Tabelle (Spalte „Ort": „Kern + Wrapper in `schiffeversenken/js/shared.js`"),
+Datei-Map. Danach Merge `sv-phase-2` → `main`, Push, ZIP (Orchestrator).
+
+**Akzeptanzkriterien:**
+- [ ] Doku beschreibt den neuen Stand; Datei-Map aktuell.
+
+**Tests:**
+- entfällt (Doku-AP); Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
+### Phase 3: Team-Spiele (QuizPfad, Labyrinth, Leiterspiel)
+
+APs dieser Phase berühren disjunkte Spielordner; QuizPfad-, Labyrinth- und
+Leiterspiel-Paare dürfen parallel in Worktrees laufen (je ein Unter-Branch
+von `sv-phase-3`), innerhalb eines Spiels sequenziell.
+
+### AP-3.1: QuizPfad – Storage (3 Kopien) auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-2.doc
+
+**Ziel & Kontext:**
+`QpStorage` existiert dreimal: `quizpfad/js/quizpfad.js:11`,
+`quizpfad/view.html:221`, `quizpfad/board.html:272`. Alle drei werden durch
+Kern + Wrapper (Muster 4.6) ersetzt; `_ser`/`_deser` als Hooks; `save(gs, opts)`
+mit `withTakenTeams` erhalten; `mutate(code, fn, tries)`-Signatur erhalten.
+
+**Betroffene Dateien:**
+- `quizpfad/js/quizpfad.js`, `quizpfad/view.html`, `quizpfad/board.html`, `quizpfad/index.html` (Script-Einbindung)
+
+**Akzeptanzkriterien:**
+- [ ] Keine fetch-/EventSource-Logik mehr in den drei Wrappern.
+- [ ] T1–T8 bestanden (L, S1, S2, Tafel `board.html`).
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.2: QuizPfad – Spielwähler + Team-Beitritt/Kick auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-3.1
+
+**Ziel & Kontext:**
+Wie AP-2.2 + AP-2.3 für QuizPfad: Spielwähler in `quizpfad/js/quizpfad.js`
+(Lehrermodus-Gate bleibt), Team-Beitritt in `quizpfad/view.html`
+(`savedKey: c=>'qp_myteam_'+c`, Guard ~Z. 344), `kickTeam` in `quizpfad/js/quizpfad.js`.
+
+**Betroffene Dateien:**
+- `quizpfad/js/quizpfad.js`, `quizpfad/view.html`
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- wie AP-3.1.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.3: Labyrinth – Storage (`GameSync` ×2, `BoardSync`) auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-2.doc
+
+**Ziel & Kontext:**
+`GameSync` in `Labyrint-Quiz/js/labyrinth.js:11` und `Labyrint-Quiz/js/play.js:16`
+sowie `BoardSync` in `Labyrint-Quiz/board.html` (~Z. 202) auf Kern + Wrapper.
+Abweichungen: code-first-Signaturen `save(code, state)` (Rückgabe `{ok,rev}`),
+`mutate(code, fn, tries)`, `hasServer()` (→ `serverCheck:'protocol'`),
+`_url()` aus `location.pathname` (→ `apiBase` als Funktion),
+Objekt-Methode `unsubscribe()` (Wrapper merkt sich das Handle aus
+`core.subscribe`), `_san` als `sanitize`-Hook, `lsKey: c=>'lab_'+c`,
+`lsScanPrefix:'lab_'` (**Achtung:** `lab_myteam_…` beginnt ebenfalls mit
+`lab_` – Registry-Scan muss Einträge ohne `meta` ignorieren, wie heute).
+SSE-Retry heute 2 s → `sseRetryMs:2000` übernehmen.
+
+**Betroffene Dateien:**
+- `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`, `Labyrint-Quiz/board.html`, `Labyrint-Quiz/index.html`, `Labyrint-Quiz/play.html` (Script-Einbindung)
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 bestanden (L, S1, S2, Tafel).
+- [ ] Reset (Grep `sgMarkReset` in `labyrinth.js` ~Z. 349) leert `takenTeams` auf dem Server (T4 Serverprüfung).
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.4: Labyrinth – Spielwähler + Team-Beitritt/Kick auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-3.3
+
+**Ziel & Kontext:**
+Referenz-Implementierung des exklusiven Beitritts (CLAUDE.md nennt
+`Labyrint-Quiz/js/play.js` + `labyrinth.js`) auf den Kern: `selectTeam`,
+`handleKicked`, `showTeamSelect`-Logik (Rendering bleibt), Guard (~Z. 152 in
+`play.js`), `kickTeam`, `renderTeamList`-Datenteil; Spielwähler in
+`labyrinth.js`. `savedKey: c=>'lab_myteam_'+c`.
+
+**Betroffene Dateien:**
+- `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- wie AP-3.3.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.5: Leiterspiel – Storage (2 Kopien) auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-2.doc
+
+**Ziel & Kontext:**
+`LsStorage` in `Leiterspiel-quiz/js/leiterspiel.js:16` und
+`Leiterspiel-quiz/view.html:380` auf Kern + Wrapper. `_ser/_deser`
+(inkl. Emoji-Klemmung in `_deser`) als Hooks; `lsKey: c=>'ls_gs_'+c`.
+`LsStorage` hat heute **kein** `mutate` – der Wrapper bietet es zusätzlich
+an (schadet nicht), Aufrufstellen bleiben unverändert.
+
+**Betroffene Dateien:**
+- `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/index.html` (Script-Einbindung)
+
+**Akzeptanzkriterien:**
+- [ ] T1, T4, T5 (nicht exklusiv: S1 wählt nach F5 erneut, wie heute), T6, T7, T8 bestanden; T2/T3 entsprechen dem heutigen Verhalten (kein Belegt-Status, kein Kick).
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.6: Leiterspiel – Spielwähler + Teamwahl auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-3.5
+
+**Ziel & Kontext:**
+Spielwähler in `Leiterspiel-quiz/js/leiterspiel.js` auf `gsCreateSelector`
+(Lehrermodus-Gate bleibt). Teamwahl in `Leiterspiel-quiz/view.html`
+(`selectTeam` ~Z. 654, `myTeamIdx`, Guard ~Z. 554) auf `gsCreateTeamSeat`
+mit `exclusive:false`, `savedKey:null` (Verhalten unverändert laut E2).
+
+**Betroffene Dateien:**
+- `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`
+
+**Akzeptanzkriterien:**
+- [ ] Wie AP-3.5; Zuschauer-Option funktioniert weiter.
+- [ ] Phasen-Integrationstest: T1–T8 für QuizPfad, Labyrinth, Leiterspiel; Regressions-Kurzdurchlauf T1/T3/T5 Schiffeversenken.
+
+**Tests:**
+- wie AP-3.5 + Phasen-Integrationstest.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.7 (optional, nur bei E2 = „vereinheitlichen"): Exklusiver Beitritt im Leiterspiel
+
+**Status:** ☐ offen (entfällt, solange E2 = Default)
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-3.6
+
+**Ziel & Kontext:**
+Leiterspiel erhält exklusiven Beitritt, Kick-Button und Reconnect wie QuizPfad:
+`exclusive:true`, `savedKey: c=>'ls_myteam_'+c` (neuer Schlüssel), Kick-Button
+in der Teamliste der Lehrkraft (CSS-Klassen `team-conn-dot`, `team-kick-btn`
+aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
+`.ts-taken`). Bewusste Verhaltensänderung → im Testprotokoll vermerken.
+
+**Betroffene Dateien:**
+- `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/css/leiterspiel.css`
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 mit exklusiver Erwartung bestanden; Datei-Map aktualisiert.
+
+**Tests:**
+- Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.rev: Unabhängiges Review Phase 3
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-3.1 … AP-3.6 (ggf. AP-3.7)
+
+**Ziel & Kontext:**
+Wie AP-2.rev für Diff `main..sv-phase-3`. Schwerpunkte: Labyrinth-Signaturen
+(code-first, `unsubscribe`), `lab_`-Registry-Scan, Reset-Pfade aller drei
+Spiele, keine verbleibenden Storage-Kopien in den drei Ordnern (Grep
+`new EventSource`, `fetch('../api.php?f=qp-`, `?f=ls-`, `?f=labyrinth-`
+außerhalb von `js/game-session.js` → nur noch Fragen-Ladecode zulässig).
+Nur lesend.
+
+**Akzeptanzkriterien:**
+- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-3.doc: Dokumentation Phase 3
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-3.rev
+
+**Ziel & Kontext:**
+`docs/spiele/quizpfad.md`, `labyrinth.md`, `leiterspiel.md`; `docs/architektur.md`
+§7-Tabelle; CLAUDE.md → „Exklusiver Team-Beitritt" (Referenz-Implementierung
+jetzt `js/game-session.js` → `gsCreateTeamSeat`, Codebeispiele auf Kern-Aufrufe
+kürzen); Datei-Map. Danach Merge, Push, ZIP.
+
+**Akzeptanzkriterien:**
+- [ ] Doku und CLAUDE.md beschreiben den neuen Stand; Datei-Map aktuell.
+
+**Tests:**
+- entfällt; Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
+### Phase 4: Roster-Spiele (Just One, Insider, Hochstapler)
+
+### AP-4.1: Roster-Baustein `gsCreateRoster`
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-3.doc
+
+**Ziel & Kontext:**
+Offenes Spieler-Roster nach Abschnitt 4.5. Vorbild: Beitritt/Kick in
+`just-one/js/play.js` und `just-one/js/game.js` (Grep `getOrCreatePlayerId`,
+`jo_playerId_`, `players`, `turnOrder`). Format der playerId und der
+`players[]`-Einträge exakt übernehmen. TDD.
+
+**Betroffene Dateien:**
+- `tests/game-session.roster.test.js` (neu), `js/game-session.js` (ändern)
+
+**Vorgehen:**
+Tests (rot, committen): `playerId` stabil pro Code und localStorage-Schlüssel;
+`join` fügt Spieler per `mutate` hinzu und setzt `setViewerId`; doppelter `join`
+derselben Id erzeugt keinen zweiten Eintrag; `kick` entfernt aus `players` und
+`turnOrder`; `isKicked` nur bei vorhandenem `players`-Array. Dann implementieren.
+
+**Akzeptanzkriterien:**
+- [ ] Kern-Tests grün; Datei-Map ergänzt.
+
+**Tests:**
+- `node tests/run-tests.js`.
+
+**Übergabenotiz:**
+
+---
+
+### AP-4.2: Just One auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-4.1
+
+**Ziel & Kontext:**
+`JoStorage` (`just-one/js/shared.js`) → Kern + Wrapper mit `viewerFilter:true`,
+`sanitize: _joSanitizeState` (heutiges `_sanitizeState` unverändert, inkl.
+`clues: [] → {}`), `mutate(fn, tries)`-Signatur (code aus `setCode`).
+Spielwähler in `just-one/js/game.js` → `gsCreateSelector`; Beitritt/Kick in
+`just-one/js/play.js` / `game.js` → `gsCreateRoster` (`idKey: c=>'jo_playerId_'+c`).
+`board.html` nutzt `setViewerId('*')` – unverändert lassen.
+
+**Betroffene Dateien:**
+- `just-one/js/shared.js`, `just-one/js/game.js`, `just-one/js/play.js`, `just-one/index.html`, `just-one/view.html`, `just-one/board.html` (Script-Einbindung)
+
+**Akzeptanzkriterien:**
+- [ ] T1 (Lobby), T3 (Kick aus Roster), T5, T6, T7, T8 bestanden.
+- [ ] Viewer-Filter: Rater-Gerät und Tafel sehen das Geheimwort NICHT, Hinweisgeber sehen es (Netzwerk-Tab: Antwort von `?f=jo-game` und SSE prüfen).
+- [ ] Eine komplette Runde (Hinweise, Duplikat-Streichung, Raten) läuft wie vorher.
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, Klickpfade oben.
+
+**Übergabenotiz:**
+
+---
+
+### AP-4.3: Insider auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-4.2
+
+**Ziel & Kontext:**
+Wie AP-4.2 für `insider/` (`InStorage`, Prefix `in-`, `in_gs_`, `in_playerId_`).
+Server schützt `secretWord`/`insiderId` – Abstimmung per `mutate` muss weiter
+funktionieren.
+
+**Betroffene Dateien:**
+- `insider/js/shared.js`, `insider/js/game.js`, `insider/js/play.js`, `insider/index.html`, `insider/view.html`, `insider/board.html`
+
+**Akzeptanzkriterien:**
+- [ ] Wie AP-4.2; zusätzlich: Abstimmung inkl. Stichwahl schließt korrekt, Insider-Id bleibt für Nicht-Lehrkraft-Geräte verborgen.
+
+**Tests:**
+- wie AP-4.2.
+
+**Übergabenotiz:**
+
+---
+
+### AP-4.4: Hochstapler auf den Kern
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-4.3
+
+**Ziel & Kontext:**
+Wie AP-4.3 für `hochstapler/` (`HsStorage`, Prefix `hs-`, `hs_gs_`,
+`hs_playerId_`; geschützt `secretWord`/`impostorIds`).
+
+**Betroffene Dateien:**
+- `hochstapler/js/shared.js`, `hochstapler/js/game.js`, `hochstapler/js/play.js`, `hochstapler/index.html`, `hochstapler/view.html`, `hochstapler/board.html`
+
+**Akzeptanzkriterien:**
+- [ ] Wie AP-4.3; zusätzlich: Hochstapler sieht kein Wort, bei 2 Hochstaplern kennt keiner den anderen.
+- [ ] Phasen-Integrationstest: alle drei Roster-Spiele + Regressions-Kurzdurchlauf T1/T3/T5 der Team-Spiele.
+
+**Tests:**
+- wie AP-4.2 + Phasen-Integrationstest.
+
+**Übergabenotiz:**
+
+---
+
+### AP-4.rev: Unabhängiges Review Phase 4
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-4.1 … AP-4.4
+
+**Ziel & Kontext:**
+Wie AP-2.rev für Diff `main..sv-phase-4`. Schwerpunkt Sicherheit: `playerId` an
+jeder GET-/SSE-/POST-URL; kein Pfad, über den ein gefiltertes Gerät einen
+ungefilterten Stand erhält; `_sanitizeState`-Verhalten identisch. Nur lesend.
+
+**Akzeptanzkriterien:**
+- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-4.doc: Dokumentation Phase 4
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-4.rev
+
+**Ziel & Kontext:**
+`docs/spiele/just-one.md`, `insider.md`, `hochstapler.md`; `docs/architektur.md`
+§7; CLAUDE.md → „Just One → Spielverwaltung + Schüleransicht" (Roster über
+`gsCreateRoster`); Datei-Map. Danach Merge, Push, ZIP.
+
+**Akzeptanzkriterien:**
+- [ ] Doku aktuell; Datei-Map aktuell.
+
+**Tests:**
+- entfällt; Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
+### Phase 5: Risiko-Quiz (Master)
+
+### AP-5.1: `StorageManager`-Spielstand-Methoden an den Kern delegieren
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-4.doc
+
+**Ziel & Kontext:**
+`StorageManager` (`risiko-quiz/js/shared.js:7`) bleibt als Objekt mit allen
+Namen erhalten. Nur die Spielstand-Methoden (`setGameCode`, `getGameCode`,
+`loadGamesRegistry`, `loadGameStateByCode`, `saveGameStateByCode`,
+`deleteGame`, `mutate(fn, tries)`, `loadGameState`, `saveGameState`,
+`subscribeGameState`) delegieren an `gsCreateStorage({apiPrefix:'', lsKey: c => <heutiger Schlüssel aus _LS_GS + '_' + code>, …})`.
+`serialize` entfernt `categories` (heute in `saveGameStateByCode`);
+`sanitize` = heutiges `_sanitizeState`. **Fragen-Methoden
+(`loadQuestions`, `saveQuestions`, `_LS_Q`) bleiben unverändert.**
+`saveGamesRegistry` bleibt, falls noch aufgerufen (Grep), sonst unverändert lassen.
+Legacy-Zweig ohne Code (`loadGameState`/`saveGameState` mit `_LS_GS` ohne Suffix)
+unverändert erhalten.
+Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
+`admin.html` (Root) eingebunden – deren Fragen-Funktionen müssen weiter laufen.
+
+**Betroffene Dateien:**
+- `risiko-quiz/js/shared.js`; Script-Einbindung in `risiko-quiz/index.html`, `admin.html`, `view.html`, `practice.html` und Root-`admin.html` (nur dort, wo `shared.js` geladen wird)
+
+**Akzeptanzkriterien:**
+- [ ] T1, T4, T5 (wie heute nicht exklusiv), T6, T7, T8 bestanden; Tafelmodus von `view.html` wartet nur.
+- [ ] Zentrale `admin.html` (Root): Fragen laden, ändern, speichern, MD-Import funktionieren unverändert.
+- [ ] `practice.html` funktioniert unverändert.
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, Klickpfade oben.
+
+**Übergabenotiz:**
+
+---
+
+### AP-5.2: Risiko-Quiz – Spielwähler auf `gsCreateSelector`
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-5.1
+
+**Ziel & Kontext:**
+Der Spielwähler (Referenz-Look `#join-screen` in `risiko-quiz/index.html`,
+Spielliste/„Neues Spiel" in `risiko-quiz/js/admin.js` bzw. `game.js` – per
+Grep `createNewGame`, `_gsEnter`, `joinAsStudent` lokalisieren) delegiert an
+`gsCreateSelector`. Der Look ist die Referenz aller anderen Spiele und darf
+sich nicht ändern.
+
+**Betroffene Dateien:**
+- `risiko-quiz/js/admin.js`, `risiko-quiz/js/game.js` (nur Spielwähler-Teile)
+
+**Akzeptanzkriterien:**
+- [ ] T1, T6, T8 bestanden; Optik unverändert.
+- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+
+**Tests:**
+- Klickpfade T1, T6, T8.
+
+**Übergabenotiz:**
+
+---
+
+### AP-5.3: Risiko-Quiz – Teamwahl in `view.html` auf `gsCreateTeamSeat`
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-5.2
+
+**Ziel & Kontext:**
+Teamwahl/Zuschauer in `risiko-quiz/view.html` (`myTeamId`, `showTeamSelect`,
+Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
+`savedKey:null` (E2-Default). Die bestehenden `StorageManager.mutate`-Aufrufe
+(~Z. 927–964, Spielzüge der Schüler) bleiben unverändert.
+
+**Betroffene Dateien:**
+- `risiko-quiz/view.html`
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, Antwort) funktionieren.
+- [ ] Phasen-Integrationstest: Risiko-Quiz komplett + Regressions-Kurzdurchlauf T1/T3/T5 aller bisher migrierten Spiele.
+
+**Tests:**
+- Inline-Skripte parsen; Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-5.4 (optional, nur bei E2 = „vereinheitlichen"): Exklusiver Beitritt im Risiko-Quiz
+
+**Status:** ☐ offen (entfällt, solange E2 = Default)
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-5.3
+
+**Ziel & Kontext:**
+Wie AP-3.7 für Risiko-Quiz (`savedKey: c=>'rq_myteam_'+c` neu, Kick-Button
+auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
+„belegt"-Darstellung in `view.html`). Bewusste Verhaltensänderung.
+
+**Betroffene Dateien:**
+- `risiko-quiz/view.html`, `risiko-quiz/js/game.js`, `risiko-quiz/css/game.css`
+
+**Akzeptanzkriterien:**
+- [ ] T1–T8 mit exklusiver Erwartung; Datei-Map aktualisiert.
+
+**Tests:**
+- Testmatrix.
+
+**Übergabenotiz:**
+
+---
+
+### AP-5.rev: Unabhängiges Review Phase 5
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-5.1 … AP-5.3 (ggf. AP-5.4)
+
+**Ziel & Kontext:**
+Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
+(`loadQuestions`/`saveQuestions`, zentrale `admin.html`) unberührt;
+`categories`-Strip; Legacy-Pfad ohne Code. Nur lesend.
+
+**Akzeptanzkriterien:**
+- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-5.doc: Dokumentation Phase 5
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-5.rev
+
+**Ziel & Kontext:**
+`docs/spiele/risiko-quiz.md`, `docs/api-referenz.md` (Client-Seite),
+`docs/architektur.md` §7, CLAUDE.md → „Risiko-Quiz → StorageManager-Endpunkte"
+(Hinweis: Spielstand-Methoden delegieren an Kern); Datei-Map. Danach Merge,
+Push, ZIP.
+
+**Akzeptanzkriterien:**
+- [ ] Doku aktuell; Datei-Map aktuell.
+
+**Tests:**
+- entfällt; Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
+### Phase 6: Abschluss
+
+### AP-6.1: Vorlagen auf den Kern umstellen
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-5.doc
+
+**Ziel & Kontext:**
+Neue Spiele sollen den Kern nutzen statt zu kopieren (E6).
+
+**Betroffene Dateien:**
+- `_templates/spielverwaltung/XxxStorage.js` (löschen), `_templates/spielverwaltung/game-manager.js` (löschen)
+- `_templates/spielverwaltung/game-session-setup.js` (neu: kommentierte Beispielkonfiguration `gsCreateStorage` + Wrapper + `gsCreateSelector` + `gsCreateTeamSeat`/`gsCreateRoster`)
+- `_templates/README.md` (Checkliste anpassen)
+
+**Akzeptanzkriterien:**
+- [ ] Vorlage ist mit `node --check` gültig und beschreibt alle Konfigurationsfelder aus 4.2–4.5.
+- [ ] Kein Verweis mehr auf `XxxStorage.js`/`game-manager.js` im Repo (Grep, außer in diesem Plan).
+- [ ] Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`; Grep.
+
+**Übergabenotiz:**
+
+---
+
+### AP-6.2: Duplikat-Prüfung und Aufräumen
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-6.1
+
+**Ziel & Kontext:**
+Nachweis, dass keine Storage-Duplikate mehr existieren, und Entfernen
+verwaister Hilfsfunktionen, die nur noch von den alten Kopien genutzt wurden.
+
+**Vorgehen:**
+1. Grep über alle `*.js`/`*.html` außer `js/game-session.js`, `codenames/`,
+   `escape-room/`, `tests/`: `new EventSource(`, `generateCode()` mit
+   Zeichenliste, `?f=…-games`, `_baseRev` → Treffer auflisten; jeder Treffer
+   ist entweder erklärt (Übergabenotiz) oder wird entfernt.
+2. Verwaiste Funktionen (keine Aufrufer per Grep) in den migrierten Dateien
+   entfernen. Nichts entfernen, das über `onclick` erreichbar ist.
+
+**Akzeptanzkriterien:**
+- [ ] Trefferliste in der Übergabenotiz, alle Treffer erklärt oder entfernt.
+- [ ] Abschluss-Integrationstest: T1, T3, T4, T5 für alle 8 Spiele.
+- [ ] Datei-Map aktualisiert.
+
+**Tests:**
+- Grep; Abschluss-Integrationstest.
+
+**Übergabenotiz:**
+
+---
+
+### AP-6.rev: Unabhängiges Review Phase 6 (Gesamtabnahme)
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-6.1, AP-6.2
+
+**Ziel & Kontext:**
+Gesamtprüfung: Projektziel (Abschnitt 1) erreicht? Nicht-Ziele eingehalten
+(Diff `api.php` seit Planbeginn leer, keine geänderten localStorage-Schlüssel,
+Codenames unberührt)? Nur lesend.
+
+**Akzeptanzkriterien:**
+- [ ] Bericht mit Befunden; keine Datei verändert.
+
+**Tests:**
+- entfällt.
+
+**Übergabenotiz:**
+
+---
+
+### AP-6.doc: Abschlussdokumentation
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-6.rev
+
+**Ziel & Kontext:**
+CLAUDE.md → Abschnitt „## Spielverwaltung": Storage-Objekt-Kopiervorlage,
+Spielwähler-JS und Code-Badge-Code durch Beschreibung des Kerns + Verweis auf
+`_templates/spielverwaltung/game-session-setup.js` ersetzen (Konzept, Endpunkte,
+Pflichtfelder, Saves-Tabelle bleiben). Neue verbindliche Regel analog zur
+Fragendatenbank: „Neue Multi-Device-Spiele nutzen `js/game-session.js`; keine
+eigenen Storage-Kopien." `docs/architektur.md` §7 (Tabelle + Text),
+`docs/entwicklung.md` (Neues Spiel anlegen), `docs/README.md`, Datei-Map.
+Danach Merge, Push, ZIP.
+
+**Akzeptanzkriterien:**
+- [ ] CLAUDE.md enthält keinen Copy-Paste-Storage-Code mehr; neue Regel vorhanden.
+- [ ] Doku und Datei-Map vollständig.
+
+**Tests:**
+- entfällt; Links prüfen.
+
+**Übergabenotiz:**
+
+---
+
+## 8. Status
+
+Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert · – entfällt
+
+| AP | Titel | Modell | Status | Abhängig von | Notiz |
+|---|---|---|---|---|---|
+| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☐ | E1–E6 | |
+| AP-1.2 | Kern-Tests Storage (rot) | opus | ☐ | AP-1.1 | |
+| AP-1.3 | `gsCreateStorage` | opus | ☐ | AP-1.2 | |
+| AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
+| AP-1.5 | `gsCreateTeamSeat` | opus | ☐ | AP-1.4 | |
+| AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
+| AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
+| AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
+| AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
+| AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
+| AP-2.rev | Review Phase 2 | opus | ☐ | AP-2.1–2.3 | |
+| AP-2.doc | Doku Phase 2 | sonnet | ☐ | AP-2.rev | |
+| AP-3.1 | QuizPfad Storage | sonnet | ☐ | AP-2.doc | |
+| AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☐ | AP-3.1 | |
+| AP-3.3 | Labyrinth Storage | opus | ☐ | AP-2.doc | |
+| AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☐ | AP-3.3 | |
+| AP-3.5 | Leiterspiel Storage | sonnet | ☐ | AP-2.doc | |
+| AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☐ | AP-3.5 | |
+| AP-3.7 | (optional) Leiterspiel exklusiv | sonnet | – | AP-3.6, E2 | nur bei E2 = vereinheitlichen |
+| AP-3.rev | Review Phase 3 | opus | ☐ | AP-3.1–3.6 | |
+| AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.rev | |
+| AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
+| AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
+| AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
+| AP-4.4 | Hochstapler auf Kern | sonnet | ☐ | AP-4.3 | |
+| AP-4.rev | Review Phase 4 | opus | ☐ | AP-4.1–4.4 | |
+| AP-4.doc | Doku Phase 4 | sonnet | ☐ | AP-4.rev | |
+| AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
+| AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
+| AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
+| AP-5.4 | (optional) Risiko exklusiv | sonnet | – | AP-5.3, E2 | nur bei E2 = vereinheitlichen |
+| AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.3 | |
+| AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.rev | |
+| AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
+| AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
+| AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
+| AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
+
+## 9. Testprotokoll
+
+| Datum | AP / Phase | Getestet | Ergebnis | Getestet von |
+|---|---|---|---|---|
+| | | | | |
+
+## 10. Dokumentation
+
+- **Projektdokumentation:** `docs/` (Einstieg `docs/README.md`; relevant
+  `docs/architektur.md` §5–7, `docs/api-referenz.md`, `docs/entwicklung.md`,
+  `docs/spiele/*.md`) und die verbindliche Kurzreferenz `CLAUDE.md`. Eine
+  separate `DOKUMENTATION.md` wird nicht angelegt (Projektkonvention).
+- **Datei-Map:** `C:\Users\mtnhu\.claude\projects\C--Users-mtnhu-OneDrive---Bildungsdirektion--Unterricht-Programme-Spiele\memory\reference_file_map.md`
+  (Claude-Memory des Betreibers, außerhalb des Repos; Screens, IDs,
+  Funktionszeilen je Spiel). Wird von jedem AP gepflegt, das Dateien anlegt
+  oder wesentlich ändert.
