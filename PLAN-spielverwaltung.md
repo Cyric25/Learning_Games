@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.4 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.5 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -694,7 +694,7 @@ TDD: Tests zuerst.
 
 ### AP-1.5: Session-Guard in den Kern + Team-Beitritts-Baustein `gsCreateTeamSeat`
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-1.4
@@ -742,15 +742,29 @@ Team-Beitritt") als `gsCreateTeamSeat(cfg)` nach Abschnitt 4.4, angebunden an
    „immer gestartet, nie gekickt" (für Roster-Seiten ohne Guard).
 
 **Akzeptanzkriterien:**
-- [ ] Alle Kern-Tests grün, Guard-Tests gegen beide Dateien grün.
-- [ ] `js/session-guard.js` unverändert (`git diff` leer); kein Spiel geändert.
-- [ ] Datei-Map ergänzt (`gsCreateTeamSeat`, Guard-Abschnitt in `js/game-session.js`).
+- [x] Alle Kern-Tests grün (86/86), Guard-Tests gegen beide Dateien grün.
+- [x] `js/session-guard.js` unverändert (`git diff` leer); kein Spiel geändert.
+- [x] Datei-Map ergänzt (`gsCreateTeamSeat`, Guard-Abschnitt in `js/game-session.js`).
 
 **Tests:**
 - `node tests/run-tests.js`; `node --check js/game-session.js`.
 - Phasen-Integrationstest: alle Kern-Tests + Smoke aller 8 Spiele (Spielwähler öffnet, Spiel erstellen) auf dem Testserver – unverändert.
 
 **Übergabenotiz:**
+- Rote Tests: Commit 6f5e22d (37 neue Tests ✗, 49 ✓ – darunter der Doppeleinbindungs-Test, der schon mit `session-guard.js` allein besteht). Implementierung: Commit f139bc3, Tests danach unverändert, 86/86 grün. Neu: `tests/game-session.guard.test.js` (11 Tests, jeder läuft gegen `js/session-guard.js` UND `js/game-session.js` und vergleicht die Ergebnisse; zusätzlich Quelltext-Gleichheit per `toString()` von `sgCreateGuard`/`sgMarkReset` und Gleichheit von `SG_WAIT_TEXT`/`SG_RESET_TEXT`), `tests/game-session.teamseat.test.js` (27 Tests). `tests/helpers/fake-env.js` NICHT geändert.
+- **Guard im Kern:** Inhalt von `js/session-guard.js` (inkl. Kopfkommentar) byte-gleich als Abschnitt in `js/game-session.js` angehängt (`var SG_WAIT_TEXT`, `var SG_RESET_TEXT`, `function sgMarkReset`, `function sgCreateGuard`). **Doppeleinbindung:** die Datei enthält top-level nur `var` und Function Declarations (kein `const`/`let`/`class`) → beide Dateien gleichzeitig eingebunden ergeben keinen SyntaxError (Test „Doppeleinbindung … beide Reihenfolgen"). Trotzdem gilt Regel 7: nie beide einbinden. Bis AP-6.2 Guard-Code in keiner der beiden Dateien ändern – der Gleichheits-Test schlägt sonst fehl.
+- **API `gsCreateTeamSeat(cfg)`** (Function Declaration am Dateiende): Pflicht `storage` (Objekt mit `mutate`, sonst Error `gsCreateTeamSeat: storage …`); optional `exclusive` (Standard `true`), `savedKey` (Funktion oder `null`), `teamIds` (Standard: `t.id` bzw. Array-Index), `guard` (`isStarted`, `loginUrl`, `onKick`, `showMessage`, `exempt`, `delayMs`, `storageKeys` – wird an `sgCreateGuard` durchgereicht; `savedKey(code)` löscht der Sitz beim Guard-Kick selbst mit). Methoden:
+  - `join(code)` – neuer Beitritt: frischer Guard, eigenes Team vergessen (localStorage bleibt). Ersetzt `sessionGuard = createSessionGuard()` in `connectToGame`/`joinGame`.
+  - `claim(code, id)` – exklusiv über `storage.mutate` (CAS, sendet `takenTeams`); Rückgabe **neuer Stand** bei Erfolg (savedKey geschrieben, `team()` gesetzt), **`false`** wenn belegt/unbekannte Id (auch nach 409), **`null`** bei Fehler (kein Stand, HTTP-/Netzfehler, zu viele Konflikte). Nicht exklusiv: kein Storage-Aufruf, nur lokal merken/speichern → `true`.
+  - `release(code, id)` – Lehrkraft-Kick per `mutate` (`takenTeams -= id`) → Stand oder `null`. Ersetzt `kickTeam`-Kern.
+  - `reconnect(code, gs)` – Auto-Reconnect: gespeicherte Id übernehmen, wenn Team existiert und (exklusiv) in `takenTeams` steht **oder `takenTeams` fehlt (Altstand)**; sonst savedKey löschen → `null`. (Vorbild QuizPfad; Labyrinth prüft heute `takenTeams` nicht – gleicher Effekt, da die Kick-Erkennung sofort greifen würde.)
+  - `check(gs)` – zuerst Guard (`'kicked'`/`'waiting'` werden durchgereicht), dann exklusiv + `Array.isArray(gs.takenTeams)` + eigenes Team fehlt → `'lost-seat'` (savedKey gelöscht, `team()` = null); sonst `'started'`. Ohne `guard`: nie `'kicked'`/`'waiting'`.
+  - `saved(code)` (Zahl|null), `team()`, `forget(code)`.
+  - Codewechsel: `claim`/`reconnect` mit anderem Code als dem aktuellen rufen intern `join`; beim ersten Code wird der vorhandene Guard weiterbenutzt (damit `check` vor `reconnect` den gesehenen Start nicht verliert).
+- **Für Migrations-APs (2.3, 3.2, 3.4, 3.7, 5.3, 5.4):** Storage braucht nur `mutate(fn,{code})` und den 409-Body-Retry aus `gsCreateStorage`; keine weiteren Storage-Optionen nötig. `stripTakenTeams` bleibt Standard `true` (Plain-Save sendet `takenTeams` nicht) → **Reset-Pfade müssen `save(gs,{withTakenTeams:true})` oder `mutate` nutzen** (Risiko-Tabelle Abschnitt 5). UI-Zustände bei `'lost-seat'` (Meldung „Verbindung getrennt", Frage-Modal schließen, `sub.unsubscribe()`) bleiben im Spiel; `guard.onKick` wie heute pro Spiel. Spiele mit Team-Index statt `t.id` (QuizPfad) brauchen keine `teamIds`-Option; Labyrinth/Schiffeversenken: `teamIds: gs => gs.teams.map(t => t.id)` oder Standard. Für E2 (Leiterspiel/Risiko): `savedKey: c => 'ls_myteam_'+c` bzw. `'rq_myteam_'+c`, `exclusive:true`.
+- **Für AP-1.rev:** prüfen, ob `claim` bei `exclusive:false` wirklich nie `storage` anfasst (Test vorhanden); `reconnect`-Altstandsregel ist eine Auslegung (oben); `check(null)` ohne Guard liefert `'started'`.
+- Smoke: Testserver war aus → nur Apache gestartet (PID 20824), `tools/sync-testserver.ps1`, curl 200 auf `spiele-test/spiele.html`, `spiele-test/Labyrint-Quiz/index.html`, `spiele-test/js/game-session.js`; Apache danach wieder per PowerShell gestoppt. Phasen-Integrationstest/Smoke aller 8 Spiele im Browser nicht durchgeführt (kein Spiel bindet den Kern ein, Spiele unverändert) – dem Orchestrator/AP-1.rev überlassen.
+- Offene Punkte: keine Blocker.
 
 ---
 
@@ -1665,7 +1679,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☑ | AP-1.1 | Commit e146f1a |
 | AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
-| AP-1.5 | `gsCreateTeamSeat` | opus | ◐ | AP-1.4 | |
+| AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
 | AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
@@ -1707,6 +1721,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.2 | `node --check tests/game-session.storage.test.js` ok; `node tests/run-tests.js` → 14 neue Tests ✗ (`ENOENT: no such file or directory, open '…\js\game-session.js'`), 5 Selbsttests ✓, Summe „5 bestanden, 14 fehlgeschlagen", Exit-Code 1 (rot wie erwartet); Gegenprobe mit Wegwerf-Referenzimplementierung außerhalb des Repos 19/19 grün, 7 Mutationen je erkannt | bestanden (rot erwartet) | Opus-Agent |
 | 2026-12-16 | AP-1.3 | `node --check js/game-session.js` ok; `node tests/run-tests.js` → 19 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage-Tests + 5 Selbsttests; Tests unverändert); Grep: keine `.html`/`.js` außerhalb `tests/` bindet `game-session.js` ein; `tools/sync-testserver.ps1` ausgeführt, `curl` → `spiele-test/spiele.html` 200, `spiele-test/quizpfad/index.html` 200 | bestanden | Opus-Agent |
 | 2026-12-16 | AP-1.4 | `node --check js/game-session.js`, `tests/game-session.selector.test.js`, `tests/helpers/fake-env.js` ok; rot (Commit 632ea1a): 19 bestanden, 29 fehlgeschlagen; grün (38684e7): `node tests/run-tests.js` → 48 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 5 Selbsttests); Grep: keine Seite außerhalb `tests/` bindet `game-session.js` ein; `git diff --name-only main` nur `js/`, `tests/`, `tools/`, Plan (+ `.zip-baseline`/`create-zip.ps1` aus AP-1.1); Datei-Map ergänzt | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-1.5 | `node --check` js/game-session.js + beide neuen Testdateien ok; rot (6f5e22d): 49 bestanden, 37 fehlgeschlagen; Guard-Tests vorab gegen `session-guard.js` validiert; grün (f139bc3): `node tests/run-tests.js` → 86 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 11 Guard + 27 TeamSeat + 5 Selbsttests); `git diff main -- js/session-guard.js` leer; Grep: keine Seite bindet `game-session.js` ein; `git diff --stat main` ohne Spieldateien; Smoke Testserver: `spiele.html`, `Labyrint-Quiz/index.html` → 200 | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
