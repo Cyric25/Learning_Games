@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.2 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1796,7 +1796,7 @@ Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
 
 ### AP-5.2: Risiko-Quiz – Spielwähler auf `gsCreateSelector`
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.1
@@ -1812,13 +1812,21 @@ sich nicht ändern.
 - `risiko-quiz/js/admin.js`, `risiko-quiz/js/game.js` (nur Spielwähler-Teile)
 
 **Akzeptanzkriterien:**
-- [ ] T1, T6, T8 bestanden; Optik unverändert.
-- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+- [x] T1, T6, T8 bestanden; Optik unverändert (T1/T6 für `index.html` entfallen, siehe Notiz: dort unverändert).
+- [x] Kern-Tests grün (164/164); Datei-Map aktualisiert.
 
 **Tests:**
 - Klickpfade T1, T6, T8.
 
 **Übergabenotiz:**
+- **Commit 4363068.** Geändert: `risiko-quiz/js/admin.js`, `risiko-quiz/css/admin.css`, `risiko-quiz/admin.html` (nur `?v=2` an `admin.js` und `admin.css`). Kern, Tests, `shared.js`, `game.js`, `index.html`, `api.php` unverändert; kein `game-session.js`-Bump nötig (Kern unverändert, bleibt `?v=4`).
+- **Entscheidung: nur `admin.js` delegiert.** `risiko-quiz/index.html`/`game.js` (`#join-screen`) passt nicht auf den Kern: kein `#game-selector`/`#gs-game-list`/`#gs-code-input` (Ids `#join-code`/`#join-error`, Inline-Stil, Look-Referenz), keine Spielliste (nur der „Fortsetzen“-Knopf `offerTeacherResume`/`rq_last_teacher_code`), `joinGame` prüft vorab per `loadGameState`, ob das Spiel existiert („nicht gefunden“/„Verbindungsfehler“), der Kern-`joinAsStudent` navigiert ohne Prüfung; `createNewGame` baut Fragen/Slot-Screen auf. Alles unverändert gelassen, damit Verhalten und Optik gleich bleiben und der Kern nicht aufgebläht wird.
+- **`admin.js`:** `const selector = gsCreateSelector({ storage: _rqSelectorStorage, defaultTitle:'Unbenannt', statusLabels:{running,finished,paused}, pageUrl: admin.html?code=…, showScreen })`; `showGameSelector`, `deleteGameFromSelector` sind Function Declarations, die an `selector.show()`/`selector.remove()` delegieren; `window._gsEnter = enterGame; window._gsDelete = deleteGameFromSelector` (die Kern-Karten rufen `window._gsEnter/_gsDelete`). Entfallen: eigene Kartenliste/Datum/Ablaufhinweis/Sortierung/Löschabfrage. **Im Spiel geblieben:** `createNewGame` (Code über `GameModel.generateUniqueGameCode()` mit Registry-Abgleich – `_rqCore.generateCode()`/`selector.create()` prüfen keine Kollision; Spielstand `GameModel.createGame`) und `enterGame` (lädt zusätzlich die Fragenbank, blendet Admin-Bereiche ein, setzt Header/Badges); `selector.enter`/`create`/`joinAsStudent`/`showCodeBanner` bleiben ungenutzt.
+- **Code-Regex-Schutz (XSS):** `_rqSelectorStorage = Object.assign({}, _rqCore, { loadGamesRegistry })` filtert die Registry auf `/^[A-Z0-9]{4,6}$/`, bevor der Kern rendert (der Kern-`esc` escaped `'` nicht). Der Adapter ist nur für den Selector, alle anderen Zugriffe laufen weiter über `StorageManager`/`_rqCore`. Geprüft mit gestellter Registry (`AB');alert(1);('` wird nicht angezeigt, Titel `<b>t</b>` wird escaped).
+- **Optik:** Karten identisch bis auf das Delete-Markup: vorher `class="btn btn-danger btn-sm gs-btn-delete"`, jetzt `class="gs-btn-delete"` plus Regel `.gs-game-actions .gs-btn-delete` in `admin.css` (gleiche Werte wie `.btn.btn-danger.btn-sm`). Gemessen vorher/nachher: Hintergrund `rgb(231,76,60)`, Padding `5.6px 12.8px`, Schrift 13.6px/600, Radius 8px, Größe 37×29, Karte 590×71 – identisch. `onclick` jetzt `window._gsEnter('…')`/`window._gsDelete('…')` statt `enterGame`/`deleteGameFromSelector`. Statuslabels über `statusLabels` identisch (Läuft/Beendet/Pausiert/Setup, mit gestellten Registry-Einträgen geprüft). Kleinigkeit: Während des Ladens steht „Lade Spiele…“ kursiv (`.gs-empty`), vorher nicht kursiv; die Leer-Meldung bleibt kursiv in `--text-secondary` (Regel `.gs-game-list .gs-empty`).
+- **Altbestand unverändert:** Die Karte zeigt immer „⚙ Setup“ (Registry schreibt `phase`, Risiko nutzt `status`). Die Statuslabels sind trotzdem auf `status`-Werte (`running`/`paused`/`finished`) gesetzt, damit sich nichts ändert, falls das einmal behoben wird.
+- **Hinweise für AP-5.3/5.4:** `view.html` und der Beitritt sind unberührt. `risiko-quiz/js/admin.js` hat jetzt ein Top-Level-`const selector`; in `view.html`/`game.js` gibt es keine Kollision, da diese Dateien `admin.js` nicht laden.
+- **Befunde außerhalb des Scopes:** Auf dem Testserver lagen vor dem Test die Spiele `3W4S` und `H5RX` (Risiko-Quiz, 13:06/13:07, „Neues Spiel“) in der Registry; nicht von diesem AP angelegt, nicht gelöscht.
 
 ---
 
@@ -2085,7 +2093,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ☑ | AP-4.rev | Commit a16895a; M1 (`'*'` vor erstem Load), G2 (`!myPlayerId` → return), +6 Roster-Tests (147/147) |
 | AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☑ | AP-4.doc | Commit a58ba88 (rot: eb96367); `_rqCore`, Kern-Option `cacheLoads`, `sseRetryMs:10000`, `game-session.js?v=4` überall |
-| AP-5.2 | Risiko Spielwähler | sonnet | ◐ | AP-5.1 | |
+| AP-5.2 | Risiko Spielwähler | sonnet | ☑ | AP-5.1 | Commit 4363068; nur `admin.js` delegiert (Liste/Löschen), `createNewGame`/`enterGame`/`game.js` bleiben; Registry-Code-Filter per Adapter |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
 | AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.4 | |
@@ -2131,6 +2139,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-4.fix1 | `node --check` 3× play.js ok; Inline-Parse view.html 3× 1/1; `node tests/run-tests.js` 147/147 (+6). Testserver nach Sync, `?v=3`. Je Spiel (Hochstapler `YDPP`, Insider `4F53`, Just One `X29U`; Lehrkraft `localhost`, Schüler `127.0.0.1`, `s2/s3/s4/s5.localhost`): Runde gestartet, **neues Gerät (s4) ohne gespeicherte Id mitten in der Runde**: erster Netzwerk-Load `…-game&code=…&playerId=*`, Antwort/`remoteState` ohne `secretWord`/`insiderId` und mit leeren `impostorIds`; Beitritt (mitten in Runde, Nicht-Hochstapler/Nicht-Insider sieht Wort bzw. Spielansicht ✓); F5: erster Load mit eigener Id, direkt Spielansicht ✓; Kick durch Lehrkraft (SSE ~25 s): `screen-kicked`, Schlüssel + `myPlayerId` weg ✓; gekicktes Gerät ruft `submitVote`/`submitClue` manuell auf: 0 Schreib-Requests (fetch-Zähler) ✓. Konsole ohne Fehler. Testspiele gelöscht, localStorage aller Tabs geleert (Begriffe nur über `wordlistData` im Lehrkraft-Tab, nichts in `jo_wordlists`/Server geschrieben) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-4.doc | Doku-AP; `node tests/run-tests.js` 147/147; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-5.1 | `node --check` game-session.js, shared.js, Tests ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (eb96367): 155 ✓/8 ✗, grün (a58ba88): `node tests/run-tests.js` 164/164 (+17: 6 `cacheLoads`, 11 StorageManager); Gegenprobe alte `shared.js`: 7 der 11 ebenfalls grün, 4 weichen wie gewollt ab (`_rqCore`, `takenTeams`-Strip, Offline-Scan, SSE-Retry). Guard byte-gleich. Testserver (L=localhost, S1=127.0.0.1, S2/Tafel=`s2.localhost`): **T7** F8NZ VOR dem Sync mit altem Code angelegt, gestartet, eine Frage gespielt → danach „Fortsetzen“ und Beitritt laden 600/500 Pkt., gespielte Zelle, `_rev` 7 ✓; Feldwahl (CAS), MC-Antwort vom Schülergerät, „Weiß nicht“, „Ich weiß es!“ ✓; **T5** Neuladen → erneute Teamwahl wie heute ✓; **T4** Reset → Server `setup`, `resetCount` 1, kein `takenTeams`; Plain-Save erhält 1, Neuladen + zweiter Reset → 2; S1 auf Code-Eingabe, Tafel wartet ✓; **T1** neues Spiel über `admin.html` und `index.html`, Titel speichern, falscher Code → Fehlertext, S1 tritt im Setup bei und bekommt nach Start die Teamwahl ✓; **T8** 3 Spiele gelöscht (Liste, Registry, Datei), „Fortsetzen“ weg, S2 mit Cache-Stand bekommt „nicht gefunden“ ✓; **T6** Node-Static-Server mit abgebrochenem `api.php` (Spiel anlegen/starten, Liste in `admin.html`, Beitritt, Reset-Abmeldung über localStorage) ✓ – echtes `file://` nur per Node-Test, nicht im Browser; Root-`admin.html`: Laden, Frage ändern, MD-Import, Speichern ✓; `practice.html` Start und 5 Fragen ✓. Smoke QuizPfad/Just One (anlegen, laden, löschen) ✓. `questions.json` danach wiederhergestellt (MD5 gleich), Testspiele gelöscht. SSE-Abbruch nur im Node-Test | bestanden | Opus-Agent |
+| 2026-12-16 | AP-5.2 | `node --check` admin.js ok; Inline-Skripte admin.html 2/2 parsen; `node tests/run-tests.js` 164/164. Testserver nach Sync: Vorher/Nachher Karten-HTML und berechnete Stile des Löschen-Knopfs verglichen (identisch, Karte 590×71); **T7** Spiel VD56 vor dem Sync angelegt → nach dem Sync Klick auf die Karte öffnet es (`?code=VD56`, Admin sichtbar); **T1** „+ Neues Spiel erstellen“ (WWZ3) → Registry + Liste, S1 (127.0.0.1) gibt WWZ3 in `index.html` ein → `view.html?code=WWZ3`; **T8** ✕ → Eintrag, Registry, Datei weg; **T6** Node-Static-Server (127.0.0.1:8097, `api.php` mit `socket.destroy()`, danach per PID gestoppt): Spiel in `admin.html` anlegen, Neuladen → Karte da (`rq_gamestate_<CODE>`), Löschen entfernt Karte und Schlüssel; XSS: gestellte Registry mit `AB');alert(1);('` → nicht gerendert, Titel escaped, Labels Läuft/Pausiert/Beendet ok. Konsole: nur erwartete `ERR_EMPTY_RESPONSE` im Offline-Test. **Nicht getestet:** echtes `file://`; `index.html` (`#join-screen`) nur Beitritt per `joinGame` (Code unverändert); SSE-Pfad nicht betroffen. Testspiele VD56/WWZ3/RLWU gelöscht; `questions.json` nicht angefasst | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
