@@ -2,10 +2,8 @@
 
 _Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16_
 
-> **Status des Plans: ENTWURF – wartet auf Freigabe durch den Betreiber.**
-> Vor dem Start von AP-1.1 müssen die Entscheidungen in Abschnitt 4.0
-> (E1–E6) bestätigt oder geändert sein. Solange dort „offen" steht, darf
-> kein AP begonnen werden.
+> **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
+> vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
 
 ## 0. Anweisungen für den ausführenden Agenten
 
@@ -51,7 +49,10 @@ D. **Fortschrittsmeldung (Vorgabe des Betreibers):** Bei jedem Start eines
    Migrations-AP ersetzt duplizierten Code durch den Kern, ändert aber
    kein für Lehrkraft oder Schüler sichtbares Verhalten, kein
    localStorage-Schlüsselformat, keinen API-Aufruf und kein Feld im
-   Spielstand – außer das AP sagt ausdrücklich etwas anderes.
+   Spielstand – außer das AP sagt ausdrücklich etwas anderes (einzige
+   geplante Ausnahme: AP-3.7 und AP-5.4, Entscheidung E2). Jede Seite,
+   die ein Migrations-AP anfasst und `js/session-guard.js` einbindet,
+   bindet danach stattdessen `js/game-session.js` ein (nie beide).
 
 **Tests (Pflicht, ein AP ohne bestandene Tests ist nicht fertig):**
 8. Nach Abschluss: alle Akzeptanzkriterien einzeln nachweisen + die im AP
@@ -116,8 +117,8 @@ und Anmeldung **ein gemeinsames Modul `js/game-session.js`** – analog zur
 zentralen Fragendatenbank: eine Storage-Fabrik (Code, save/load, CAS-`mutate`,
 Registry, SSE/Polling, localStorage-Fallback), ein Spielwähler-Baustein
 (Spielliste, Neues Spiel, Beitreten, Löschen, Code-Badge), ein Team-Beitritts-
-Baustein (exklusive Teamwahl, Kick, Kick-Erkennung, Reconnect, Anbindung an
-`js/session-guard.js`) und ein Roster-Baustein (offenes Spieler-Roster).
+Baustein (exklusive Teamwahl, Kick, Kick-Erkennung, Reconnect, Session-Guard – bisher
+`js/session-guard.js`, zieht in den Kern um) und ein Roster-Baustein (offenes Spieler-Roster).
 Die heute 12 Kopien der Storage-Objekte schrumpfen auf je eine kurze
 Konfiguration pro Spiel; Spielstände, API-Endpunkte und das sichtbare
 Verhalten bleiben unverändert.
@@ -135,12 +136,14 @@ Verhalten bleiben unverändert.
   `lab_`, `bs_gs_`, `jo_gs_`, `in_gs_`, `hs_gs_`, `qp_myteam_`, `lab_myteam_`,
   `bs_myteam_`, `jo_playerId_`, `in_playerId_`, `hs_playerId_`, `spiele_theme`,
   `spiele_lp_mode`) – laufende Spiele und gespeicherte Teamwahlen müssen den
-  Umbau überleben.
+  Umbau überleben. Neu hinzu kommen nur `ls_myteam_<CODE>` (AP-3.7) und
+  `rq_myteam_<CODE>` (AP-5.4).
 - **Codenames** (action-basiert, eigenes `apiGet`/`apiPost`, PIN statt Code)
   wird nicht migriert.
 - **Escape Room, Memory, Stadt Land Fluss, Lernkarten, Labyrinth-Solo,
   Leiterspiel-Solo** (kein Multi-Device-Sync) werden nicht angefasst.
-- **Keine Spiellogik-Änderungen** (Rundenablauf, Wertung, Fragenauswahl,
+- **Keine Spiellogik-Änderungen** außer dem exklusiven Team-Beitritt für
+  Leiterspiel und Risiko-Quiz (E2) (Rundenablauf, Wertung, Fragenauswahl,
   `usedQuestionIds`-Logik, Rich-Content, MC-Auswertung).
 - **Kein neues Spielwähler-Design.** `css/spielwaehler.css` und das kanonische
   Markup (CLAUDE.md → „Einheitlicher Spielwähler-Look") bleiben, wie sie sind.
@@ -182,9 +185,13 @@ Verhalten bleiben unverändert.
   aus `onclick` erreichbar sein muss, ist eine top-level Function Declaration
   oder ein expliziter `window.`-Export; Admin-Token `X-Admin-Key: LP-Spiele-2026`
   bei DELETE unverändert.
-- **Einbindung gemeinsamer Skripte:** wie `js/session-guard.js` per
+- **Einbindung gemeinsamer Skripte:** per
   `<script src="../js/game-session.js"></script>` VOR dem spielspezifischen
-  Skript; `js/session-guard.js` vor `js/game-session.js`.
+  Skript. `js/game-session.js` enthält ab AP-1.5 auch den Session-Guard
+  (E4); eine Seite bindet **entweder** `session-guard.js` (noch nicht
+  migriert) **oder** `game-session.js` ein, nie beide. Bis zur Löschung in
+  AP-6.2 darf die Guard-Logik in keiner der beiden Dateien geändert werden
+  (sonst laufen die Kopien auseinander).
 - **Hinweis Auto-Commit:** In der Arbeitsumgebung des Betreibers committet und
   pusht ein Stop-Hook nach jedem Agenten-Turn automatisch („Auto: Spiele
   aktualisiert") – auf dem gerade ausgecheckten Branch. Deshalb vor jedem AP
@@ -205,12 +212,12 @@ Verhalten bleiben unverändert.
 
 | Nr | Frage | Vorschlag (Default) | Status |
 |---|---|---|---|
-| E1 | Plan-Dateiname: `PLAN-spielverwaltung.md` (Konvention neben `PLAN-datenbank.md`) statt `PLAN.md`? | ja | offen |
-| E2 | Risiko-Quiz und Leiterspiel haben heute **keinen exklusiven Team-Beitritt** (mehrere Geräte können dasselbe Team wählen, keine gespeicherte Teamwahl, kein Kick). Bei der Migration so lassen (`exclusive:false`) oder vereinheitlichen (exklusiv + Kick + Reconnect wie QuizPfad)? | So lassen; Vereinheitlichung als optionale APs AP-3.7 / AP-5.4 (nur nach ausdrücklichem Ja) | offen |
-| E3 | Kern-Tests als Node-Skripte im Repo unter `tests/` (vom ZIP ausgeschlossen) | ja | offen |
-| E4 | `js/session-guard.js` bleibt eigene Datei (bereits in 10 Seiten eingebunden); `game-session.js` nutzt es, wenn geladen | ja | offen |
-| E5 | Reihenfolge: Pilot Schiffeversenken → QuizPfad/Labyrinth/Leiterspiel → Just One/Insider/Hochstapler → Risiko-Quiz zuletzt (Master) | ja | offen |
-| E6 | `_templates/spielverwaltung/XxxStorage.js` und `game-manager.js` werden am Ende durch eine Konfigurations-Vorlage für `game-session.js` ersetzt (alte Vorlagen gelöscht) | ja | offen |
+| E1 | Plan-Dateiname: `PLAN-spielverwaltung.md` (Konvention neben `PLAN-datenbank.md`) statt `PLAN.md`? | ja | **bestätigt:** `PLAN-spielverwaltung.md` |
+| E2 | Risiko-Quiz und Leiterspiel haben heute **keinen exklusiven Team-Beitritt** (mehrere Geräte können dasselbe Team wählen, keine gespeicherte Teamwahl, kein Kick). Bei der Migration so lassen (`exclusive:false`) oder vereinheitlichen (exklusiv + Kick + Reconnect wie QuizPfad)? | So lassen; Vereinheitlichung als optionale APs AP-3.7 / AP-5.4 (nur nach ausdrücklichem Ja) | **entschieden: vereinheitlichen** – AP-3.7 und AP-5.4 sind Pflicht-APs; Risiko-Quiz und Leiterspiel bekommen exklusiven Beitritt, Kick und Reconnect (neue Schlüssel `ls_myteam_<CODE>`, `rq_myteam_<CODE>`) |
+| E3 | Kern-Tests als Node-Skripte im Repo unter `tests/` (vom ZIP ausgeschlossen) | ja | **bestätigt** |
+| E4 | `js/session-guard.js` bleibt eigene Datei (bereits in 10 Seiten eingebunden); `game-session.js` nutzt es, wenn geladen | ja | **entschieden: geht in `js/game-session.js` auf** – AP-1.5 übernimmt den Guard-Code unverändert (gleiche globale Namen `sgCreateGuard`, `sgMarkReset`, `SG_WAIT_TEXT`, `SG_RESET_TEXT`); jedes Migrations-AP ersetzt auf seinen Seiten `<script src="../js/session-guard.js">` durch `game-session.js`; AP-6.2 löscht `js/session-guard.js` |
+| E5 | Reihenfolge: Pilot Schiffeversenken → QuizPfad/Labyrinth/Leiterspiel → Just One/Insider/Hochstapler → Risiko-Quiz zuletzt (Master) | ja | **bestätigt** |
+| E6 | `_templates/spielverwaltung/XxxStorage.js` und `game-manager.js` werden am Ende durch eine Konfigurations-Vorlage für `game-session.js` ersetzt (alte Vorlagen gelöscht) | ja | **bestätigt** |
 
 ### 4.1 Bestandsaufnahme (Stand 2026-12-16)
 
@@ -241,7 +248,8 @@ Bereits zentral: `css/spielwaehler.css`, `js/session-guard.js`
 
 | Entscheidung | Begründung | Verworfene Alternative |
 |---|---|---|
-| Eine Datei `js/game-session.js` mit vier Fabriken (`gsCreateStorage`, `gsCreateSelector`, `gsCreateTeamSeat`, `gsCreateRoster`), globale Funktionen mit Präfix `gs` | passt zum Muster von `session-guard.js` (`sg…`) und `mc-utils.js` (`mc…`); ein `<script src>` pro Seite | mehrere Dateien: mehr Einbindungsfehler; ES-Module: brechen `file://` |
+| Eine Datei `js/game-session.js` mit vier Fabriken (`gsCreateStorage`, `gsCreateSelector`, `gsCreateTeamSeat`, `gsCreateRoster`), globale Funktionen mit Präfix `gs` | passt zum Muster von `mc-utils.js` (`mc…`); ein `<script src>` pro Seite | mehrere Dateien: mehr Einbindungsfehler; ES-Module: brechen `file://` |
+| Session-Guard (`sgCreateGuard`, `sgMarkReset`) zieht in `js/game-session.js` um, mit unveränderten globalen Namen (E4) | eine Datei für alles rund um Anmeldung; gleiche Namen → Aufrufstellen in den Spielen bleiben unverändert | eigene Datei behalten (Betreiber hat sich dagegen entschieden) |
 | **Fabrik + dünner Kompatibilitäts-Wrapper pro Spiel**: jedes Spiel behält sein Objekt (`QpStorage`, `GameSync`, …) mit den heutigen Methodennamen und Signaturen; intern ruft es den Kern | hunderte Aufrufstellen bleiben unverändert → kleine, prüfbare Diffs; Risiko-Quiz kann seine Fragen-Methoden behalten | alle Aufrufstellen auf neue API umschreiben: großes Regressionsrisiko ohne Nutzen |
 | Spielspezifisches bleibt als **Hook** im Spiel (`serialize`, `deserialize`, `sanitize`) | `usedQuestionIds`-Set, XSS-Klemmung, `clues`-Fix, `categories`-Strip sind fachlich je Spiel verschieden | generische Klemmung im Kern: würde Felder anderer Spiele kaputtklemmen |
 | Kern schreibt **dieselben** API-URLs und localStorage-Schlüssel wie heute (konfiguriert, nicht abgeleitet) | Nicht-Ziel „keine Formatänderung"; laufende Spiele überleben das Update | einheitliche neue Schlüssel: würde gespeicherte Spiele/Teamwahlen verwaisen lassen |
@@ -327,14 +335,14 @@ const seat = gsCreateTeamSeat({
   exclusive: true,                         // false = Risiko/Leiterspiel heute (E2)
   savedKey: code => 'qp_myteam_' + code,   // null = Teamwahl nicht speichern
   teamIds: gs => (gs.teams||[]).map(t => t.id),
-  guard: { isStarted: gs => gs.phase !== 'setup', loginUrl: 'index.html',
+  guard: { isStarted: gs => gs.phase !== 'setup', loginUrl: 'index.html',   // → sgCreateGuard (im Kern)
            exempt: () => isBoardView, onKick: () => {…}, showMessage: msg => {…} }
 });
 seat.claim(code, teamId)    // exklusiv: mutate → takenTeams += id (abbrechen, wenn belegt); speichert savedKey
 seat.release(code, teamId)  // Lehrkraft-Kick: mutate → takenTeams -= id
 seat.saved(code)            // gespeicherte Team-ID (Zahl) oder null
 seat.check(gs)              // 'kicked' | 'waiting' | 'started' | 'lost-seat'
-                            //   ZUERST guard.check (sgCreateGuard, falls geladen),
+                            //   ZUERST guard.check (sgCreateGuard aus game-session.js),
                             //   dann: exklusiv + Array.isArray(gs.takenTeams) + eigenes Team fehlt → 'lost-seat'
 seat.forget(code)           // savedKey löschen, eigenes Team vergessen
 ```
@@ -406,6 +414,8 @@ Schülergerät S1/S2 in getrennten Browser-Kontexten, Tafel B falls vorhanden):
 | Signatur-Abweichungen (`mutate(fn)` vs. `mutate(code, fn)`, `save(code,state)`) | hoch | hoch | Kompatibilitäts-Wrapper je Spiel; Aufrufstellen nicht anfassen; Grep auf alle Aufrufe im AP |
 | Schiffeversenken-Latenz steigt (Poll 500 ms, fire-and-forget save) | niedrig | mittel | `pollMs:500`; `save` bleibt nicht-blockierend nutzbar |
 | Seite lädt `game-session.js` nicht (falscher Pfad) → alle Funktionen fehlen | mittel | hoch | Klickpfad T1 in jedem AP; Konsole prüfen |
+| Seite bindet nach der Migration noch `session-guard.js` ein oder gar keinen Guard (E4) → doppelte Definition bzw. fehlende Reset-Abmeldung | mittel | mittel | jedes Migrations-AP: Grep `session-guard.js` in den Seiten des Spiels, Ersatz durch `game-session.js`; T1/T4 prüfen Guard-Verhalten; AP-6.2 löscht die Datei erst bei 0 Treffern |
+| Leiterspiel/Risiko-Quiz: neuer exklusiver Beitritt sperrt Schüler aus (z. B. Gerät gewechselt, Team bleibt belegt) (E2) | mittel | mittel | Kick-Button für die Lehrkraft; Reconnect über `…_myteam_`; im Unterricht kurz erklären; Test T3/T5 |
 | Auto-Commit-Hook committet halbfertigen Stand | hoch | gering | Phasen-Branch statt `main`; Merge erst nach Review |
 | Laufende Unterrichtsspiele während eines Deploys | niedrig | mittel | Nicht-Ziel „keine Formatänderung" + T7; Deploy außerhalb der Unterrichtszeit |
 
@@ -423,9 +433,9 @@ Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokum
 |---|---|---|---|
 | 1 | Fundament | `js/game-session.js` mit Storage-, Selector- und TeamSeat-Fabrik existiert und ist per Node-Tests abgesichert; kein Spiel nutzt es bisher – alle Spiele laufen unverändert | AP-1.1 … AP-1.5, AP-1.rev, AP-1.doc |
 | 2 | Pilot Schiffeversenken | Schiffeversenken (index/view/board) läuft komplett über den Kern; Testmatrix T1–T8 grün | AP-2.1 … AP-2.3, AP-2.rev, AP-2.doc |
-| 3 | Team-Spiele | QuizPfad, Labyrinth, Leiterspiel laufen über den Kern | AP-3.1 … AP-3.6 (+ optional AP-3.7), AP-3.rev, AP-3.doc |
+| 3 | Team-Spiele | QuizPfad, Labyrinth, Leiterspiel laufen über den Kern; Leiterspiel hat exklusiven Beitritt mit Kick und Reconnect | AP-3.1 … AP-3.7, AP-3.rev, AP-3.doc |
 | 4 | Roster-Spiele | Just One, Insider, Hochstapler laufen über den Kern inkl. Roster-Baustein; Viewer-Filter unverändert wirksam | AP-4.1 … AP-4.4, AP-4.rev, AP-4.doc |
-| 5 | Risiko-Quiz (Master) | Risiko-Quiz-Spielstände, Spielwähler und Schülerbeitritt über den Kern; Fragen-DB-Methoden unverändert | AP-5.1 … AP-5.3 (+ optional AP-5.4), AP-5.rev, AP-5.doc |
+| 5 | Risiko-Quiz (Master) | Risiko-Quiz-Spielstände, Spielwähler und Schülerbeitritt (jetzt exklusiv, mit Kick) über den Kern; Fragen-DB-Methoden unverändert | AP-5.1 … AP-5.4, AP-5.rev, AP-5.doc |
 | 6 | Abschluss | Vorlagen, CLAUDE.md und Doku beschreiben nur noch den Kern; keine Storage-Duplikate mehr | AP-6.1 … AP-6.2, AP-6.rev, AP-6.doc |
 
 ## 7. Arbeitspakete
@@ -437,7 +447,7 @@ Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokum
 **Status:** ☐ offen
 **Umfang:** S
 **Modell:** sonnet
-**Abhängigkeiten:** keine (Entscheidungen E1–E6 bestätigt)
+**Abhängigkeiten:** keine
 
 **Ziel & Kontext:**
 Für die Kern-Tests (Node, ohne npm) und die Browser-Tests (lokaler Testserver)
@@ -509,7 +519,7 @@ die heutigen Objekte `QpStorage` (`quizpfad/js/quizpfad.js:11`),
 - `tests/game-session.storage.test.js` (neu)
 
 **Vorgehen:**
-Tests laden `js/session-guard.js` (falls benötigt) und `js/game-session.js`
+Tests laden `js/game-session.js`
 über `createEnv().load()`. Mindestens diese Fälle (je ein Test):
 1. `generateCode()` liefert 4 Zeichen nur aus `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
 2. `setCode('a3k7')` → `getCode() === 'A3K7'`.
@@ -572,8 +582,9 @@ deutsche Kommentare.
 - `js/game-session.js` (neu)
 
 **Vorgehen:**
-1. Kopfkommentar: Zweck, Einbindung (`<script src="../js/session-guard.js">`,
-   dann `<script src="../js/game-session.js">`), Kurzbeispiel aus 4.6.
+1. Kopfkommentar: Zweck, Einbindung (`<script src="../js/game-session.js">`
+   vor dem Spielskript; ersetzt ab AP-1.5 auch `js/session-guard.js`),
+   Kurzbeispiel aus 4.6.
 2. `gsCreateStorage(cfg)` mit Pflichtfeld-Prüfung (`apiPrefix` als String,
    `lsKey` als Funktion; sonst `throw new Error('gsCreateStorage: …')`).
 3. Methoden nach Tabelle 4.2. Gemeinsame Logik aus `JoStorage.mutate` und
@@ -637,7 +648,7 @@ TDD: Tests zuerst.
 
 ---
 
-### AP-1.5: Team-Beitritts-Baustein `gsCreateTeamSeat`
+### AP-1.5: Session-Guard in den Kern + Team-Beitritts-Baustein `gsCreateTeamSeat`
 
 **Status:** ☐ offen
 **Umfang:** M
@@ -649,13 +660,30 @@ Exklusiver Team-Beitritt, Kick und Kick-Erkennung (heute dupliziert in
 `quizpfad/view.html`, `Labyrint-Quiz/js/play.js`, `schiffeversenken/view.html`,
 Kick-Seite in den Lehrkraft-Skripten; Muster in CLAUDE.md → „Exklusiver
 Team-Beitritt") als `gsCreateTeamSeat(cfg)` nach Abschnitt 4.4, angebunden an
-`sgCreateGuard` aus `js/session-guard.js`. TDD.
+`sgCreateGuard`, das in diesem AP aus `js/session-guard.js` in den Kern
+übernommen wird (Entscheidung E4). TDD.
 
 **Betroffene Dateien:**
+- `tests/game-session.guard.test.js` (neu)
 - `tests/game-session.teamseat.test.js` (neu)
 - `js/game-session.js` (ändern)
+- `js/session-guard.js` (nur lesen – bleibt bis AP-6.2 unverändert liegen)
 
 **Vorgehen:**
+0. Session-Guard übernehmen (Entscheidung E4): Inhalt von
+   `js/session-guard.js` (`SG_WAIT_TEXT`, `SG_RESET_TEXT`, `sgMarkReset`,
+   `sgCreateGuard` inkl. Kopfkommentar als Abschnitt) **unverändert** in
+   `js/game-session.js` übernehmen, gleiche globale Namen (`var`/Function
+   Declarations wie im Original). Vorher `tests/game-session.guard.test.js`
+   schreiben (rot, committen): `sgMarkReset` erhöht `resetCount` und leert
+   `takenTeams`; Guard: vor Start `'waiting'`; nach Start `'started'`;
+   zurück im Setup nach gesehenem Start → `'kicked'`, `storageKeys` gelöscht,
+   `onKick` und `showMessage(SG_RESET_TEXT)` aufgerufen, Navigation zu
+   `loginUrl` nach `delayMs`; geänderter `resetCount` → `'kicked'`;
+   `exempt` → nie `'kicked'`; nach `'kicked'` bleibt jedes weitere
+   `check` `'kicked'`. Die Tests müssen sowohl gegen `js/session-guard.js`
+   als auch gegen `js/game-session.js` grün sein (beide Dateien laden,
+   Ergebnis vergleichen) – das sichert die Gleichheit der Kopien bis AP-6.2.
 1. Tests (rot, committen): `claim` per `mutate` fügt Id zu `takenTeams` hinzu und
    speichert `savedKey`; Team bereits belegt → Rückgabe `false`, kein Speichern;
    zwei gleichzeitige `claim` auf dasselbe Team (409-Simulation) → genau einer
@@ -666,13 +694,13 @@ Team-Beitritt") als `gsCreateTeamSeat(cfg)` nach Abschnitt 4.4, angebunden an
    `sgCreateGuard`); Guard-Prüfung läuft vor der takenTeams-Prüfung;
    `exclusive:false` → `claim` speichert nur lokal, kein `mutate`,
    nie `'lost-seat'`; `savedKey:null` → nichts in localStorage.
-2. Implementieren bis grün. Ist `sgCreateGuard` nicht geladen, verhält sich
-   `check` wie „immer gestartet, nie gekickt" (für Seiten ohne Guard).
+2. Implementieren bis grün. Ohne `guard`-Option verhält sich `check` wie
+   „immer gestartet, nie gekickt" (für Roster-Seiten ohne Guard).
 
 **Akzeptanzkriterien:**
-- [ ] Alle Kern-Tests grün.
-- [ ] Kein Spiel geändert.
-- [ ] Datei-Map ergänzt (`gsCreateTeamSeat`).
+- [ ] Alle Kern-Tests grün, Guard-Tests gegen beide Dateien grün.
+- [ ] `js/session-guard.js` unverändert (`git diff` leer); kein Spiel geändert.
+- [ ] Datei-Map ergänzt (`gsCreateTeamSeat`, Guard-Abschnitt in `js/game-session.js`).
 
 **Tests:**
 - `node tests/run-tests.js`; `node --check js/game-session.js`.
@@ -725,7 +753,7 @@ Doku auf Phasenstand bringen.
 **Betroffene Dateien:**
 - `docs/architektur.md` (§7 „Storage-Objekte": Absatz „Gemeinsamer Kern `js/game-session.js` (im Aufbau)")
 - `docs/entwicklung.md` (Abschnitt Tests: `node tests/run-tests.js`, `tools/sync-testserver.ps1`)
-- `CLAUDE.md` (Projektübersicht-Baum: `js/game-session.js`, `tests/`, `tools/`)
+- `CLAUDE.md` (Projektübersicht-Baum: `js/game-session.js`, `tests/`, `tools/`; Abschnitt „Beitritt erst nach Spielstart + Reset": Guard steckt jetzt auch in `js/game-session.js`, `session-guard.js` läuft bis Phase 6 aus)
 - Datei-Map (Pfad Abschnitt 10)
 
 **Vorgehen:**
@@ -758,7 +786,7 @@ wird von `schiffeversenken/index.html`, `view.html` und `board.html` genutzt.
 
 **Betroffene Dateien:**
 - `schiffeversenken/js/shared.js` (ändern)
-- `schiffeversenken/index.html`, `view.html`, `board.html` (nur `<script src="../js/game-session.js">` ergänzen, vor `js/shared.js`)
+- `schiffeversenken/index.html`, `view.html`, `board.html` (`<script src="../js/game-session.js">` vor `js/shared.js` ergänzen; vorhandenes `<script src="../js/session-guard.js">` entfernen – der Guard steckt jetzt im Kern, E4)
 
 **Vorgehen:**
 1. Branch `sv-phase-2` von `main`.
@@ -906,7 +934,7 @@ Kern + Wrapper (Muster 4.6) ersetzt; `_ser`/`_deser` als Hooks; `save(gs, opts)`
 mit `withTakenTeams` erhalten; `mutate(code, fn, tries)`-Signatur erhalten.
 
 **Betroffene Dateien:**
-- `quizpfad/js/quizpfad.js`, `quizpfad/view.html`, `quizpfad/board.html`, `quizpfad/index.html` (Script-Einbindung)
+- `quizpfad/js/quizpfad.js`, `quizpfad/view.html`, `quizpfad/board.html`, `quizpfad/index.html` (Script-Einbindung: `game-session.js` statt `session-guard.js`, E4)
 
 **Akzeptanzkriterien:**
 - [ ] Keine fetch-/EventSource-Logik mehr in den drei Wrappern.
@@ -965,7 +993,7 @@ Objekt-Methode `unsubscribe()` (Wrapper merkt sich das Handle aus
 SSE-Retry heute 2 s → `sseRetryMs:2000` übernehmen.
 
 **Betroffene Dateien:**
-- `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`, `Labyrint-Quiz/board.html`, `Labyrint-Quiz/index.html`, `Labyrint-Quiz/play.html` (Script-Einbindung)
+- `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`, `Labyrint-Quiz/board.html`, `Labyrint-Quiz/index.html`, `Labyrint-Quiz/play.html` (Script-Einbindung: `game-session.js` statt `session-guard.js`, E4)
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 bestanden (L, S1, S2, Tafel).
@@ -1021,7 +1049,7 @@ Referenz-Implementierung des exklusiven Beitritts (CLAUDE.md nennt
 an (schadet nicht), Aufrufstellen bleiben unverändert.
 
 **Betroffene Dateien:**
-- `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/index.html` (Script-Einbindung)
+- `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/index.html` (Script-Einbindung: `game-session.js` statt `session-guard.js`, E4)
 
 **Akzeptanzkriterien:**
 - [ ] T1, T4, T5 (nicht exklusiv: S1 wählt nach F5 erneut, wie heute), T6, T7, T8 bestanden; T2/T3 entsprechen dem heutigen Verhalten (kein Belegt-Status, kein Kick).
@@ -1052,18 +1080,18 @@ mit `exclusive:false`, `savedKey:null` (Verhalten unverändert laut E2).
 
 **Akzeptanzkriterien:**
 - [ ] Wie AP-3.5; Zuschauer-Option funktioniert weiter.
-- [ ] Phasen-Integrationstest: T1–T8 für QuizPfad, Labyrinth, Leiterspiel; Regressions-Kurzdurchlauf T1/T3/T5 Schiffeversenken.
+- [ ] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-3.7 (E2); dieses AP stellt zunächst verhaltensgleich um, damit Umbau und Verhaltensänderung getrennt prüfbar sind.
 
 **Tests:**
-- wie AP-3.5 + Phasen-Integrationstest.
+- wie AP-3.5.
 
 **Übergabenotiz:**
 
 ---
 
-### AP-3.7 (optional, nur bei E2 = „vereinheitlichen"): Exklusiver Beitritt im Leiterspiel
+### AP-3.7: Exklusiver Beitritt im Leiterspiel (Entscheidung E2)
 
-**Status:** ☐ offen (entfällt, solange E2 = Default)
+**Status:** ☐ offen
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-3.6
@@ -1080,9 +1108,11 @@ aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung bestanden; Datei-Map aktualisiert.
+- [ ] Ein vor dem Update laufendes Leiterspiel (ohne `takenTeams` im Stand) löst keinen falschen Kick aus; neu beitretende Geräte belegen Teams ab dem Update.
+- [ ] Phasen-Integrationstest: T1–T8 für QuizPfad, Labyrinth, Leiterspiel; Regressions-Kurzdurchlauf T1/T3/T5 Schiffeversenken.
 
 **Tests:**
-- Testmatrix.
+- Inline-Skripte parsen; Testmatrix + Phasen-Integrationstest.
 
 **Übergabenotiz:**
 
@@ -1093,7 +1123,7 @@ aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
 **Status:** ☐ offen
 **Umfang:** M
 **Modell:** opus
-**Abhängigkeiten:** AP-3.1 … AP-3.6 (ggf. AP-3.7)
+**Abhängigkeiten:** AP-3.1 … AP-3.7
 
 **Ziel & Kontext:**
 Wie AP-2.rev für Diff `main..sv-phase-3`. Schwerpunkte: Labyrinth-Signaturen
@@ -1320,7 +1350,7 @@ Achtung: `risiko-quiz/js/shared.js` wird auch von der zentralen
 `admin.html` (Root) eingebunden – deren Fragen-Funktionen müssen weiter laufen.
 
 **Betroffene Dateien:**
-- `risiko-quiz/js/shared.js`; Script-Einbindung in `risiko-quiz/index.html`, `admin.html`, `view.html`, `practice.html` und Root-`admin.html` (nur dort, wo `shared.js` geladen wird)
+- `risiko-quiz/js/shared.js`; Script-Einbindung in `risiko-quiz/index.html`, `admin.html`, `view.html`, `practice.html` und Root-`admin.html` (nur dort, wo `shared.js` geladen wird); in `risiko-quiz/index.html` und `view.html` `session-guard.js` durch `game-session.js` ersetzen (E4)
 
 **Akzeptanzkriterien:**
 - [ ] T1, T4, T5 (wie heute nicht exklusiv), T6, T7, T8 bestanden; Tafelmodus von `view.html` wartet nur.
@@ -1381,7 +1411,7 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, Antwort) funktionieren.
-- [ ] Phasen-Integrationstest: Risiko-Quiz komplett + Regressions-Kurzdurchlauf T1/T3/T5 aller bisher migrierten Spiele.
+- [ ] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-5.4 (E2); dieses AP stellt zunächst verhaltensgleich um.
 
 **Tests:**
 - Inline-Skripte parsen; Testmatrix.
@@ -1390,9 +1420,9 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 
 ---
 
-### AP-5.4 (optional, nur bei E2 = „vereinheitlichen"): Exklusiver Beitritt im Risiko-Quiz
+### AP-5.4: Exklusiver Beitritt im Risiko-Quiz (Entscheidung E2)
 
-**Status:** ☐ offen (entfällt, solange E2 = Default)
+**Status:** ☐ offen
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.3
@@ -1407,9 +1437,12 @@ auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung; Datei-Map aktualisiert.
+- [ ] Zuschauer-Option und Tafelmodus von `view.html` belegen kein Team.
+- [ ] Laufendes Spiel ohne `takenTeams` im Stand löst keinen falschen Kick aus.
+- [ ] Phasen-Integrationstest: Risiko-Quiz komplett + Regressions-Kurzdurchlauf T1/T3/T5 aller bisher migrierten Spiele.
 
 **Tests:**
-- Testmatrix.
+- Inline-Skripte parsen; Testmatrix + Phasen-Integrationstest.
 
 **Übergabenotiz:**
 
@@ -1420,7 +1453,7 @@ auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
 **Status:** ☐ offen
 **Umfang:** M
 **Modell:** opus
-**Abhängigkeiten:** AP-5.1 … AP-5.3 (ggf. AP-5.4)
+**Abhängigkeiten:** AP-5.1 … AP-5.4
 
 **Ziel & Kontext:**
 Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
@@ -1507,9 +1540,15 @@ verwaister Hilfsfunktionen, die nur noch von den alten Kopien genutzt wurden.
    ist entweder erklärt (Übergabenotiz) oder wird entfernt.
 2. Verwaiste Funktionen (keine Aufrufer per Grep) in den migrierten Dateien
    entfernen. Nichts entfernen, das über `onclick` erreichbar ist.
+3. `js/session-guard.js` löschen (E4), sobald Grep `session-guard.js` über
+   alle `*.html`/`*.js` nur noch Treffer in Doku/Plan liefert. Die
+   Guard-Tests in `tests/game-session.guard.test.js` auf nur noch
+   `js/game-session.js` umstellen (Testinhalt unverändert, nur die zweite
+   Ladequelle entfernen).
 
 **Akzeptanzkriterien:**
 - [ ] Trefferliste in der Übergabenotiz, alle Treffer erklärt oder entfernt.
+- [ ] `js/session-guard.js` gelöscht; keine Seite verweist mehr darauf; Kern-Tests grün.
 - [ ] Abschluss-Integrationstest: T1, T3, T4, T5 für alle 8 Spiele.
 - [ ] Datei-Map aktualisiert.
 
@@ -1557,7 +1596,9 @@ Pflichtfelder, Saves-Tabelle bleiben). Neue verbindliche Regel analog zur
 Fragendatenbank: „Neue Multi-Device-Spiele nutzen `js/game-session.js`; keine
 eigenen Storage-Kopien." `docs/architektur.md` §7 (Tabelle + Text),
 `docs/entwicklung.md` (Neues Spiel anlegen), `docs/README.md`, Datei-Map.
-Danach Merge, Push, ZIP.
+CLAUDE.md → „Beitritt erst nach Spielstart + Reset": Überschrift und
+Anleitung auf `js/game-session.js` umstellen, `js/session-guard.js` aus dem
+Projektbaum entfernen. Danach Merge, Push, ZIP.
 
 **Akzeptanzkriterien:**
 - [ ] CLAUDE.md enthält keinen Copy-Paste-Storage-Code mehr; neue Regel vorhanden.
@@ -1572,11 +1613,11 @@ Danach Merge, Push, ZIP.
 
 ## 8. Status
 
-Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert · – entfällt
+Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 
 | AP | Titel | Modell | Status | Abhängig von | Notiz |
 |---|---|---|---|---|---|
-| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☐ | E1–E6 | |
+| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☐ | – | |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☐ | AP-1.1 | |
 | AP-1.3 | `gsCreateStorage` | opus | ☐ | AP-1.2 | |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
@@ -1594,8 +1635,8 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert · – entf
 | AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☐ | AP-3.3 | |
 | AP-3.5 | Leiterspiel Storage | sonnet | ☐ | AP-2.doc | |
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☐ | AP-3.5 | |
-| AP-3.7 | (optional) Leiterspiel exklusiv | sonnet | – | AP-3.6, E2 | nur bei E2 = vereinheitlichen |
-| AP-3.rev | Review Phase 3 | opus | ☐ | AP-3.1–3.6 | |
+| AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☐ | AP-3.6 | E2 |
+| AP-3.rev | Review Phase 3 | opus | ☐ | AP-3.1–3.7 | |
 | AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.rev | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
@@ -1606,8 +1647,8 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert · – entf
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
-| AP-5.4 | (optional) Risiko exklusiv | sonnet | – | AP-5.3, E2 | nur bei E2 = vereinheitlichen |
-| AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.3 | |
+| AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☐ | AP-5.3 | E2 |
+| AP-5.rev | Review Phase 5 | opus | ☐ | AP-5.1–5.4 | |
 | AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.rev | |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
