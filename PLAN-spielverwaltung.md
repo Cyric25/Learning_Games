@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.3 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1048,7 +1048,7 @@ Nur lesend; Befunde mit Schweregrad, Datei, Fundstelle.
 
 ### AP-2.doc: Dokumentation Phase 2
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-2.rev
@@ -1059,12 +1059,16 @@ Nur lesend; Befunde mit Schweregrad, Datei, Fundstelle.
 Datei-Map. Danach Merge `sv-phase-2` → `main`, Push, ZIP (Orchestrator).
 
 **Akzeptanzkriterien:**
-- [ ] Doku beschreibt den neuen Stand; Datei-Map aktuell.
+- [x] Doku beschreibt den neuen Stand; Datei-Map aktuell.
+- [ ] Orchestrator: Merge `sv-phase-2` → `main`, Push, ZIP.
 
 **Tests:**
 - entfällt (Doku-AP); Links prüfen.
 
 **Übergabenotiz:**
+- Commit 5ea78b6. `docs/architektur.md` §7: Tabellenzeile Schiffeversenken (Kern `_bsCore` + Wrapper), Kern-Abschnitt „Stand: Schiffeversenken als Pilot migriert“, Absatz zu `BsStorage`-Wrapper, neuer Absatz „Kern-Objekt statt Wrapper (Fallstrick)“ (G1, Muster `_bsCore`). `docs/spiele/schiffeversenken.md`: Dateitabelle, neuer Abschnitt „Aufbau über den gemeinsamen Kern“ (Storage, Spielwähler, Team-Beitritt/Kick, unverändert), Unterabschnitt Verhaltensdeltas (G3) + Restschwäche G2, Kick-Zeile. `docs/entwicklung.md` §3 Tests: Block „Browser-Tests auf dem Testserver“ (SSE-Pufferung ~30 s/Polling-Attrappe, `file://` per Node-Static-Server, `data/questions.json` von Hand, `confirm`-Override). `CLAUDE.md`: Kern-Hinweis (Pilot, `storage` = Kern-Objekt). Datei-Map (`reference_file_map.md`, außerhalb des Repos) korrigiert (G4: Guard-Zeile Schiffeversenken, „noch von keiner Seite eingebunden“).
+- Link-Prüfung: Relativlinks der geänderten Docs per Skript geprüft; ein Fehler (`architektur.md#schreibmodell` aus `docs/spiele/`) behoben, Anker `#schreibmodell`/`#tests` vorhanden. `node tests/run-tests.js` 101/101.
+- Offen: Merge nach `main`, Push, ZIP (Orchestrator).
 
 ---
 
@@ -1809,7 +1813,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☑ | AP-2.1 | Commit 3c206bd; `gsCreateSelector` mit `renderBanner` + `bannerStyle:null` |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☑ | AP-2.2 | Commit 2e5e980; `storage: _bsCore` (nicht Wrapper) |
 | AP-2.rev | Review Phase 2 | opus | ☑ | AP-2.1–2.3 | 0 kritisch, 0 mittel, 5 gering |
-| AP-2.doc | Doku Phase 2 | sonnet | ◐ | AP-2.rev | |
+| AP-2.doc | Doku Phase 2 | sonnet | ☑ | AP-2.rev | Commit 5ea78b6 |
 | AP-3.1 | QuizPfad Storage | sonnet | ☐ | AP-2.doc | |
 | AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☐ | AP-3.1 | |
 | AP-3.3 | Labyrinth Storage | opus | ☐ | AP-2.doc | |
