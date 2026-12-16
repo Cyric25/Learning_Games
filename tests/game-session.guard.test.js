@@ -52,7 +52,8 @@ module.exports = {
       const env = setup(f);
       return {
         wait: env.ctx.SG_WAIT_TEXT, reset: env.ctx.SG_RESET_TEXT,
-        create: env.ctx.sgCreateGuard.toString(), mark: env.ctx.sgMarkReset.toString(),
+        // Zeilenenden normalisieren (CRLF/LF je nach Git-Checkout), Inhalt muss gleich bleiben
+        create: env.ctx.sgCreateGuard.toString().replace(/\r/g, ''), mark: env.ctx.sgMarkReset.toString().replace(/\r/g, ''),
       };
     });
     assert.strictEqual(typeof src[0].wait, 'string');

@@ -550,6 +550,7 @@ module.exports = {
     await env.flush();
     sub.unsubscribe();
     assert.strictEqual(es3.closed, true);
+    assert.strictEqual(env.timers.pending(), 0, 'direkt nach unsubscribe keine Timer (Poll-Intervall und SSE-Retry beendet)');
     const nCb = got.length, nFetch = env.fetch.calls.length, nEs = env.eventSources.length;
     pollBody = Object.assign(STATE(), { n: 99 });
     await env.advance(60000);
@@ -635,10 +636,106 @@ module.exports = {
     assert.strictEqual(env.fetch.calls.length, 0);
     assert.strictEqual(env.eventSources.length, 0);
     sub.unsubscribe();
+    assert.strictEqual(env.timers.pending(), 0, 'direkt nach unsubscribe kein localStorage-Poll');
     env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { n: 3 })));
     await env.advance(5000);
     assert.strictEqual(got3.length, 2, 'kein cb nach unsubscribe');
     assert.strictEqual(env.timers.pending(), 0, 'Intervall beendet');
+  },
+
+  // ---- AP-1.fix1 (Review Phase 1: M2, G8) ----------------------------------
+  'subscribe: sseRetryMs 0 → nach SSE-Fehler dauerhaft Polling, nie wieder SSE': async () => {
+    const { env, core } = setup({ protocol: 'http:' }, { pollMs: 1000, sseRetryMs: 0 });
+    online(env);
+    let n = 1;
+    env.fetch.on('GET', '?f=qp-game&code=AB12', () => ({ status: 200, body: Object.assign(STATE(), { n }) }));
+    const got = [];
+    const sub = core.subscribe('AB12', s => got.push(plain(s)));
+    await env.flush();
+    assert.strictEqual(env.eventSources.length, 1);
+    env.lastEventSource().emitError();
+    await env.flush();
+    const gets = () => env.fetch.callsTo('GET', '?f=qp-game&code=AB12').length;
+    assert.strictEqual(gets(), 1, 'sofortiger Poll');
+    assert.strictEqual(got.length, 1);
+    await env.advance(60000);                              // weit ueber den Standard-Retry (10000)
+    assert.strictEqual(env.eventSources.length, 1, 'keine neue EventSource');
+    assert.strictEqual(gets(), 61, 'Polling laeuft weiter (jede Sekunde)');
+    n = 2;
+    await env.advance(1000);
+    assert.strictEqual(got.length, 2, 'Aenderung per Poll → cb');
+    assert.strictEqual(env.timers.pending(), 1, 'nur das Poll-Intervall, kein Retry-Timer');
+    sub.unsubscribe();
+    assert.strictEqual(env.timers.pending(), 0);
+    await env.advance(5000);
+    assert.strictEqual(gets(), 62, 'kein Poll nach unsubscribe');
+  },
+
+  'subscribe: sseRetryMs ohne Angabe bzw. ungueltig → Standard 10000 (0 nur, wenn ausdruecklich 0)': async () => {
+    for (const v of [undefined, null, -5, 'x']) {
+      const { env, core } = setup({ protocol: 'http:' }, { sseRetryMs: v });
+      online(env);
+      env.fetch.on('GET', '?f=qp-game&code=AB12', { status: 200, body: STATE() });
+      const sub = core.subscribe('AB12', () => {});
+      await env.flush();
+      env.lastEventSource().emitError();
+      await env.flush();
+      await env.advance(9999);
+      assert.strictEqual(env.eventSources.length, 1, 'sseRetryMs=' + v + ': nicht vor 10000');
+      await env.advance(1);
+      assert.strictEqual(env.eventSources.length, 2, 'sseRetryMs=' + v + ': Retry nach 10000');
+      sub.unsubscribe();
+    }
+  },
+
+  'subscribe: Poll-Body, der erst nach unsubscribe eintrifft, loest kein cb aus (stopped-Pruefung in emit)': async () => {
+    const { env, core } = setup({ protocol: 'http:' }, { pollMs: 500 });
+    online(env);
+    env.fetch.on('GET', '?f=qp-game&code=AB12', { status: 200, body: Object.assign(STATE(), { n: 7 }) });
+    // Antwort-Kopf kommt sofort (r.ok), der Body (r.text()) erst nach unsubscribe
+    const orig = env.ctx.fetch;
+    let releaseText = null;
+    env.ctx.fetch = async (u, o) => {
+      const r = await orig(u, o);
+      if (!(o && o.method) && String(u).includes('f=qp-game&code=AB12')) {
+        const text = await r.text();
+        return Object.assign({}, r, { text: () => new Promise(res => { releaseText = () => res(text); }) });
+      }
+      return r;
+    };
+    const got = [];
+    const sub = core.subscribe('AB12', s => got.push(s));
+    await env.flush();
+    env.lastEventSource().emitError();
+    await env.flush();
+    assert.strictEqual(typeof releaseText, 'function', 'Poll wartet auf den Body');
+    sub.unsubscribe();
+    releaseText();
+    await env.flush();
+    assert.strictEqual(got.length, 0, 'verspaeteter Body nach unsubscribe → kein cb');
+  },
+
+  'checkServer: negatives Ergebnis gilt 15 s, danach neue HEAD-Pruefung': async () => {
+    const { env, core } = setup({ protocol: 'http:' });
+    let now = 1000000;
+    env.ctx.__jetzt = () => now;
+    env.run('Date.now = function () { return __jetzt(); };');   // nur im vm-Kontext
+    env.fetch.on('HEAD', '?f=qp-game&code=PING', { throw: true });
+    const heads = () => env.fetch.callsTo('HEAD', 'PING').length;
+    assert.strictEqual(await core.checkServer(), false);
+    assert.strictEqual(heads(), 1);
+    now += 14999;
+    assert.strictEqual(await core.checkServer(), false, 'innerhalb 15 s gecacht');
+    assert.strictEqual(heads(), 1, 'kein zweites HEAD vor 15 s');
+    online(env);                                           // Server wieder da
+    assert.strictEqual(await core.checkServer(), false, 'auch mit erreichbarem Server noch gecacht');
+    assert.strictEqual(heads(), 1);
+    now += 1;                                              // 15 s seit dem Fehlschlag
+    assert.strictEqual(await core.checkServer(), true, 'nach 15 s neu geprueft');
+    assert.strictEqual(heads(), 2);
+    now += 3600000;
+    assert.strictEqual(await core.checkServer(), true, 'positives Ergebnis dauerhaft');
+    assert.strictEqual(heads(), 2);
   },
 
   // 13

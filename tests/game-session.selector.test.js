@@ -364,6 +364,100 @@ module.exports = {
     assert.strictEqual(storage.getCode(), null);
   },
 
+  // ---- AP-1.fix1 (Review Phase 1: M4, M5, G8) ------------------------------
+  'showCodeBanner: ohne neue Optionen exakt das bisherige Markup und der bisherige Inline-Stil': async () => {
+    const { env, storage, sel } = setup({});
+    storage.setCode('AB12');
+    sel.showCodeBanner();
+    const b = env.el('code-banner');
+    assert.strictEqual(b.style.cssText, 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1a2744);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;');
+    assert.strictEqual(b.innerHTML, '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">AB12</strong>' +
+      '<a href="view.html?code=AB12" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Link ↗</a>');
+  },
+
+  'showCodeBanner: bannerId setzt die id (Erzeugen, Aktualisieren, resetToSelector)': async () => {
+    const { env, storage, sel } = setup({}, null, { bannerId: 'ls-code-banner' });
+    storage.setCode('AB12');
+    sel.showCodeBanner();
+    assert.strictEqual(env.document.body.children.length, 1);
+    const b = env.document.body.children[0];
+    assert.strictEqual(b.id, 'ls-code-banner');
+    assert.strictEqual(env.el('ls-code-banner'), b, 'per eigener id auffindbar');
+    storage.setCode('CD34');
+    sel.showCodeBanner();
+    assert.strictEqual(env.document.body.children.length, 1, 'kein zweites Banner');
+    assert.strictEqual(b.querySelector('.code-val').textContent, 'CD34');
+    await sel.resetToSelector();
+    assert.strictEqual(b.parentNode, null, 'resetToSelector entfernt das Banner mit eigener id');
+  },
+
+  'showCodeBanner: bannerStyle null → kein Inline-Stil (Container, .code-val, Links), Spiel-CSS gilt': async () => {
+    const { env, storage, sel } = setup({}, null, {
+      bannerStyle: null,
+      bannerLinks: [{ label: 'Ansicht ↗', url: c => 'view.html?code=' + c }, { label: 'Tafel ↗', url: c => 'board.html?code=' + c }],
+    });
+    storage.setCode('AB12');
+    sel.showCodeBanner();
+    const b = env.el('code-banner');
+    assert.strictEqual(b.style.cssText, '', 'kein Inline-Stil am Container');
+    assert.ok(!b.innerHTML.includes('style='), 'kein Inline-Stil im Inhalt: ' + b.innerHTML);
+    assert.ok(b.innerHTML.includes('<strong class="code-val">AB12</strong>'));
+    assert.ok(b.innerHTML.includes('<a href="board.html?code=AB12" target="_blank">Tafel ↗</a>'));
+    storage.setCode('CD34');
+    sel.showCodeBanner();
+    assert.strictEqual(b.querySelector('.code-val').textContent, 'CD34');
+  },
+
+  'showCodeBanner: eigener bannerStyle-String ersetzt den Container-Stil': async () => {
+    const { env, storage, sel } = setup({}, null, { bannerStyle: 'position:fixed;top:0;' });
+    storage.setCode('AB12');
+    sel.showCodeBanner();
+    assert.strictEqual(env.el('code-banner').style.cssText, 'position:fixed;top:0;');
+  },
+
+  'showCodeBanner: renderBanner(code) liefert das innere HTML, Aktualisierung über .code-val': async () => {
+    const calls = [];
+    const { env, storage, sel } = setup({}, null, {
+      bannerStyle: null,
+      renderBanner: c => { calls.push(c); return '<span class="lbl">Code</span><b class="code-val">' + c + '</b>'; },
+    });
+    storage.setCode('AB12');
+    sel.showCodeBanner();
+    const b = env.el('code-banner');
+    assert.strictEqual(b.innerHTML, '<span class="lbl">Code</span><b class="code-val">AB12</b>');
+    storage.setCode('CD34');
+    sel.showCodeBanner();
+    assert.deepStrictEqual(calls, ['AB12'], 'Hook nur beim Erzeugen');
+    assert.strictEqual(b.querySelector('.code-val').textContent, 'CD34');
+    assert.strictEqual(env.document.body.children.length, 1);
+  },
+
+  'show: expiryHint false → kein Ablaufhinweis, Standard true': async () => {
+    const reg = () => ({ NEW1: { title: 'neu', status: 'setup', updatedAt: iso(2 * HOUR) } });
+    let { env, sel } = setup(reg(), null, { expiryHint: false });
+    await sel.show();
+    assert.ok(list(env).includes('NEW1'));
+    assert.ok(!list(env).includes('übrig'), 'kein Hinweis bei expiryHint:false');
+    ({ env, sel } = setup(reg(), null, { expiryHint: true }));
+    await sel.show();
+    assert.ok(/ · (21|22)h \d+m übrig/.test(list(env)), 'expiryHint:true');
+    ({ env, sel } = setup(reg()));
+    await sel.show();
+    assert.ok(list(env).includes('übrig'), 'Standard: Hinweis an');
+  },
+
+  'show: dateOptions bestimmen das Datumsformat (z. B. ohne Jahr wie Just One)': async () => {
+    const ts = '2026-03-05T10:20:00.000Z';
+    const opts = { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
+    const { env, sel } = setup({ AB12: { title: 'a', status: 'setup', updatedAt: ts } }, null, { dateOptions: opts });
+    await sel.show();
+    const exp = new Date(ts).toLocaleDateString('de-AT', opts);
+    const full = new Date(ts).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    assert.notStrictEqual(exp, full);
+    assert.ok(list(env).includes('⚙ Setup · ' + exp + '</div>'), 'erwartet Datum "' + exp + '": ' + list(env));
+    assert.ok(!list(env).includes(full), 'nicht das Standardformat');
+  },
+
   'Standardwerte: viewUrl/pageUrl/statusLabels/showScreen ohne Konfiguration': async () => {
     const env = createEnv({ protocol: 'http:' });
     env.load('js/game-session.js');

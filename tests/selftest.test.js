@@ -2,6 +2,27 @@
 // Selbsttest der Attrappen aus tests/helpers/fake-env.js
 const assert = require('assert');
 const { createEnv } = require('./helpers/fake-env');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+// Testlaeufer als Kindprozess auf einem Wegwerf-Ordner (ausserhalb des Repos) starten
+function runChild(files, env, args) {
+  // Schutz vor Rekursion, falls ein Laeufer TEST_DIR ignoriert und diese Datei erneut ausfuehrt
+  if (process.env.GS_RUNNER_CHILD) throw new Error('verschachtelter Testlaeufer – TEST_DIR wird ignoriert');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-runner-'));
+  try {
+    for (const [name, src] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), src);
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'run-tests.js')].concat(args || []), {
+      env: Object.assign({}, process.env, { TEST_DIR: dir, TEST_TIMEOUT_MS: '', GS_RUNNER_CHILD: '1' }, env || {}),
+      encoding: 'utf8', timeout: 20000,
+    });
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 module.exports = {
   'localStorage Roundtrip': async () => {
@@ -69,6 +90,44 @@ module.exports = {
     es.close();
     env.lastEventSource().emitMessage({ n: 2 });
     assert.strictEqual(got.length, 1);
+  },
+
+  // ---- AP-1.fix1 (Review M1): Testlaeufer darf nie still gruen enden ----------
+  // Kindprozess mit Wegwerf-Testdatei im Temp-Ordner (TEST_DIR), danach aufgeraeumt.
+  'Testlaeufer: Kontrolle – bestandener Test → Exit 0 mit Summenzeile': async () => {
+    const r = runChild({ 'ok.test.js': "module.exports = { 'gut': async () => {} };" });
+    assert.strictEqual(r.status, 0, r.out);
+    assert.ok(/1 bestanden, 0 fehlgeschlagen/.test(r.out), r.out);
+  },
+
+  'Testlaeufer: haengender Test → Zeitueberschreitung, Exit 1': async () => {
+    const r = runChild({
+      'haengt.test.js': "module.exports = { 'haengt': () => new Promise(() => {}), 'danach': async () => {} };",
+    }, { TEST_TIMEOUT_MS: '200' });
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(/Zeit.berschreitung/.test(r.out), 'Meldung Zeitueberschreitung: ' + r.out);
+    assert.ok(/1 bestanden, 1 fehlgeschlagen/.test(r.out), 'naechster Test laeuft weiter: ' + r.out);
+  },
+
+  'Testlaeufer: Prozessende ohne Summenzeile → Exit 1': async () => {
+    // ohne Timeout (TEST_TIMEOUT_MS=0) leert sich die Event-Loop bei einer haengenden Promise
+    let r = runChild({ 'haengt.test.js': "module.exports = { 'haengt': () => new Promise(() => {}) };" }, { TEST_TIMEOUT_MS: '0' });
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(!/bestanden, \d+ fehlgeschlagen/.test(r.out), 'keine Summenzeile: ' + r.out);
+    assert.ok(/ohne Summenzeile/.test(r.out), 'Waechter-Meldung: ' + r.out);
+    // Test beendet den Prozess vorzeitig mit Code 0
+    r = runChild({ 'exit.test.js': "module.exports = { 'beendet': async () => { process.exit(0); } };" });
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(/ohne Summenzeile/.test(r.out), 'Waechter-Meldung: ' + r.out);
+  },
+
+  'Testlaeufer: 0 ausgefuehrte Tests (Filter ohne Treffer, leerer Ordner) → Exit 1': async () => {
+    let r = runChild({ 'ok.test.js': "module.exports = { 'gut': async () => {} };" }, {}, ['gibt-es-nicht-xyz']);
+    assert.strictEqual(r.status, 1, r.out);
+    assert.ok(/0 bestanden, 0 fehlgeschlagen/.test(r.out), r.out);
+    assert.ok(/[Kk]eine Tests/.test(r.out), 'Hinweis: ' + r.out);
+    r = runChild({});
+    assert.strictEqual(r.status, 1, r.out);
   },
 
   'Skript laden, Protokoll und document': async () => {
