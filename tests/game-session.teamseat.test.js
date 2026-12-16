@@ -240,7 +240,7 @@ module.exports = {
     fakeServer(GAME()).attach(env);
     await seat.claim('AB12', 1);
     assert.strictEqual(seat.check(GAME({ takenTeams: [0, 1] })), 'started');
-    assert.strictEqual(seat.check(GAME({ takenTeams: [0] })), 'lost-seat');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 3 })), 'lost-seat');
     assert.strictEqual(env.localStorage.getItem(KEY), null, 'savedKey geloescht');
     assert.strictEqual(seat.team(), null, 'eigenes Team vergessen');
     assert.strictEqual(log.kicks, 0, 'kein Guard-Kick');
@@ -311,7 +311,7 @@ module.exports = {
     assert.strictEqual(seat.check(GAME({ resetCount: 4 })), 'started');
     fakeServer(GAME()).attach(env);
     await seat.claim('AB12', 1);
-    assert.strictEqual(seat.check(GAME({ takenTeams: [0] })), 'lost-seat');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 3 })), 'lost-seat');
   },
 
   'join: neuer Beitritt erzeugt frischen Guard und vergisst das eigene Team': async () => {

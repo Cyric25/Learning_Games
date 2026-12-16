@@ -556,6 +556,11 @@ function sgCreateGuard(opts) {
  * danach check/claim/reconnect — sonst kennt der Sitz den Code nicht und löscht beim
  * Guard-Kick den savedKey nicht.
  * claim/release laufen über storage.mutate (CAS, sendet takenTeams) — nie über save().
+ * Rev-Grenze (AP-3.fix1): claim bzw. reconnect merken sich die _rev des Stands, der den
+ * eigenen Platz belegt. check() wertet einen Stand mit kleinerer _rev (verspätet
+ * zugestellt: SSE-Puffer, Poll von vor dem claim) NICHT als Sitzverlust. Stände ohne
+ * _rev und Stände mit _rev >= Grenze (Kick durch die Lehrkraft) → 'lost-seat' wie
+ * bisher. join/forget/lost-seat setzen die Grenze zurück; der Guard läuft unabhängig.
  * ========================================================================== */
 function gsCreateTeamSeat(cfg) {
   cfg = cfg || {};
@@ -571,8 +576,10 @@ function gsCreateTeamSeat(cfg) {
   let curCode = null;   // Code des aktuellen Beitritts
   let mine = null;      // eigene Team-Id
   let guard = null;
+  let seatRev = null;   // _rev des Stands, der den eigenen Platz belegt (nur für curCode)
 
   const hasTeam = (gs, id) => teamIds(gs).indexOf(id) !== -1;
+  const revOf = gs => (gs && typeof gs._rev === 'number' && gs._rev > 0 ? gs._rev : null);
   const lsSet = (c, id) => { if (savedKey && c) try { localStorage.setItem(savedKey(c), String(id)); } catch (e) {} };
   const lsDel = c => { if (savedKey && c) try { localStorage.removeItem(savedKey(c)); } catch (e) {} };
 
@@ -598,6 +605,7 @@ function gsCreateTeamSeat(cfg) {
     join(code) {
       curCode = norm(code);
       mine = null;
+      seatRev = null;
       guard = makeGuard();
     },
 
@@ -629,6 +637,7 @@ function gsCreateTeamSeat(cfg) {
       if (!res) return null;
       if ((res.takenTeams || []).indexOf(teamId) === -1) return false;
       mine = teamId;
+      seatRev = revOf(res);
       lsSet(c, teamId);
       return res;
     },
@@ -650,8 +659,9 @@ function gsCreateTeamSeat(cfg) {
       if (tid === null) return null;
       const ok = gs && hasTeam(gs, tid) &&
         (!exclusive || !Array.isArray(gs.takenTeams) || gs.takenTeams.indexOf(tid) !== -1);
-      if (!ok) { lsDel(c); mine = null; return null; }
+      if (!ok) { lsDel(c); mine = null; seatRev = null; return null; }
       mine = tid;
+      seatRev = revOf(gs);
       return tid;
     },
 
@@ -663,6 +673,8 @@ function gsCreateTeamSeat(cfg) {
       }
       if (exclusive && mine !== null && gs && Array.isArray(gs.takenTeams) &&
           gs.takenTeams.indexOf(mine) === -1) {
+        const rev = revOf(gs);
+        if (seatRev !== null && rev !== null && rev < seatRev) return 'started'; // verspäteter Altstand
         api.forget(curCode);
         return 'lost-seat';
       }
@@ -672,6 +684,7 @@ function gsCreateTeamSeat(cfg) {
     forget(code) {
       lsDel(norm(code) || curCode);
       mine = null;
+      seatRev = null;
     }
   };
   return api;
