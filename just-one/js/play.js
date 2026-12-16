@@ -51,7 +51,8 @@ async function enterCode(c) {
   // gefiltert sein – sonst steckt das Geheimwort kurz im Speicher, auch
   // wenn die UI es nicht anzeigt.
   const storedId = roster.saved(c);
-  if (storedId) JoStorage.setViewerId(storedId);
+  // Ohne gespeicherte Id: Sentinel '*' (wie Tafel) → auch der erste Load kommt ohne Geheimfelder.
+  JoStorage.setViewerId(storedId || '*');
 
   const state = await JoStorage.load(c);
   if (!state || !state.meta) {
@@ -139,6 +140,7 @@ function handleKicked() {
 // noch nicht aufgelöst ist – die UI blendet es zusätzlich clientseitig aus.
 
 async function submitClue() {
+  if (!myPlayerId) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
   const input = document.getElementById('clue-input');
   const text = (input ? input.value : '').trim().slice(0, 60);
   const errEl = document.getElementById('clue-error');

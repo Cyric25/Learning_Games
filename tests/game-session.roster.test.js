@@ -432,4 +432,62 @@ module.exports = {
     assert.strictEqual(roster.isKicked(after), true, 'offline bleibt _rev gleich → Kick erkannt');
     assert.strictEqual(env.fetch.calls.length, 0, 'kein fetch offline');
   },
+
+  // ── AP-4.fix1 (G5): Luecken aus AP-4.rev ──────────────────────────────
+  'kick ohne Code und ohne vorheriges join/reconnect → null, kein Netzwerkzugriff': async () => {
+    const { env, roster } = setup();
+    const res = await roster.kick(undefined, 'p-a');
+    assert.strictEqual(res, null);
+    assert.strictEqual(env.fetch.calls.length, 0, 'ohne Code kein fetch');
+  },
+
+  'kick ohne Code nutzt den Code des letzten join': async () => {
+    const { env, roster } = setup();
+    const srv = fakeServer(GAME()); srv.attach(env);
+    await roster.join('AB12', 'Bert');
+    const res = await roster.kick(undefined, 'p-a');
+    assert.ok(res);
+    assert.deepStrictEqual(srv.state.players.map(p => p.id), [env.localStorage.getItem(KEY)]);
+  },
+
+  'reconnect mit anderem Code setzt die Rev-Grenze und die eigene Id zurueck': async () => {
+    const { env, roster } = setup();
+    const srv = fakeServer(GAME({ _rev: 9 })); srv.attach(env);
+    await roster.join('AB12', 'Bert');                         // Grenze rev 10
+    assert.ok(roster.me());
+    env.localStorage.setItem('jo_playerId_CD34', 'p-cd-1');
+    const gs = { meta: { gameCode: 'CD34' }, players: [{ id: 'p-cd-1', name: 'X' }], _rev: 1 };
+    assert.strictEqual(roster.reconnect('CD34', gs), 'p-cd-1');
+    assert.strictEqual(roster.me(), 'p-cd-1');
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 2 }), true, 'Grenze jetzt rev 1 (CD34), nicht 10');
+  },
+
+  'reconnect mit anderem Code ohne gespeicherte Id: me() null, kein Kick': async () => {
+    const { env, roster } = setup();
+    const srv = fakeServer(GAME({ _rev: 9 })); srv.attach(env);
+    await roster.join('AB12', 'Bert');
+    assert.strictEqual(roster.reconnect('CD34', { meta: {}, players: [], _rev: 1 }), null);
+    assert.strictEqual(roster.me(), null);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 1 }), false, 'ohne eigene Id nie gekickt');
+  },
+
+  '_rev 0 bzw. als String wird nicht als Rev-Grenze gewertet': async () => {
+    const { env, roster } = setup();
+    env.localStorage.setItem(KEY, 'p-a');
+    assert.strictEqual(roster.reconnect('AB12', GAME({ _rev: 0 })), 'p-a');
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 0 }), true, 'rev 0: keine Grenze');
+    assert.strictEqual(roster.reconnect('AB12', GAME({ _rev: '7' })), 'p-a');
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 3 }), true, 'String-rev: keine Grenze');
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: '3' }), true, 'String-rev im Stand: wie ohne rev');
+  },
+
+  'me() bleibt null nach fehlgeschlagenem join': async () => {
+    const { env, roster } = setup();
+    const srv = fakeServer(GAME()); srv.attach(env);
+    srv.fail = true;
+    const res = await roster.join('AB12', 'Bert');
+    assert.strictEqual(res, null);
+    assert.strictEqual(roster.me(), null);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 1 }), false, 'ohne me() kein Kick');
+  },
 };

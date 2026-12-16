@@ -72,7 +72,8 @@ async function enterCode(c) {
   // laufende Runde reconnected, muss schon die allererste Antwort gefiltert
   // sein – sonst stünden Geheimwort/Insider-Identität kurz im Speicher.
   const storedId = roster.saved(c);
-  if (storedId) InStorage.setViewerId(storedId);
+  // Ohne gespeicherte Id: Sentinel '*' (wie Tafel) → auch der erste Load kommt ohne Geheimfelder.
+  InStorage.setViewerId(storedId || '*');
 
   const state = await InStorage.load(c);
   if (!state || !state.meta) {
@@ -160,6 +161,7 @@ function handleKicked() {
 // mutate()-Aufruf die Abstimmung (vtCloseVote) – die Auszählung braucht
 // nur die votes, nie die gefilterten Geheimfelder.
 async function submitVote(suspectId) {
+  if (!myPlayerId) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
   const ns = await InStorage.mutate(draft => {
     const r = draft.currentRound;
     if (!r || r.phase !== 'voting') return false;
