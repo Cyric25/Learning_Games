@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -455,7 +455,7 @@ Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokum
 
 ### AP-1.1: Test- und Sync-Infrastruktur
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** keine
@@ -509,6 +509,11 @@ wird die Infrastruktur angelegt. Noch kein Produktivcode.
 - Sync-Skript einmal ausführen, Seite im Browser öffnen.
 
 **Übergabenotiz:**
+- Neu: `tests/run-tests.js` (Aufruf `node tests/run-tests.js [Filter]`; Testdateien `tests/*.test.js` exportieren ein Objekt `{ 'Name': async fn }`, Fehler per `assert`), `tests/helpers/fake-env.js`, `tests/selftest.test.js` (5 Tests), `tools/sync-testserver.ps1`. `create-zip.ps1`: `\tests\` und `\tools\` in `$excludePaths` ergänzt (`.ps1` war schon über die Endungsliste ausgeschlossen, `.js` in `tests/` nicht). Datei-Map: Abschnitt „Werkzeuge & Tests (Spielverwaltung-Kern)" ergänzt.
+- API der Attrappen (für AP-1.2): `const env = createEnv({protocol:'http:'|'file:', pathname, search})`; `env.load('js/game-session.js')` (Pfad relativ zum Repo) → globale Funktionen unter `env.ctx.<name>`; `env.fetch.on(method|'*', urlTeilstring|RegExp, antwort|fn(call))` mit `antwort = {status, body, headers}` oder `{throw:true}` (unregistrierte URL → Fehler „kein Handler", entspricht Netzwerkfehler); `env.fetch.calls` / `callsTo(method, muster)` liefern `{url, method, body, headers}`; `env.eventSources` / `lastEventSource()` mit `emitMessage(obj)`, `emitReconnect()`, `emitError()`; `env.timers.advance(ms)` bzw. `await env.advance(ms)` (spult virtuelle Zeit und arbeitet Promises ab), `await env.flush()`; `env.el(id)` liefert Fake-Elemente (lazy, `innerHTML/value/textContent/classList`); `env.localStorage`; `env.run(code)`.
+- Wichtig: `Date.now()` ist NICHT virtualisiert (echte Zeit); Tests, die Zeitstempel/24-h-Ablauf prüfen, müssen die Daten selbst setzen. Timer (`setTimeout/setInterval`) laufen ausschließlich über `advance`, nie von selbst. `AbortSignal.timeout()` ist eine Attrappe ohne Abbruchverhalten; `fetch` antwortet ohne Verzögerung. `HEAD`-Anfragen für `checkServer()` brauchen einen registrierten Handler (`env.fetch.on('HEAD', 'f=bs-game', {status:200})`), sonst gilt der Server als nicht erreichbar.
+- `tools/sync-testserver.ps1` verweigert Ziele, die nicht auf `\spiele-test` enden (robocopy `/MIR`-Schutz); `data\` wird weder kopiert noch im Ziel gelöscht. Testserver nach dem Sync unter `http://localhost:8080/spiele-test/…` erreichbar; nach jeder Codeänderung vor Browser-Tests erneut synchronisieren.
+- Exit-Code des Sync-Skripts ist 0 auch bei robocopy-Code 1 (Dateien kopiert); nur robocopy ≥ 8 liefert einen Fehlercode.
 
 ---
 
@@ -1628,7 +1633,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 
 | AP | Titel | Modell | Status | Abhängig von | Notiz |
 |---|---|---|---|---|---|
-| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ◐ | – | |
+| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☑ | – | Commit 0a49752 |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☐ | AP-1.1 | |
 | AP-1.3 | `gsCreateStorage` | opus | ☐ | AP-1.2 | |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
@@ -1670,7 +1675,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 
 | Datum | AP / Phase | Getestet | Ergebnis | Getestet von |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-16 | AP-1.1 | `node --check` (run-tests, fake-env, selftest) ok; `node tests/run-tests.js` 5/5 grün, Exit 0; absichtlich falscher Test → Exit 1 (danach gelöscht); `tools/sync-testserver.ps1` ausgeführt, `curl http://localhost:8080/spiele-test/spiele.html` → 200; `create-zip.ps1`-Diff zeigt `\tests\`/`\tools\`; Datei-Map ergänzt | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
