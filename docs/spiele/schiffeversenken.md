@@ -12,11 +12,63 @@ versenkt bzw. als Letztes übrig bleibt, gewinnt.
 | `schiffeversenken/view.html` | Spielergerät (schießen, MC beantworten) — Logik inline |
 | `schiffeversenken/board.html` | Tafelansicht |
 | `schiffeversenken/solo.html` | Einzelspieler gegen KI-Gegner (rein lokal) |
-| `schiffeversenken/js/shared.js` | `BsStorage` (Prefix `bs-`, LS `bs_gs_`) |
+| `schiffeversenken/js/shared.js` | Kern-Konfiguration `_bsCore` (`gsCreateStorage`) + dünner Wrapper `BsStorage` (Prefix `bs-`, LS `bs_gs_`) |
+| `js/game-session.js` | Gemeinsamer Kern: Storage, Spielwähler, Team-Beitritt/Kick, Session-Guard (von index/view/board eingebunden) |
 | `schiffeversenken/css/game.css` | Styles (Dark-Standard, `body.light`) |
 
 `BsStorage` liegt **einmal** in `js/shared.js` und wird von index/view/board
 gemeinsam genutzt — im Gegensatz zu den anderen Spielen keine Duplikate.
+
+## Aufbau über den gemeinsamen Kern (seit Phase 2)
+
+Schiffeversenken ist das Pilotspiel für `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)). Alle drei Seiten
+binden `<script src="../js/game-session.js">` vor `js/shared.js` ein; das
+frühere `js/session-guard.js` wird nicht mehr geladen (der Guard steckt im Kern).
+
+- **Storage:** `shared.js` konfiguriert `_bsCore = gsCreateStorage({apiPrefix:'bs-',
+  lsKey:c=>'bs_gs_'+c, lsScanPrefix:'bs_gs_', serialize, deserialize, sanitize,
+  pollMs:500, defaultTitle:'Spiel'})`. `BsStorage` ist nur noch ein Wrapper mit
+  den alten Signaturen (`save(gs,opts)`, `mutate(code,fn,tries)`, `load`,
+  `loadGamesRegistry`, `deleteGame`, `subscribe`, `setCode`, `getCode`,
+  `generateCode`, `checkServer`); keine eigene fetch-/EventSource-Logik mehr.
+- **Spielwähler (`index.html`):** `const selector = gsCreateSelector({…})`;
+  `showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
+  `showCodeBanner`, `resetToSelector` sind Function Declarations, die an
+  `selector` delegieren. Spielspezifisch bleiben `createSkeleton`, `onCreated`,
+  `onEnter` (Screen je `phase`), `onReset` und das Code-Badge-Markup
+  (`renderBanner`, `bannerStyle:null`, damit `#code-banner` aus `css/game.css`
+  gilt). `showCodeBannerInline` (Setup-Banner) bleibt eigenes Markup.
+- **Team-Beitritt/Kick:** `view.html` und `index.html` erzeugen je
+  `const seat = gsCreateTeamSeat({storage:_bsCore, exclusive:true,
+  savedKey:c=>'bs_myteam_'+c, …})`. **`storage` muss `_bsCore` sein, nicht
+  `BsStorage`** (sonst scheitert `claim` still mit HTTP 400). `view.html`:
+  `seat.join`/`check` (Guard + Kick-Erkennung in `onRemoteUpdate`),
+  `seat.reconnect` (Auto-Wiederverbindung), `seat.claim` (Teamwahl; bei `false`
+  = belegt bzw. `null` = Fehler wird frisch geladen und die Liste neu gezeichnet),
+  `seat.forget` in `handleKicked`. `index.html`: `kickTeam` ruft
+  `seat.release(code, teamId)`. `myTeamId` bleibt Spielvariable und wird nach
+  `claim`/`reconnect` vom Spiel gesetzt. Der Reset (`sgMarkReset` + `mutate`
+  in `startGame`) leert `takenTeams` weiterhin vor dem Plain-Save.
+- **Unverändert:** localStorage-Schlüssel `bs_gs_<CODE>` / `bs_myteam_<CODE>`,
+  schnelles Client-Sync-Muster, `solo.html`, Meldungstexte und Zeiten.
+
+### Geringfügige Verhaltensdeltas gegenüber vor Phase 2
+
+Für Spieler unsichtbar, im Code aber unterscheidbar:
+
+- Ein belegtes Team lösen löst keinen überflüssigen POST mehr aus.
+- Offline (localStorage) schreibt `mutate` unter dem übergebenen Code.
+- Die Spielliste sortiert nach `updatedAt || createdAt` (die Server-Registry
+  hat immer `updatedAt`).
+- `reconnect` verwirft den gespeicherten Schlüssel auch bei unbekannter Team-Id.
+- `deleteGame` schreibt den Code in Großbuchstaben.
+- `mutate`: `fn` darf `false` zurückgeben (= Abbruch); `save` liefert
+  `{ok,rev}|null` statt `undefined` (Aufrufer ignorieren das).
+
+Bekannte Restschwäche (schon vor der Migration): Der Reset leert `takenTeams`
+per `mutate` und speichert danach per Plain-Save; ein `claim` dazwischen bliebe
+stehen. Mögliche Abhilfe später: `save(gs,{withTakenTeams:true})`.
 
 ## Schnelles Client-Sync-Muster
 
@@ -40,7 +92,7 @@ True-Leaf-Regel.
 - **`onRemoteUpdate`-Guard:** die Zuweisung an `remoteState` steht hinter dem
   `submittingShot`-Guard, damit ein verspäteter Poll den lokal fortgeschriebenen
   Stand nicht überschreibt.
-- **Team-Beitritt/Kick via `BsStorage.mutate`** (CAS); Kick lädt frisch.
+- **Team-Beitritt/Kick via `gsCreateTeamSeat`** (CAS über `_bsCore.mutate`); Kick lädt frisch.
 - **`confirmEndGame`** awaitet den Save, bevor `resetToSelector` den Code auf
   null setzt (sonst POST gegen `code=null`, Schüler hängen im Spiel).
 - **Frage-Abbrechen:** Das Turn-Banner hat einen „✕ Frage abbrechen"-Button

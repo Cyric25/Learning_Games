@@ -158,6 +158,27 @@ und schreibt sie als JSON für das Fortschritts-Dashboard (Plan-Regel 18a):
 `powershell -ExecutionPolicy Bypass -File tools\plan-status.ps1 [-Plan …] [-Out …]`.
 `tests/` und `tools/` sind nicht Teil des Deploy-ZIPs.
 
+**Browser-Tests auf dem Testserver (Erfahrungen aus Phase 2):**
+
+- **SSE wird gepuffert:** Der lokale Testserver (Apache/PHP unter Windows)
+  liefert SSE-Antworten erst am Stream-Ende (erste Daten nach ~30 s). Updates
+  (Spielstart, Reset, Kick) kommen im Test daher nur etwa alle 30 s per SSE an;
+  das ist kein Codefehler. Für Latenztests im Tab `window.EventSource` durch
+  eine Attrappe ersetzen, die sofort `onerror` feuert — dann greift das
+  Polling (z. B. 500 ms). Zu viele parallele EventSource-Verbindungen
+  (Browser-Limit) verschärfen das.
+- **`file://`-Test (T6):** Der Browser-Pane kann `file://` nicht steuern.
+  Stattdessen einen kleinen Node-Static-Server ohne PHP starten (z. B.
+  `127.0.0.1:8099`); `api.php` ist dort nicht verfügbar, der Client fällt
+  auf den localStorage-Pfad zurück. Der `file:`-Zweig des Kerns selbst ist
+  durch die Kern-Tests abgedeckt. Server danach wieder stoppen.
+- **`data/questions.json` fehlt:** Der Sync schließt `data\` aus, der Testserver
+  hat daher keine zentrale Fragendatenbank. Eine kleine Testdatei (einige
+  Fragen) von Hand unter `spiele-test\data\questions.json` anlegen; sie bleibt
+  bei späteren Syncs erhalten.
+- Mit `window.confirm`-Überschreibung vermeiden, dass Löschdialoge den Test
+  blockieren; Testspiele danach löschen.
+
 Für alles andere gilt weiterhin der manuelle Prüfablauf:
 
 - **PHP-Syntax:** `php -l api.php`, `php -l codenames/api.php`

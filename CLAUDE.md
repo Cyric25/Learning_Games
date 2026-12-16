@@ -34,7 +34,7 @@ Spiele/
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
     session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — alle Team-Spiele
-    game-session.js             ← Gemeinsamer Kern (im Aufbau, noch von keinem Spiel eingebunden): gsCreateStorage / gsCreateSelector / gsCreateTeamSeat + Kopie des Session-Guards (sgCreateGuard / sgMarkReset); ersetzt bis Phase 6 session-guard.js
+    game-session.js             ← Gemeinsamer Kern (im Aufbau; Pilot: Schiffeversenken index/view/board binden ihn ein, die übrigen Spiele noch nicht): gsCreateStorage / gsCreateSelector / gsCreateTeamSeat + Kopie des Session-Guards (sgCreateGuard / sgMarkReset); ersetzt bis Phase 6 session-guard.js
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -1293,7 +1293,10 @@ Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
 
 > **Stand Kern-Umbau:** Der Guard (`sgCreateGuard`/`sgMarkReset`) steckt jetzt auch
 > byte-gleich in `js/game-session.js`; `js/session-guard.js` läuft bis Phase 6
-> parallel aus. Eine Seite bindet nie beide ein. Noch kein Spiel ist migriert.
+> parallel aus. Eine Seite bindet nie beide ein. Pilot ist Schiffeversenken (nutzt
+> nur den Kern); alle anderen Spiele binden noch `session-guard.js` ein.
+> `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt (z. B. `_bsCore`),
+> nicht den Spiel-Wrapper (`BsStorage.mutate(code,fn,tries)` passt nicht).
 
 Gilt für alle Spiele mit **festen Teams** auf Schülergeräten (Risiko-Quiz,
 QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):

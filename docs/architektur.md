@@ -163,11 +163,17 @@ Details und Protokoll: [api-referenz.md → Nebenläufigkeit](api-referenz.md#ne
 | Leiterspiel | `LsStorage` | `ls-` | `ls_gs_` | inline in `leiterspiel.js` + `view.html` |
 | QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | inline in `quizpfad.js` + `view.html` + `board.html` |
 | Labyrinth | `GameSync` | `labyrinth-` | `lab_` | inline in `play.js` + `labyrinth.js` + `board.html` |
-| Schiffeversenken | `BsStorage` | `bs-` | `bs_gs_` | `schiffeversenken/js/shared.js` |
+| Schiffeversenken | `BsStorage` | `bs-` | `bs_gs_` | Kern (`_bsCore` = `gsCreateStorage`) + Wrapper in `schiffeversenken/js/shared.js` |
 | Just One | `JoStorage` | `jo-` | `jo_gs_` | `just-one/js/shared.js` |
 | Insider | `InStorage` | `in-` | `in_gs_` | `insider/js/shared.js` (Duplikat von `JoStorage`) |
 | Hochstapler | `HsStorage` | `hs-` | `hs_gs_` | `hochstapler/js/shared.js` (Duplikat von `JoStorage`) |
 | Codenames | (eigenes `apiPost`) | action-basiert | — | `codenames/game.js` + `admin.html` |
+
+Schiffeversenken ist das erste Spiel mit Kern + Wrapper: `BsStorage` ist ein
+neunzeiliger Wrapper mit den alten Methodennamen/Signaturen über `_bsCore`
+(`apiPrefix:'bs-'`, `lsKey: c=>'bs_gs_'+c`, `pollMs:500`, `sseRetryMs` Standard
+10000), die Aufrufstellen blieben unverändert. Weitere Spiele folgen in den
+Phasen 3–5.
 
 Alle server-synchronisierten Objekte (außer Codenames) bieten dieselbe
 Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
@@ -176,8 +182,11 @@ action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
 #### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
 
-**Stand: noch kein Spiel migriert** — keine Seite bindet die Datei ein; die
-Storage-Objekte der Tabelle oben laufen unverändert. Der Kern (Plan:
+**Stand: Schiffeversenken ist als Pilot migriert** (Phase 2): `index.html`,
+`view.html` und `board.html` binden `js/game-session.js` ein (statt
+`js/session-guard.js`); Storage, Spielwähler und Team-Beitritt/Kick laufen
+über den Kern. Alle übrigen Spiele nutzen weiter ihre eigenen Storage-Objekte
+aus der Tabelle oben. Der Kern (Plan:
 `PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
 `LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
 ersetzen. Jedes Spiel behält später sein Objekt mit den heutigen
@@ -208,6 +217,18 @@ wird (dazwischen Polling); `0` = nie wieder SSE, dauerhaft Polling. Das ist
 heute je Spiel verschieden und wird im Migrations-AP gesetzt: QuizPfad, Just
 One, Insider, Hochstapler, Leiterspiel `0`; Schiffeversenken `10000`;
 Labyrinth `2000`.
+
+**Kern-Objekt statt Wrapper (Fallstrick):** `gsCreateTeamSeat` braucht als
+`storage` das **Kern-Objekt** aus `gsCreateStorage` (Signatur
+`mutate(fn, {code, tries})`), **nicht** den Kompatibilitäts-Wrapper des Spiels
+(`mutate(code, fn, tries)`). Mit dem Wrapper antwortet der Server mit HTTP 400
+„invalid code“, `claim` liefert still `null` und die Teamliste bleibt
+unverändert. Muster in Schiffeversenken: der Kern liegt in
+`schiffeversenken/js/shared.js` als Top-Level-`const _bsCore` und ist dadurch
+in den Seiten global erreichbar:
+`gsCreateTeamSeat({storage:_bsCore, exclusive:true, savedKey:c=>'bs_myteam_'+c, guard:{…}})`.
+Neue Spiele legen den Kern daher ebenfalls als benanntes, globales Objekt ab
+(`_qpCore`, `_lsCore`, …).
 
 Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
 `pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,
