@@ -1494,6 +1494,8 @@ Tests (rot, committen): `playerId` stabil pro Code und localStorage-Schlüssel;
 derselben Id erzeugt keinen zweiten Eintrag; `kick` entfernt aus `players` und
 `turnOrder`; `isKicked` nur bei vorhandenem `players`-Array. Dann implementieren.
 
+**Hinweis aus AP-3.fix1:** `isKicked` des Rosters hat dieselbe Schwachstelle wie M1 (verspätet zugestellter Altstand ohne eigene Id wirkt wie Kick). Dieselbe Rev-Grenze einbauen: `_rev` aus dem `join`-Ergebnis merken, Stände mit kleinerer `_rev` lösen keinen Kick aus; eigene Tests (TDD). Der Viewer-Filter in `api.php` lässt `_rev` im Stand.
+
 **Akzeptanzkriterien:**
 - [ ] Kern-Tests grün; Datei-Map ergänzt.
 
@@ -1718,6 +1720,8 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 - `risiko-quiz/view.html`
 
 **Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
+
+**Hinweis aus AP-3.fix1:** Der Rev-Schutz gegen verspätete Altstände steckt in `gsCreateTeamSeat` und greift nur, wenn der Stand `_rev` enthält – `StorageManager`/Deserialisierung darf `_rev` nicht entfernen. Bei Kern-Änderungen `game-session.js?v=` auf allen Einbindungsseiten erhöhen.
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, Antwort) funktionieren.
