@@ -7,138 +7,38 @@ const TEAM_EMOJIS = ['🛡️', '🐉', '🦉', '🦊', '🧙', '🤖'];
 const DEFAULT_NAMES = ['Ritter', 'Drachen', 'Eulen', 'Füchse', 'Magier', 'Roboter'];
 const DICE_CHARS = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
-// ── GameSync ──────────────────────────────────────────────────────
+// ── GameSync (Kompatibilitäts-Wrapper auf den Kern, code-first Signaturen) ──
+// XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (der State ist
+// von jedem mit dem Code per POST beschreibbar → sonst Stored-XSS via innerHTML)
+function _labSan(d) {
+  if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
+    if (!t) return;
+    if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
+    ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
+  });
+  return d;
+}
+// Kern: ../js/game-session.js (gsCreateStorage). API-Pfad wie bisher aus location.pathname,
+// Server = alles außer file: (serverCheck 'protocol'), SSE-Neuversuch nach 2 s.
+// lsScanPrefix 'lab_' trifft auch lab_myteam_*/lab_maze_library – der Registry-Fallback
+// ignoriert Einträge ohne meta (wie bisher).
+const _labCore = gsCreateStorage({
+  apiPrefix: 'labyrinth-', lsKey: c => 'lab_' + c, lsScanPrefix: 'lab_',
+  apiBase: () => (location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php'),
+  serverCheck: 'protocol', sanitize: _labSan, sseRetryMs: 2000, defaultTitle: 'Labyrinth-Quiz'
+});
 const GameSync = {
-  _es: null, _poll: null, _session: 0,
+  _sub: null,
   hasServer() { return location.protocol !== 'file:'; },
-  _url(s, code) {
-    const base = location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php';
-    if (s === 'games') return base + '?f=labyrinth-games';
-    return base + '?f=labyrinth-' + s + (code ? '&code=' + encodeURIComponent(code) : '');
-  },
-  generateCode() {
-    const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    return Array.from({length:4}, () => ch[Math.floor(Math.random()*ch.length)]).join('');
-  },
-  // XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (per Code beschreibbar)
-  _san(d) {
-    if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
-      if (!t) return;
-      if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
-      ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
-    });
-    return d;
-  },
-  async load(code) {
-    if (this.hasServer()) {
-      try { const r = await fetch(this._url('game', code)); if (r.ok) { const d = await r.json(); if (d.meta) return this._san(d); } } catch {}
-    }
-    try { const s = localStorage.getItem('lab_' + code); return s ? this._san(JSON.parse(s)) : null; } catch { return null; }
-  },
-  async save(code, state) {
-    try { localStorage.setItem('lab_' + code, JSON.stringify(state)); } catch {}
-    if (!this.hasServer()) return null;
-    // takenTeams nur über mutate() schreiben (Server merged das Feld)
-    const { takenTeams, ...payload } = state;
-    try {
-      const r = await fetch(this._url('game', code), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-      if (r.ok) return await r.json().catch(() => null); // {ok, rev}
-    } catch {}
-    return null;
-  },
-  // Optimistisches Speichern mit Compare-and-Swap (nur für umkämpfte Pfade wie
-  // Beitritt/Kick): sendet _baseRev; bei 409 lädt der Server den aktuellen
-  // Stand nach und wir mergen erneut, statt fremde Änderungen zu überschreiben.
-  async mutate(code, fn, tries = 6) {
-    let state = await this.load(code);
-    if (!state) return null;
-    for (let i = 0; i < tries; i++) {
-      const draft = JSON.parse(JSON.stringify(state));
-      fn(draft);
-      if (!this.hasServer()) { await this.save(code, draft); return draft; }
-      const payload = JSON.parse(JSON.stringify(draft));
-      payload._baseRev = state._rev || 0;
-      try {
-        const r = await fetch(this._url('game', code), {
-          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
-        });
-        if (r.status === 409) {
-          const cur = await r.json();
-          if (cur && cur.meta) { state = cur; continue; }
-          return null;
-        }
-        if (r.ok) {
-          const j = await r.json().catch(() => ({}));
-          if (j.rev) draft._rev = j.rev;
-          try { localStorage.setItem('lab_' + code, JSON.stringify(draft)); } catch {}
-          return draft;
-        }
-      } catch {}
-      return null;
-    }
-    return null;
-  },
-  async loadGamesRegistry() {
-    if (this.hasServer()) {
-      try { const r = await fetch(this._url('games')); if (r.ok) return await r.json(); } catch {}
-    }
-    const reg = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('lab_')) {
-        const code = k.slice(4);
-        try { const d = JSON.parse(localStorage.getItem(k)); if (d && d.meta) reg[code] = { title: d.meta.title || 'Labyrinth-Quiz', status: d.phase || 'setup', updatedAt: d.meta.createdAt || '' }; } catch {}
-      }
-    }
-    return reg;
-  },
-  async deleteGame(code) {
-    localStorage.removeItem('lab_' + code.toUpperCase());
-    if (this.hasServer()) {
-      try { await fetch(this._url('game', code.toUpperCase()), { method: 'DELETE', headers: { 'X-Admin-Key': 'LP-Spiele-2026' } }); } catch {}
-    }
-  },
-  subscribe(code, cb) {
-    this.unsubscribe();
-    const sid = ++this._session;
-    const connect = () => {
-      if (this._session !== sid) return;
-      const es = new EventSource(this._url('sse', code));
-      this._es = es;
-      es.onmessage = e => { try { const d = JSON.parse(e.data); if (d.meta) cb(this._san(d)); } catch {} };
-      es.addEventListener('reconnect', () => { es.close(); this._es = null; if (this._session === sid) setTimeout(connect, 200); });
-      es.onerror = () => {
-        es.close(); this._es = null;
-        if (this._session !== sid) return;
-        if (!this._poll) this._startPoll(code, cb);
-        // SSE nach 2s erneut versuchen
-        setTimeout(() => {
-          if (this._session !== sid) return;
-          if (this._poll) { clearInterval(this._poll); this._poll = null; }
-          connect();
-        }, 2000);
-      };
-    };
-    if (this.hasServer()) connect();
-    else this._startPoll(code, cb);
-  },
-  _startPoll(code, cb) {
-    if (this._poll) return;
-    let last = '';
-    this._poll = setInterval(async () => {
-      const d = await this.load(code);
-      if (!d) return;
-      const j = JSON.stringify(d);
-      if (j === last) return; // nur bei Änderung rendern
-      last = j;
-      cb(d);
-    }, 1000);
-  },
-  unsubscribe() {
-    this._session++;
-    if (this._es) { this._es.close(); this._es = null; }
-    if (this._poll) { clearInterval(this._poll); this._poll = null; }
-  }
+  generateCode: () => _labCore.generateCode(),
+  load: code => _labCore.load(code),
+  save: (code, state) => _labCore.save(state, { code }),           // → {ok, rev} | null; ohne takenTeams
+  mutate: (code, fn, tries) => _labCore.mutate(fn, { code, tries }), // CAS (Beitritt/Kick/Reset)
+  loadGamesRegistry: () => _labCore.loadGamesRegistry(),
+  deleteGame: code => _labCore.deleteGame(code),
+  // eine Subscription pro Objekt: subscribe() beendet die vorherige (wie bisher)
+  subscribe(code, cb) { this.unsubscribe(); this._sub = _labCore.subscribe(code, cb); },
+  unsubscribe() { if (this._sub) { this._sub.unsubscribe(); this._sub = null; } }
 };
 
 // ── State ─────────────────────────────────────────────────────────
@@ -336,7 +236,7 @@ async function _gsEnter(code) {
 }
 
 // Setzt ein Spiel (gleicher Code) auf den Setup-Stand zurück und markiert den
-// Reset für die Schülergeräte (sgMarkReset aus ../js/session-guard.js).
+// Reset für die Schülergeräte (sgMarkReset aus ../js/game-session.js).
 async function resetGameToSetup(code) {
   const toSetup = (d) => {
     const keep = { meta: d.meta, resetCount: d.resetCount, _rev: d._rev };

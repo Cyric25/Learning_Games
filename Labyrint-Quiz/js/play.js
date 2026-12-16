@@ -12,113 +12,35 @@ const DMAP = {
   w: { dx:-1, dy:  0, wall: 8, opp: 2 }
 };
 
-// ── GameSync ──────────────────────────────────────────────────────
+// ── GameSync (Kompatibilitäts-Wrapper auf den Kern, code-first Signaturen) ──
+// XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (der State ist
+// von jedem mit dem Code per POST beschreibbar → sonst Stored-XSS via innerHTML)
+function _labSan(d) {
+  if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
+    if (!t) return;
+    if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
+    ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
+  });
+  return d;
+}
+// Kern: ../js/game-session.js (gsCreateStorage). API-Pfad wie bisher aus location.pathname,
+// Server = alles außer file: (serverCheck 'protocol'), SSE-Neuversuch nach 2 s.
+// lsScanPrefix 'lab_' trifft auch lab_myteam_*/lab_maze_library – der Registry-Fallback
+// ignoriert Einträge ohne meta (wie bisher).
+const _labCore = gsCreateStorage({
+  apiPrefix: 'labyrinth-', lsKey: c => 'lab_' + c, lsScanPrefix: 'lab_',
+  apiBase: () => (location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php'),
+  serverCheck: 'protocol', sanitize: _labSan, sseRetryMs: 2000, pollMs: 500, defaultTitle: 'Labyrinth-Quiz'
+});
 const GameSync = {
-  _es: null, _poll: null, _session: 0,
+  _sub: null,
   hasServer() { return location.protocol !== 'file:'; },
-  _url(s, code) {
-    const base = location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php';
-    return base + '?f=labyrinth-' + s + (code ? '&code=' + encodeURIComponent(code) : '');
-  },
-  // XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (der State ist
-  // von jedem mit dem Code per POST beschreibbar → sonst Stored-XSS via innerHTML)
-  _san(d) {
-    if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
-      if (!t) return;
-      if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
-      ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
-    });
-    return d;
-  },
-  async load(code) {
-    if (this.hasServer()) {
-      try { const r = await fetch(this._url('game', code)); if (r.ok) { const d = await r.json(); if (d.meta) return this._san(d); } } catch {}
-    }
-    try { const s = localStorage.getItem('lab_' + code); return s ? this._san(JSON.parse(s)) : null; } catch { return null; }
-  },
-  async save(code, state) {
-    try { localStorage.setItem('lab_' + code, JSON.stringify(state)); } catch {}
-    if (!this.hasServer()) return null;
-    // takenTeams nur über mutate() schreiben (Server merged das Feld)
-    const { takenTeams, ...payload } = state;
-    try {
-      const r = await fetch(this._url('game', code), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-      if (r.ok) return await r.json().catch(() => null); // {ok, rev}
-    } catch {}
-    return null;
-  },
-  // Optimistisches Speichern mit Compare-and-Swap (nur für umkämpfte Pfade wie
-  // Beitritt/Kick): sendet _baseRev; bei 409 lädt der Server den aktuellen
-  // Stand nach und wir mergen erneut, statt fremde Änderungen zu überschreiben.
-  async mutate(code, fn, tries = 6) {
-    let state = await this.load(code);
-    if (!state) return null;
-    for (let i = 0; i < tries; i++) {
-      const draft = JSON.parse(JSON.stringify(state));
-      fn(draft);
-      if (!this.hasServer()) { await this.save(code, draft); return draft; }
-      const payload = JSON.parse(JSON.stringify(draft));
-      payload._baseRev = state._rev || 0;
-      try {
-        const r = await fetch(this._url('game', code), {
-          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
-        });
-        if (r.status === 409) {
-          const cur = await r.json();
-          if (cur && cur.meta) { state = cur; continue; }
-          return null;
-        }
-        if (r.ok) {
-          const j = await r.json().catch(() => ({}));
-          if (j.rev) draft._rev = j.rev;
-          try { localStorage.setItem('lab_' + code, JSON.stringify(draft)); } catch {}
-          return draft;
-        }
-      } catch {}
-      return null;
-    }
-    return null;
-  },
-  subscribe(code, cb) {
-    this.unsubscribe();
-    const sid = ++this._session;
-    const connect = () => {
-      if (this._session !== sid) return;
-      const es = new EventSource(this._url('sse', code));
-      this._es = es;
-      es.onmessage = e => { try { const d = JSON.parse(e.data); if (d.meta) cb(this._san(d)); } catch {} };
-      es.addEventListener('reconnect', () => { es.close(); this._es = null; if (this._session === sid) setTimeout(connect, 200); });
-      es.onerror = () => {
-        es.close(); this._es = null;
-        if (this._session !== sid) return;
-        if (!this._poll) this._startPoll(code, cb);
-        setTimeout(() => {
-          if (this._session !== sid) return;
-          if (this._poll) { clearInterval(this._poll); this._poll = null; }
-          connect();
-        }, 2000);
-      };
-    };
-    if (this.hasServer()) connect();
-    else this._startPoll(code, cb);
-  },
-  _startPoll(code, cb) {
-    if (this._poll) return;
-    let last = '';
-    this._poll = setInterval(async () => {
-      const d = await this.load(code);
-      if (!d) return;
-      const j = JSON.stringify(d);
-      if (j === last) return; // nur bei Änderung rendern
-      last = j;
-      cb(d);
-    }, 500);
-  },
-  unsubscribe() {
-    this._session++;
-    if (this._es) { this._es.close(); this._es = null; }
-    if (this._poll) { clearInterval(this._poll); this._poll = null; }
-  }
+  load: code => _labCore.load(code),
+  save: (code, state) => _labCore.save(state, { code }),           // → {ok, rev} | null; ohne takenTeams
+  mutate: (code, fn, tries) => _labCore.mutate(fn, { code, tries }), // CAS (Beitritt/Kick)
+  // eine Subscription pro Objekt: subscribe() beendet die vorherige (wie bisher)
+  subscribe(code, cb) { this.unsubscribe(); this._sub = _labCore.subscribe(code, cb); },
+  unsubscribe() { if (this._sub) { this._sub.unsubscribe(); this._sub = null; } }
 };
 
 // ── State ─────────────────────────────────────────────────────────
@@ -138,7 +60,7 @@ let _lastStateRev = 0;     // Monoton steigender Zähler des letzten eigenen Sav
                            // fremde Updates dauerhaft als "veraltet" verwerfen.
 let _waitingForTeacher = false;  // Student wartet auf Lehrkraft-Bewertung (offene Frage)
 let renderer = null;
-let sessionGuard = null;   // ../js/session-guard.js — Beitritt erst nach Start, Reset → Code-Eingabe
+let sessionGuard = null;   // sgCreateGuard aus ../js/game-session.js — Beitritt erst nach Start, Reset → Code-Eingabe
 
 // ── Session-Guard (Beitritt erst nach Spielstart / Reset-Abmeldung) ──
 // Gestartet = Lehrkraft hat startGame() ausgeführt (phase ≠ 'setup' und Teams

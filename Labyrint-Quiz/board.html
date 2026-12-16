@@ -193,74 +193,39 @@
 
   <script src="js/maze.js"></script>
   <script src="js/renderer.js"></script>
+  <script src="../js/game-session.js"></script>
   <script>
   // ── board.js ────────────────────────────────────────────────────
 
   const TEAM_COLORS = ['#1a3a8f','#8f1a1a','#1a6b1a','#6b1a6b','#8f5a1a','#1a6b6b'];
   const TEAM_EMOJIS = ['🛡️','🐉','🦉','🦊','🧙','🤖'];
 
+  // XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (der State ist
+  // von jedem mit dem Code per POST beschreibbar → sonst Stored-XSS via innerHTML)
+  function _labSan(d) {
+    if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
+      if (!t) return;
+      if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
+      ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
+    });
+    return d;
+  }
+  // Kern: ../js/game-session.js (gsCreateStorage). API-Pfad wie bisher aus location.pathname,
+  // Server = alles außer file: (serverCheck 'protocol'), SSE-Neuversuch nach 2 s.
+  // lsScanPrefix 'lab_' trifft auch lab_myteam_*/lab_maze_library – der Registry-Fallback
+  // ignoriert Einträge ohne meta (wie bisher).
+  const _labCore = gsCreateStorage({
+    apiPrefix: 'labyrinth-', lsKey: c => 'lab_' + c, lsScanPrefix: 'lab_',
+    apiBase: () => (location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php'),
+    serverCheck: 'protocol', sanitize: _labSan, sseRetryMs: 2000, defaultTitle: 'Labyrinth-Quiz'
+  });
   const BoardSync = {
-    _es: null, _poll: null, _session: 0,
+    _sub: null,
     hasServer() { return location.protocol !== 'file:'; },
-    _url(s, code) {
-      const base = location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php';
-      return base + '?f=labyrinth-' + s + (code ? '&code=' + encodeURIComponent(code) : '');
-    },
-    // XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (per Code beschreibbar)
-    _san(d) {
-      if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
-        if (!t) return;
-        if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
-        ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
-      });
-      return d;
-    },
-    async load(code) {
-      if (this.hasServer()) {
-        try { const r = await fetch(this._url('game', code)); if (r.ok) { const d = await r.json(); if (d.meta) return this._san(d); } } catch {}
-      }
-      try { const s = localStorage.getItem('lab_' + code); return s ? this._san(JSON.parse(s)) : null; } catch { return null; }
-    },
-    subscribe(code, cb) {
-      this.unsubscribe();
-      const sid = ++this._session;
-      const connect = () => {
-        if (this._session !== sid) return;
-        const es = new EventSource(this._url('sse', code));
-        this._es = es;
-        es.onmessage = e => { try { const d = JSON.parse(e.data); if (d.meta) cb(this._san(d)); } catch {} };
-        es.addEventListener('reconnect', () => { es.close(); this._es = null; if (this._session === sid) setTimeout(connect, 200); });
-        es.onerror = () => {
-          es.close(); this._es = null;
-          if (this._session !== sid) return;
-          if (!this._poll) this._startPoll(code, cb);
-          setTimeout(() => {
-            if (this._session !== sid) return;
-            if (this._poll) { clearInterval(this._poll); this._poll = null; }
-            connect();
-          }, 2000);
-        };
-      };
-      if (this.hasServer()) connect();
-      else this._startPoll(code, cb);
-    },
-    _startPoll(code, cb) {
-      if (this._poll) return;
-      let last = '';
-      this._poll = setInterval(async () => {
-        const d = await this.load(code);
-        if (!d) return;
-        const j = JSON.stringify(d);
-        if (j === last) return; // nur bei Änderung rendern (Canvas + DOM!)
-        last = j;
-        cb(d);
-      }, 1000);
-    },
-    unsubscribe() {
-      this._session++;
-      if (this._es) { this._es.close(); this._es = null; }
-      if (this._poll) { clearInterval(this._poll); this._poll = null; }
-    }
+    load: code => _labCore.load(code),
+    // eine Subscription pro Objekt: subscribe() beendet die vorherige (wie bisher)
+    subscribe(code, cb) { this.unsubscribe(); this._sub = _labCore.subscribe(code, cb); },
+    unsubscribe() { if (this._sub) { this._sub.unsubscribe(); this._sub = null; } }
   };
 
   let boardCode = null, boardState = null, boardLocalGrid = null, boardRenderer = null;
