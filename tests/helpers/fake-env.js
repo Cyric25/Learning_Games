@@ -131,7 +131,7 @@ function createEventSourceClass(registry) {
 }
 
 // ---- document (minimal) -------------------------------------------------
-function createElementFake(id) {
+function createElementFake(id, doc) {
   const cls = new Set();
   const el = {
     id: id || '',
@@ -146,13 +146,28 @@ function createElementFake(id) {
       toggle: (c, force) => { const on = force === undefined ? !cls.has(c) : !!force; if (on) cls.add(c); else cls.delete(c); return on; },
       contains: c => cls.has(c),
     },
-    appendChild(ch) { el.children.push(ch); return ch; },
-    remove() { el.removed = true; },
+    parentNode: null,
+    appendChild(ch) { ch.parentNode = el; el.children.push(ch); return ch; },
+    remove() {
+      el.removed = true; el.parentNode = null;
+      if (doc && el.id && doc._ids.get(el.id) === el) doc._ids.delete(el.id);   // wie echtes DOM: nicht mehr per ID auffindbar
+    },
     setAttribute(k, v) { el.attributes[k] = String(v); },
     getAttribute(k) { return k in el.attributes ? el.attributes[k] : null; },
     addEventListener() {},
     removeEventListener() {},
-    querySelector() { return null; },
+    // Minimal: nur Klassen-Selektor '.name' auf Elemente aus innerHTML (<tag class="… name …">Text</tag>);
+    // textContent des Treffers lesen/schreiben veraendert el.innerHTML
+    querySelector(sel) {
+      const m = /^\.([\w-]+)$/.exec(sel);
+      if (!m) return null;
+      const re = new RegExp('(<(\\w+)[^>]*class="[^"]*\\b' + m[1] + '\\b[^"]*"[^>]*>)([^<]*)(</\\2>)');
+      if (!re.test(el.innerHTML)) return null;
+      return {
+        get textContent() { return el.innerHTML.match(re)[3]; },
+        set textContent(v) { el.innerHTML = el.innerHTML.replace(re, (a, o, t, x, c) => o + String(v) + c); },
+      };
+    },
     querySelectorAll() { return []; },
     focus() {},
   };
@@ -163,8 +178,8 @@ function createDocument() {
   const byId = new Map();
   const doc = {
     // Element lazy anlegen, damit Tests Werte vorbelegen koennen (env.el('gs-code-input').value = 'AB12')
-    getElementById(id) { if (!byId.has(id)) byId.set(id, createElementFake(id)); return byId.get(id); },
-    createElement(tag) { const e = createElementFake(''); e.tagName = String(tag).toUpperCase(); return e; },
+    getElementById(id) { if (!byId.has(id)) byId.set(id, createElementFake(id, doc)); return byId.get(id); },
+    createElement(tag) { const e = createElementFake('', doc); e.tagName = String(tag).toUpperCase(); return e; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
     addEventListener() {},
@@ -174,6 +189,9 @@ function createDocument() {
     head: createElementFake('head'),
   };
   doc._ids = byId;
+  // body.appendChild registriert Elemente mit id (wie echtes DOM: danach per getElementById auffindbar)
+  const baseAppend = doc.body.appendChild;
+  doc.body.appendChild = ch => { baseAppend(ch); if (ch.id) byId.set(ch.id, ch); return ch; };
   return doc;
 }
 
