@@ -248,20 +248,24 @@
   let gameCode = null;
   let answeredCurrentQ = false;
 
-  // ─── Session-Guard (js/session-guard.js) ─────────────────
-  // Teamwahl erst nach Spielstart; Reset durch die Lehrkraft → abmelden
+  // ─── Team-Beitritt (Kern: js/game-session.js, gsCreateTeamSeat) ─
+  // Exklusive Teamwahl (takenTeams, CAS), Kick-Erkennung, Auto-Reconnect (qp_myteam_<CODE>)
+  // und Session-Guard: Teamwahl erst nach Spielstart; Reset durch die Lehrkraft → abmelden
   // und zurück zur Code-Eingabe (view.html ohne ?code).
+  // storage = Kern-Objekt _qpCore (mutate(fn,{code})), NICHT der Wrapper QpStorage.
   function qpIsStarted(s) { return s.phase === 'playing' || s.phase === 'finished'; }
-  function createSessionGuard() {
-    return sgCreateGuard({
+  let guardKicked = false;   // Guard hat abgemeldet (Reset) → nicht neu abonnieren
+  const seat = gsCreateTeamSeat({
+    storage: _qpCore,
+    exclusive: true,
+    savedKey: c => 'qp_myteam_' + c,
+    guard: {
       isStarted:   qpIsStarted,
       loginUrl:    'view.html',
-      storageKeys: () => gameCode ? ['qp_myteam_' + gameCode] : [],
-      onKick:      () => { closeQuestion(); if (sub) { sub.unsubscribe(); sub = null; } myTeamId = null; },
+      onKick:      () => { guardKicked = true; closeQuestion(); if (sub) { sub.unsubscribe(); sub = null; } myTeamId = null; },
       showMessage: msg => showWait(msg)
-    });
-  }
-  let sessionGuard = null;
+    }
+  });
 
   // Warte-Screen mit Meldung (Setup-Phase bzw. Reset-Hinweis), ohne Teamwahl
   function showWait(msg) {
@@ -296,32 +300,25 @@
     if (!gs) { document.getElementById('join-error').textContent = 'Spiel nicht gefunden.'; return; }
     remoteState = gs;
     myTeamId = null;
-    sessionGuard = createSessionGuard(); // pro Beitritt frisch (Code-Wechsel)
+    guardKicked = false;
+    seat.join(gameCode); // pro Beitritt frisch (Code-Wechsel)
 
     // Spiel noch im Setup → nur warten; keine Teamwahl, kein Auto-Reconnect
-    if (sessionGuard.check(gs) !== 'started') {
+    if (seat.check(gs) !== 'started') {
       showWait(SG_WAIT_TEXT);
       if (sub) sub.unsubscribe();
       sub = QpStorage.subscribe(gameCode, applyGameState);
       return;
     }
 
-    // Auto-reconnect saved team
-    const saved = localStorage.getItem('qp_myteam_' + gameCode);
-    if (saved !== null) {
-      const tid = parseInt(saved, 10);
-      if (gs.teams && gs.teams[tid]) {
-        const taken = new Set(gs.takenTeams || []);
-        if (taken.has(tid)) {
-          // Still taken (ours)
-          myTeamId = tid;
-          startGameView(gs);
-          if (sub) sub.unsubscribe();
-          sub = QpStorage.subscribe(gameCode, applyGameState);
-          return;
-        }
-      }
-      localStorage.removeItem('qp_myteam_' + gameCode);
+    // Auto-reconnect saved team (nur wenn das Team noch für uns belegt ist)
+    const tid = seat.reconnect(gameCode, gs);
+    if (tid !== null) {
+      myTeamId = tid;
+      startGameView(gs);
+      if (sub) sub.unsubscribe();
+      sub = QpStorage.subscribe(gameCode, applyGameState);
+      return;
     }
 
     // Show team selection
@@ -362,27 +359,16 @@
   }
 
   async function selectTeam(id) {
-    // Compare-and-Swap: bei parallelem Beitritt retryt der Server-Konflikt
+    // Compare-and-Swap im Sitz: bei parallelem Beitritt retryt der Server-Konflikt
     // automatisch, statt den fremden Eintrag zu überschreiben
-    let teamStillFree = true;
-    const result = await QpStorage.mutate(gameCode, (draft) => {
-      const taken = new Set(draft.takenTeams || []);
-      if (taken.has(id)) { teamStillFree = false; return; }
-      taken.add(id);
-      draft.takenTeams = [...taken];
-    });
-    if (!result) {
+    const result = await seat.claim(gameCode, id);
+    if (!result) { // belegt (false) bzw. Fehler (null) → Liste neu laden
       const fresh = (await QpStorage.load(gameCode)) || remoteState;
       if (fresh) { remoteState = fresh; showTeamSelect(fresh); }
       return;
     }
     remoteState = result;
-    if (!teamStillFree || !(result.takenTeams||[]).includes(id)) {
-      showTeamSelect(result); // Team zwischenzeitlich belegt
-      return;
-    }
     myTeamId = id;
-    localStorage.setItem('qp_myteam_' + gameCode, id);
     startGameView(remoteState);
   }
 
@@ -406,18 +392,12 @@
   function applyGameState(gs) {
     remoteState = gs;
 
-    // Session-Guard ZUERST (vor der takenTeams-Kick-Prüfung): Reset → abmelden,
-    // Setup → warten (keine Teamwahl)
-    if (sessionGuard) {
-      const g = sessionGuard.check(gs);
-      if (g === 'kicked') return;
-      if (g === 'waiting') { showWait(SG_WAIT_TEXT); return; }
-    }
-
-    // Check if kicked
-    if (myTeamId !== null && Array.isArray(gs.takenTeams) && !gs.takenTeams.includes(myTeamId)) {
-      handleKicked(); return;
-    }
+    // Session-Guard ZUERST (im Sitz, vor der takenTeams-Prüfung): Reset → abmelden,
+    // Setup → warten (keine Teamwahl); danach Kick-Erkennung ('lost-seat')
+    const g = seat.check(gs);
+    if (g === 'kicked') return;
+    if (g === 'waiting') { showWait(SG_WAIT_TEXT); return; }
+    if (g === 'lost-seat') { handleKicked(); return; }
 
     if (gs.phase === 'finished') {
       const winner = (gs.teams || []).reduce((best, t) => t.position > (best ? best.position : -1) ? t : best, null);
@@ -462,7 +442,7 @@
   function handleKicked() {
     closeQuestion();
     if (sub) { sub.unsubscribe(); sub = null; }
-    localStorage.removeItem('qp_myteam_' + gameCode);
+    seat.forget(gameCode); // qp_myteam_<CODE> löschen (check() hat es bei 'lost-seat' schon getan)
     myTeamId = null;
 
     const div = document.createElement('div');
@@ -476,7 +456,7 @@
         remoteState = state;
         document.querySelector('.kicked-msg')?.remove();
         applyGameState(state); // Guard: Setup → warten, sonst Teamwahl
-        if (sessionGuard && sessionGuard.isKicked()) return;
+        if (guardKicked) return;
         sub = QpStorage.subscribe(gameCode, applyGameState);
       }
     }, 2000);
@@ -703,7 +683,7 @@
   function backToJoin() {
     if (sub) { sub.unsubscribe(); sub = null; }
     myTeamId = null;
-    if (gameCode) localStorage.removeItem('qp_myteam_' + gameCode);
+    if (gameCode) seat.forget(gameCode);
     showScreen('screen-join');
   }
 

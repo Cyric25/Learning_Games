@@ -88,6 +88,7 @@ let activeFragenBank = null;
 let qpLiveQ = null;
 let gameCreatedAt = null;
 let takenTeams = [];
+let resetCount = 0;   // Session-Guard: bleibt über Speicherstände und Neuladen erhalten
 let qpSub = null;
 let lastSeenLqId = null;
 
@@ -138,143 +139,100 @@ function buildCurrentGameState() {
     teams, board, fieldCount, currentTeamIdx, round, usedQuestionIds,
     activeCategoryIds: [...selectedCategoryIds],
     takenTeams: takenTeams || [],
+    resetCount,
     liveQuestion: qpLiveQ
   };
 }
 
-async function showGameSelector() {
-  showScreen('game-selector');
-  const list = document.getElementById('gs-game-list');
-  list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
-  const registry = await QpStorage.loadGamesRegistry();
-  const entries = Object.entries(registry);
-  if (entries.length === 0) { list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>'; return; }
-  entries.sort((a,b) => (b[1].updatedAt||b[1].createdAt||'').localeCompare(a[1].updatedAt||a[1].createdAt||''));
-  list.innerHTML = entries.map(([code, info]) => {
-    const statusLabel = {playing:'🟢 Läuft', finished:'🏁 Beendet'}[info.status] || '⚙ Setup';
-    const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
-    const ts = info.updatedAt||info.createdAt;
-    let expiryHint = '';
-    if (ts) { const rem = 24*3600000-(Date.now()-new Date(ts).getTime()); if(rem>0){const h=Math.floor(rem/3600000),m=Math.floor((rem%3600000)/60000); expiryHint=` · ${h}h ${m}m übrig`;} }
-    return `<div class="gs-game-card" onclick="window._gsEnter('${code}')">
-      <div class="gs-game-code">${code}</div>
-      <div class="gs-game-info">
-        <div class="gs-game-title">${escapeHtml(info.title||'QuizPfad')}</div>
-        <div class="gs-game-meta">${statusLabel} · ${date}${expiryHint}</div>
-      </div>
-      <div class="gs-game-actions">
-        <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${code}')">✕</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-function joinAsStudent() {
-  const input = document.getElementById('gs-code-input');
-  const errEl = document.getElementById('gs-join-error');
-  const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if (errEl) errEl.textContent = '';
-  if (!code || code.length < 4) { if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.'; return; }
-  window.location.href = 'view.html?code=' + code;
-}
-
-async function createNewGame() {
-  const code = QpStorage.generateCode();
-  QpStorage.setCode(code);
-  gameCreatedAt = new Date().toISOString();
-  board = []; teams = []; usedQuestionIds = new Set(); gameOver = false; qpLiveQ = null; takenTeams = [];
-  await QpStorage.save({
-    meta: { gameCode: code, title: 'QuizPfad', createdAt: gameCreatedAt },
-    phase: 'setup', teams: [], board: [], fieldCount: 30, currentTeamIdx: 0, round: 1,
-    usedQuestionIds: new Set(), activeCategoryIds: [], takenTeams: [], liveQuestion: null
-  });
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  if (!fragenBank) await loadFragen();
-  renderTeamCountSelector(4);
-  showScreen('setup-screen');
-  showCodeBanner();
-}
-
-async function _gsEnter(code) {
-  QpStorage.setCode(code);
-  const gs = await QpStorage.load(code);
-  if (!gs) { alert('Spiel nicht gefunden.'); showGameSelector(); return; }
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  gameCreatedAt = gs.meta.createdAt || new Date().toISOString();
-  if (!fragenBank) await loadFragen();
-  if (gs.phase === 'playing' && gs.board && gs.board.length > 0) {
-    teams = gs.teams || [];
-    board = gs.board;
-    fieldCount = gs.fieldCount || gs.board.length;
-    currentTeamIdx = gs.currentTeamIdx || 0;
-    round = gs.round || 1;
-    gameOver = false;
-    takenTeams = gs.takenTeams || [];
-    usedQuestionIds = gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : new Set(gs.usedQuestionIds || []);
-    qpLiveQ = gs.liveQuestion || null;
-    if (gs.activeCategoryIds && gs.activeCategoryIds.length) {
-      selectedCategoryIds = new Set(gs.activeCategoryIds);
-      activeFragenBank = {
-        kategorien: fragenBank ? fragenBank.kategorien.filter(k => selectedCategoryIds.has(k.id)) : [],
-        fragen: fragenBank ? fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie)) : []
-      };
-    }
-    showScreen('game-screen');
-    renderBoard();
-    renderSidebar();
-    updateTurnBanner();
-    showCodeBanner();
-    startSSESubscription(code);
-    // Restore open question modal if pending
-    if (qpLiveQ && !qpLiveQ.resolved) {
-      showQuestionModalFromState(qpLiveQ);
-    } else if (qpLiveQ && qpLiveQ.resolved) {
-      // Lehrkraft-Reload während bereits beantworteter Frage: den
-      // ausstehenden Zug direkt abschließen, sonst bleibt qpLiveQ für
-      // immer gesetzt und die Schwierigkeits-Buttons sind dauerhaft gesperrt
-      pendingQuestionResult = {
-        question: qpLiveQ.question, resolved: true,
-        correct: qpLiveQ.correct, advanceAmount: qpLiveQ.advanceAmount
-      };
-      continueAfterQuestion();
-    }
-  } else if (gs.phase === 'finished') {
-    showGameSelector();
-  } else {
+// ── Spielwähler (gsCreateSelector aus js/game-session.js) ─────
+// Öffentliche Namen bleiben Function Declarations (Hoisting-Regel, CLAUDE.md);
+// die Logik liegt im Kern. Spielspezifisch: Skeleton, onCreated, onEnter, onReset, Banner.
+const selector = gsCreateSelector({
+  storage: QpStorage,
+  defaultTitle: 'QuizPfad',
+  createSkeleton: code => {
+    // Lokalen Stand zurücksetzen, bevor das Skeleton gespeichert wird (wie bisher)
+    gameCreatedAt = new Date().toISOString();
+    board = []; teams = []; usedQuestionIds = new Set(); gameOver = false; qpLiveQ = null; takenTeams = [];
+    resetCount = 0;
+    return {
+      meta: { gameCode: code, title: 'QuizPfad', createdAt: gameCreatedAt },
+      phase: 'setup', teams: [], board: [], fieldCount: 30, currentTeamIdx: 0, round: 1,
+      usedQuestionIds: new Set(), activeCategoryIds: [], takenTeams: [], liveQuestion: null
+    };
+  },
+  onCreated: async () => {
+    if (!fragenBank) await loadFragen();
     renderTeamCountSelector(4);
     showScreen('setup-screen');
     showCodeBanner();
-  }
-}
+  },
+  onEnter: async (code, gs) => {
+    gameCreatedAt = gs.meta.createdAt || new Date().toISOString();
+    resetCount = gs.resetCount || 0;   // Fortführen, sonst startet der Zähler nach Neuladen wieder bei 0
+    if (!fragenBank) await loadFragen();
+    if (gs.phase === 'playing' && gs.board && gs.board.length > 0) {
+      teams = gs.teams || [];
+      board = gs.board;
+      fieldCount = gs.fieldCount || gs.board.length;
+      currentTeamIdx = gs.currentTeamIdx || 0;
+      round = gs.round || 1;
+      gameOver = false;
+      takenTeams = gs.takenTeams || [];
+      usedQuestionIds = gs.usedQuestionIds instanceof Set ? gs.usedQuestionIds : new Set(gs.usedQuestionIds || []);
+      qpLiveQ = gs.liveQuestion || null;
+      if (gs.activeCategoryIds && gs.activeCategoryIds.length) {
+        selectedCategoryIds = new Set(gs.activeCategoryIds);
+        activeFragenBank = {
+          kategorien: fragenBank ? fragenBank.kategorien.filter(k => selectedCategoryIds.has(k.id)) : [],
+          fragen: fragenBank ? fragenBank.fragen.filter(q => selectedCategoryIds.has(q.kategorie)) : []
+        };
+      }
+      showScreen('game-screen');
+      renderBoard();
+      renderSidebar();
+      updateTurnBanner();
+      showCodeBanner();
+      startSSESubscription(code);
+      // Restore open question modal if pending
+      if (qpLiveQ && !qpLiveQ.resolved) {
+        showQuestionModalFromState(qpLiveQ);
+      } else if (qpLiveQ && qpLiveQ.resolved) {
+        // Lehrkraft-Reload während bereits beantworteter Frage: den
+        // ausstehenden Zug direkt abschließen, sonst bleibt qpLiveQ für
+        // immer gesetzt und die Schwierigkeits-Buttons sind dauerhaft gesperrt
+        pendingQuestionResult = {
+          question: qpLiveQ.question, resolved: true,
+          correct: qpLiveQ.correct, advanceAmount: qpLiveQ.advanceAmount
+        };
+        continueAfterQuestion();
+      }
+    } else if (gs.phase === 'finished') {
+      selector.show();
+    } else {
+      renderTeamCountSelector(4);
+      showScreen('setup-screen');
+      showCodeBanner();
+    }
+  },
+  onReset: () => { if (qpSub) { qpSub.unsubscribe(); qpSub = null; } },
+  // Code-Badge wie bisher (QuizPfad-Stil, zusätzlich Tafel-Link)
+  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-sidebar,#fff);color:var(--text-primary,#333);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px;border:1px solid var(--border);',
+  renderBanner: code =>
+    '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
+    '<a href="view.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Ansicht ↗</a>' +
+    '<a href="board.html?code=' + code + '" target="_blank" style="color:var(--accent-teal,#2a9d8f);font-size:.8rem;text-decoration:none">Tafel ↗</a>'
+});
 
-async function _gsDelete(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await QpStorage.deleteGame(code);
-  showGameSelector();
-}
+async function showGameSelector() { return selector.show(); }
+function joinAsStudent() { selector.joinAsStudent(); }
+async function createNewGame() { return selector.create(); }
+async function _gsEnter(code) { return selector.enter(code); }
+async function _gsDelete(code) { return selector.remove(code); }
 window._gsEnter  = _gsEnter;
 window._gsDelete = _gsDelete;
-
-function showCodeBanner() {
-  const code = QpStorage.getCode(); if (!code) return;
-  const existing = document.getElementById('code-banner');
-  if (existing) { existing.querySelector('.code-val').textContent = code; return; }
-  const b = document.createElement('div');
-  b.id = 'code-banner';
-  b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-sidebar,#fff);color:var(--text-primary,#333);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px;border:1px solid var(--border);';
-  b.innerHTML = '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">'+code+'</strong>' +
-    '<a href="view.html?code='+code+'" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Ansicht ↗</a>' +
-    '<a href="board.html?code='+code+'" target="_blank" style="color:var(--accent-teal,#2a9d8f);font-size:.8rem;text-decoration:none">Tafel ↗</a>';
-  document.body.appendChild(b);
-}
-
-function resetToSelector() {
-  if (qpSub) { qpSub.unsubscribe(); qpSub = null; }
-  QpStorage.setCode(null);
-  window.history.replaceState({}, '', 'index.html');
-  const banner = document.getElementById('code-banner'); if (banner) banner.remove();
-  showGameSelector();
-}
+function showCodeBanner() { selector.showCodeBanner(); }
+function resetToSelector() { return selector.resetToSelector(); }
 
 // ── SSE Subscription ─────────────────────────────────────────
 function startSSESubscription(code) {
@@ -625,7 +583,7 @@ function startGame() {
   // leeren (js/session-guard.js). Schüler wählen ihr Team erst NACH diesem Save
   // (Setup → nur Warte-Screen), daher geht dabei kein Beitritt verloren.
   const startState = buildCurrentGameState();
-  if (typeof sgMarkReset === 'function') sgMarkReset(startState);
+  if (typeof sgMarkReset === 'function') { sgMarkReset(startState); resetCount = startState.resetCount; }
   QpStorage.save(startState, { withTakenTeams: true });
   startSSESubscription();
 }
@@ -1220,13 +1178,14 @@ function nextTurn() {
 }
 
 // ── takenTeams Management ────────────────────────────────────
+// Team-Sitz (Kern): Lehrkraft-Kick = release (nimmt die Id aus takenTeams, CAS). Braucht das
+// Kern-Objekt _qpCore, NICHT den Wrapper QpStorage (Signatur mutate(fn,{code}))
+const seat = gsCreateTeamSeat({ storage: _qpCore, exclusive: true, savedKey: c => 'qp_myteam_' + c });
 async function kickTeam(teamId) {
   if (!takenTeams) return;
   // Compare-and-Swap statt Ganzstand-Save: revertiert keine parallel
   // laufenden Züge (Server mergt bei Konflikt und retryt)
-  const result = await QpStorage.mutate(QpStorage.getCode(), (draft) => {
-    draft.takenTeams = (draft.takenTeams || []).filter(id => id !== teamId);
-  });
+  const result = await seat.release(QpStorage.getCode(), teamId);
   if (result) takenTeams = result.takenTeams || [];
   else takenTeams = takenTeams.filter(id => id !== teamId);
   renderSidebar();
