@@ -31,6 +31,7 @@ Spiele/
   categories.json               ← Kategoriedaten (Stadt Land Fluss legacy)
   js/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
+    lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
   lib/
     katex/                      ← KaTeX lokal, zentral (JS + CSS + Fonts; früher memory/lib/katex)
   data/
