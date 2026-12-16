@@ -306,13 +306,16 @@ body.light .board-cell.cell-empty { background: rgba(0,0,0,0.06) !important; }
 /* Exklusiver Team-Beitritt (E2): Verbindungspunkt + Kick-Button, nur bei belegtem Team */
 .team-card .team-conn-dot,
 .team-card .team-kick-btn { display: none; }
-.team-card.conn .team-conn-dot { display: inline; color: #4ade80; font-size: 0.55rem; vertical-align: middle; }
+.team-card.conn .team-conn-dot { display: inline; color: #4ade80; font-size: 1.1rem; line-height: 1; }
 .team-card.conn .team-kick-btn {
-  display: inline-block; background: none; border: 1px solid rgba(220,38,38,0.35);
-  color: rgba(220,38,38,0.6); border-radius: 4px; width: 20px; height: 20px; padding: 0;
-  cursor: pointer; font-size: 0.65rem; flex-shrink: 0;
+  display: inline-block; background: none; border: 1px solid #ff8a80;
+  color: #ff8a80; border-radius: 4px; width: 24px; height: 24px; padding: 0;
+  cursor: pointer; font-size: 0.8rem; font-weight: 700; line-height: 1; flex-shrink: 0;
 }
-.team-card.conn .team-kick-btn:hover { background: rgba(220,38,38,0.15); border-color: #dc2626; color: #dc2626; }
+body.light .team-card.conn .team-conn-dot { color: #15803d; }
+body.light .team-card.conn .team-kick-btn { border-color: #c81e1e; color: #c81e1e; }
+.team-card.conn .team-kick-btn:hover,
+body.light .team-card.conn .team-kick-btn:hover { background: #dc2626; border-color: #dc2626; color: #ffffff; }
 
 .team-card.active {
   border-color: white;
@@ -1442,6 +1445,11 @@ body.teacher .menu-lp-login { display: none; }
   text-decoration: line-through;
   filter: grayscale(0.6);
 }
+/* Belegt + ausgeschieden: nur den Inhalt abblenden, Punkt und ✕ bleiben erkennbar */
+.team-card.eliminated.conn { opacity: 1; filter: none; text-decoration: none; }
+.team-card.eliminated.conn > .team-color-dot,
+.team-card.eliminated.conn > .team-name,
+.team-card.eliminated.conn > .team-score { opacity: 0.4; filter: grayscale(0.6); text-decoration: line-through; }
 .team-card.eliminated .team-score::after {
   content: ' 💀';
   font-size: 0.8em;

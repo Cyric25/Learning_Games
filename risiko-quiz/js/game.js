@@ -694,22 +694,29 @@ async function kickTeam(teamId) {
 
 // Belegung (takenTeams) laufend vom Server holen: die Lehrkraft lädt gameData nur einmal,
 // Beitritte/Kicks der Schüler kämen sonst nie an. Nur takenTeams wird übernommen.
+// Läuft nur während des Spiels: Start in startGame(), Stopp bei Spielende und Reset.
 let takenTeamsPollInterval = null;
 function startTakenTeamsPoll() {
-  clearInterval(takenTeamsPollInterval);
+  stopTakenTeamsPoll();
   const run = async () => {
     const code = StorageManager.getGameCode();
     if (!code || !gameData) return;
     try {
       const gs = await StorageManager.loadGameState();
+      if (takenTeamsPollInterval !== handle) return;   // inzwischen gestoppt/neu gestartet
       if (!gs || !gameData || StorageManager.getGameCode() !== code || !Array.isArray(gs.takenTeams)) return;
       if (JSON.stringify(gameData.takenTeams || []) === JSON.stringify(gs.takenTeams)) return;
       gameData.takenTeams = gs.takenTeams.slice();
       refreshTeamConn();
     } catch { }
   };
+  const handle = setInterval(run, 1500);
+  takenTeamsPollInterval = handle;
   run();
-  takenTeamsPollInterval = setInterval(run, 1500);
+}
+function stopTakenTeamsPoll() {
+  clearInterval(takenTeamsPollInterval);
+  takenTeamsPollInterval = null;
 }
 
 // ── Board ────────────────────────────────────────────────────
@@ -1706,6 +1713,7 @@ function showEndScreen() {
   gameData.status = 'finished';
   autosave();
   stopCellActionPoll();
+  stopTakenTeamsPoll();
 
   const stats = GameModel.getStats(gameData);
   document.getElementById('end-subtitle').textContent =
@@ -1737,6 +1745,7 @@ function replayGame() {
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
   // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
   sgMarkReset(gameData);
+  stopTakenTeamsPoll();
   gameData.takenTeams = [];   // sgMarkReset leert nur ein vorhandenes Array → explizit
   gameData.liveQuestion = null;
   document.getElementById('end-screen').classList.remove('open');
@@ -1797,6 +1806,7 @@ function resetGame() {
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
   // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
   sgMarkReset(gameData);
+  stopTakenTeamsPoll();
   gameData.takenTeams = [];   // sgMarkReset leert nur ein vorhandenes Array → explizit
   gameData.liveQuestion = null;
   autosave({ withTakenTeams: true });

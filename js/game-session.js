@@ -268,13 +268,25 @@ function gsCreateStorage(cfg) {
         try { d = JSON.parse(raw); } catch (e) { return; }
         if (d && d.meta) cb(inState(d));
       };
+      // Roh spiegeln (nur Stände mit meta); false = kein gültiges JSON
+      const mirrorRaw = raw => {
+        let d;
+        try { d = JSON.parse(raw); } catch (e) { return false; }
+        if (d && d.meta) lsMirror(c, d);
+        return true;
+      };
       const closeSrc = () => { if (src) { src.close(); src = null; } };
       const stopPoll = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
 
       const startSSE = () => {
         if (stopped) return;
         src = new EventSource(url('sse', c) + vp());
-        src.onmessage = e => emit(e.data);
+        src.onmessage = e => {
+          // Auch SSE-Stände spiegeln: sonst liefert der Cache-Rückfall im Poll einen älteren
+          // Stand (z. B. setup) und der Guard hält das für einen Reset
+          if (cacheLoads && !stopped) mirrorRaw(e.data);
+          emit(e.data);
+        };
         src.addEventListener('reconnect', () => {
           closeSrc();
           if (!stopped) reconnectTimer = setTimeout(() => { reconnectTimer = null; startSSE(); }, RECONNECT_MS);
@@ -287,7 +299,7 @@ function gsCreateStorage(cfg) {
           const r = await fetch(url('game', c) + vp());
           if (stopped || !r.ok) return r.ok;
           const raw = await r.text();
-          if (cacheLoads && !stopped) { const d = JSON.parse(raw); if (d && d.meta) lsMirror(c, d); }
+          if (cacheLoads && !stopped && !mirrorRaw(raw)) return false;   // kaputtes JSON → Cache
           emit(raw);   // emit prüft stopped erneut
           return true;
         };
