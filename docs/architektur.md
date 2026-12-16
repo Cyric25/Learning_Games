@@ -164,9 +164,9 @@ Details und Protokoll: [api-referenz.md → Nebenläufigkeit](api-referenz.md#ne
 | QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | Kern (`_qpCore`) + Wrapper in `quizpfad.js` + `view.html` + `board.html` |
 | Labyrinth | `GameSync` / `BoardSync` | `labyrinth-` | `lab_` | Kern (`_labCore`) + Wrapper in `play.js` + `labyrinth.js` + `board.html` |
 | Schiffeversenken | `BsStorage` | `bs-` | `bs_gs_` | Kern (`_bsCore` = `gsCreateStorage`) + Wrapper in `schiffeversenken/js/shared.js` |
-| Just One | `JoStorage` | `jo-` | `jo_gs_` | `just-one/js/shared.js` |
-| Insider | `InStorage` | `in-` | `in_gs_` | `insider/js/shared.js` (Duplikat von `JoStorage`) |
-| Hochstapler | `HsStorage` | `hs-` | `hs_gs_` | `hochstapler/js/shared.js` (Duplikat von `JoStorage`) |
+| Just One | `JoStorage` | `jo-` | `jo_gs_` | Kern (`_joCore`) + Wrapper in `just-one/js/shared.js` |
+| Insider | `InStorage` | `in-` | `in_gs_` | Kern (`_inCore`) + Wrapper in `insider/js/shared.js` |
+| Hochstapler | `HsStorage` | `hs-` | `hs_gs_` | Kern (`_hsCore`) + Wrapper in `hochstapler/js/shared.js` |
 | Codenames | (eigenes `apiPost`) | action-basiert | — | `codenames/game.js` + `admin.html` |
 
 Schiffeversenken ist das erste Spiel mit Kern + Wrapper: `BsStorage` ist ein
@@ -174,8 +174,8 @@ neunzeiliger Wrapper mit den alten Methodennamen/Signaturen über `_bsCore`
 (`apiPrefix:'bs-'`, `lsKey: c=>'bs_gs_'+c`, `pollMs:500`, `sseRetryMs` Standard
 10000), die Aufrufstellen blieben unverändert. QuizPfad (`QpStorage`),
 Labyrinth (`GameSync`, `BoardSync`) und Leiterspiel (`LsStorage`) folgen
-demselben Muster (Phase 3); Roster-Spiele und Risiko-Quiz folgen in den
-Phasen 4–5.
+demselben Muster (Phase 3), ebenso Just One, Insider und Hochstapler
+(Phase 4); das Risiko-Quiz folgt in Phase 5.
 
 Alle server-synchronisierten Objekte (außer Codenames) bieten dieselbe
 Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
@@ -185,11 +185,13 @@ action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 #### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
 
 **Stand: Schiffeversenken (Phase 2), QuizPfad, Labyrinth und Leiterspiel
-(Phase 3) laufen über den Kern:** ihre Seiten (index/view|play/board) binden
+(Phase 3) sowie Just One, Insider und Hochstapler (Phase 4) laufen über den
+Kern:** ihre Seiten (index/view|play/board) binden
 `js/game-session.js` ein (statt `js/session-guard.js`); Storage, Spielwähler
 und Team-Beitritt/Kick laufen über den Kern. Kern-Objekte: `_bsCore`,
-`_qpCore`, `_labCore`, `_lsCore`. Risiko-Quiz (`session-guard.js`) und die
-Roster-Spiele nutzen weiter ihre eigenen Storage-Objekte aus der Tabelle oben.
+`_qpCore`, `_labCore`, `_lsCore`, `_joCore`, `_inCore`, `_hsCore`. Nur das
+Risiko-Quiz (`session-guard.js`, eigenes `StorageManager`) läuft noch nicht
+über den Kern.
 Der Kern (Plan:
 `PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
 `LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
@@ -199,13 +201,14 @@ Wrapper); API-URLs und localStorage-Schlüssel werden konfiguriert, nicht
 abgeleitet, damit laufende Spiele und gespeicherte Teamwahlen die Umstellung
 überleben.
 
-Vier Bausteine:
+Fünf Bausteine:
 
 | Baustein | Zweck |
 |----------|-------|
 | `gsCreateStorage(cfg)` | Code erzeugen, `save`/`load`, CAS-`mutate`, Registry, `subscribe` (SSE mit Polling-Fallback), localStorage-Fallback |
 | `gsCreateSelector(cfg)` | Spielwähler (Lehrkraft-Startscreen) auf dem kanonischen Markup `#game-selector.gs-screen`: Spielliste, Erstellen, Beitritt per Code, Löschen, Code-Badge |
 | `gsCreateTeamSeat(cfg)` | Exklusiver Team-Beitritt (`takenTeams`), Lehrkraft-Kick, Kick-Erkennung, Auto-Reconnect; nutzt den Guard |
+| `gsCreateRoster(cfg)` | Offenes Spieler-Roster (Just One, Insider, Hochstapler): Beitritt mit Namen, Lehrkraft-Kick, Kick-Erkennung, Reconnect, `playerId`-Verwaltung |
 | `sgCreateGuard` / `sgMarkReset` | Session-Guard (Beitritt erst nach Spielstart, Reset meldet Schülergeräte ab) |
 
 Wichtige Optionen von `gsCreateStorage` (Standardwerte in Klammern):
@@ -252,9 +255,47 @@ leeren, müssen `mutate` oder `save(gs, {withTakenTeams:true})` nutzen.
 
 **Cache-Bust:** Der Webserver liefert JS ohne Cache-Control. Bei jeder
 Änderung an `js/game-session.js` die Version in `?v=` auf **allen**
-Einbindungsseiten erhöhen (aktuell `game-session.js?v=2`); ebenso bei
+Einbindungsseiten erhöhen (aktuell `game-session.js?v=2`, auf den Roster-Seiten von Just One, Insider und Hochstapler `?v=3`); ebenso bei
 geänderten Spielskripten (`?v=`). Neu eingebundene Seiten bekommen gleich
 `?v=`.
+
+#### `gsCreateRoster` <a id="roster"></a>
+
+Offenes Spieler-Roster statt fixer Teamliste (`players[]` mit
+`{id,name,joinedAt}`, optional `turnOrder[]`). Wie `gsCreateTeamSeat` braucht
+`storage` das **Kern-Objekt** (`_joCore`/`_inCore`/`_hsCore`, mit
+`viewerFilter:true`), nicht den Wrapper.
+
+```js
+const roster = gsCreateRoster({
+  storage: _joCore,                  // Pflicht
+  idKey: c => 'jo_playerId_' + c,    // Pflicht: heutiger localStorage-Schlüssel
+  turnOrder: true,                   // false (Hochstapler): kick lässt turnOrder unberührt
+  onJoin: (draft, id, name) => {},   // optional, nur beim Neueintrag (Insider: turnOrder.push)
+  onKick: (draft, id) => {}          // optional, nach dem Entfernen (currentRound aufräumen)
+});
+```
+
+| Methode | Zweck |
+|---------|-------|
+| `playerId(code)` / `saved(code)` / `me()` | Id holen bzw. anlegen (`'p-<zeit36>-<zufall36>'`) / nur lesen / eigene Id |
+| `join(code, name)` | setzt die Viewer-Id **vor** dem Laden, `mutate`: `players += {id,name,joinedAt}` (Re-Join ohne Duplikat) → Stand oder `null` |
+| `kick(code, id)` | `mutate`: aus `players[]` und `turnOrder[]` (`currentTurnIdx` klemmen), dann `onKick` → Stand oder `null` |
+| `reconnect(code, gs)` | gespeicherte Id in `gs.players` → Id; sonst Schlüssel löschen, Viewer-Id `null` |
+| `isKicked(gs, id?)` | nur bei vorhandenem `players`-Array: eigene Id fehlt |
+| `forget(code)` | Schlüssel löschen, Viewer-Id `null` |
+
+**Rev-Grenze:** wie bei `gsCreateTeamSeat`. `join`/`reconnect` merken die
+`_rev` des Stands mit der eigenen Id; `isKicked` wertet für die eigene Id einen
+Stand mit kleinerer `_rev` (verspätet zugestellt) nicht als Kick. Der
+Viewer-Filter in `api.php` lässt `_rev` im Stand.
+
+**Viewer-Filter (Schutzumfang):** Schülerseiten setzen **vor jedem Laden** eine
+Viewer-Id: die gespeicherte `playerId` oder, vor dem Beitritt (neues Gerät, nach
+Kick), den Sentinel `'*'`; die Tafel sendet immer `'*'`. Der Filter schützt
+**nur vor ehrlichen Clients**: ohne `playerId` liefert der Server den vollen
+Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
+[§8](#sicherheit)). Ein Schüler, der die Konsole benutzt, kommt an die Geheimfelder.
 
 Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
 `pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,

@@ -21,7 +21,7 @@ Lehrkraft und die Abstimmung auf den Schülergeräten.
 | `insider/view.html` | Schülergerät: Beitritt, Rollenkarte (gedrückt halten zum Anzeigen), Timer, Abstimmung |
 | `insider/board.html` | Tafelansicht (Viewer-Sentinel `'*'`): Timer, Abstimmungsfortschritt, Auflösung — das Lehrergerät ist wegen der Geheimnisse nicht projizierbar |
 | `insider/admin.html` | Reiner Verweis auf `just-one/admin.html` (Begriffs-Editor) |
-| `insider/js/shared.js` | `InStorage` — **dokumentiertes Duplikat** von `just-one/js/shared.js` (`JoStorage`); Prefixe `in-`/`in_gs_`, `_sanitizeState` klemmt `votes` statt `clues` |
+| `insider/js/shared.js` | `_inCore` (`gsCreateStorage`) + `InStorage`-Wrapper; Prefixe `in-`/`in_gs_`, `_inSanitizeState` klemmt `votes` statt `clues` (kein Duplikat der Storage-Logik mehr) |
 | `insider/js/round-shared.js` | Timer-Helfer (`inTimerRemaining`/`inTimerText`), geteilt von game/play/board |
 | `insider/js/vote-shared.js` | Abstimmungs-Helfer (`vtTally`, `vtLeaders`, `vtAllVoted`, `vtCloseVote`, `vtPlayerName`) — **auch von Hochstapler eingebunden** (`../insider/js/vote-shared.js`) |
 | `insider/js/game.js` | Lehrkraft-Logik; Kategorie-UI ist ein dokumentiertes Duplikat aus `just-one/js/game.js` |
@@ -94,6 +94,48 @@ Kein festes Rundenziel: Lehrkraft beendet mit „Spiel beenden"
 Mindestens **4** Spieler:innen (Master + Insider + 2 Bürger:innen).
 Kick von Master/Insider bricht die laufende Runde ab (`currentRound=null`);
 Späteinsteiger:innen kommen ans Ende der Master-Rotation.
+
+## Aufbau über den gemeinsamen Kern (seit Phase 4)
+
+Insider läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
+binden `../js/game-session.js?v=3` **vor** `js/shared.js` ein.
+
+- **Storage:** `js/shared.js` definiert `_inCore = gsCreateStorage({apiPrefix:'in-',
+  lsKey:c=>'in_gs_'+c, lsScanPrefix:'in_gs_', sanitize:…, viewerFilter:true,
+  sseRetryMs:0, defaultTitle:'Spiel'})` plus einen ca. 12-zeiligen Wrapper mit den
+  alten Signaturen (`mutate(fn, tries)`). `_inCore` ist ein globales `const` und aus
+  `game.js`/`play.js` direkt nutzbar; Roster und Spielwähler brauchen das
+  **Kern-Objekt**, nicht den Wrapper.
+- **Spielwähler (`game.js`):** `const selector = gsCreateSelector({storage:_inCore, expiryHint:false,
+  statusLabels, createSkeleton, onCreated, onEnter, onReset})`; die öffentlichen Namen
+  (`showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
+  `resetToSelector`) bleiben Function Declarations und delegieren daran.
+- **Roster:** `const roster = gsCreateRoster({storage:_inCore, idKey:c=>'in_playerId_'+c, onJoin, onKick})`
+  in `game.js` (Lehrkraft: `roster.kick` aus `kickPlayer`) und `play.js`
+  (`roster.saved`/`join`/`reconnect`/`isKicked`/`forget`). `onKick` räumt die
+  laufende Runde auf, `playerId`-Format und Schlüssel `in_playerId_<CODE>` sind unverändert.
+  API: [architektur.md → `gsCreateRoster`](../architektur.md#roster).
+- **Verhaltensdeltas (unsichtbar/verbessernd):** Im Polling-Fallback ruft der Kern `cb`
+  nur bei geänderten Daten auf (kein Re-Render im Sekundentakt); die Spielliste sortiert
+  nach `updatedAt||createdAt`; `deleteGame` schreibt den Code groß; `isKicked` hat eine
+  **Rev-Grenze** (ein verspäteter Stand von vor dem eigenen Beitritt gilt nicht als Kick);
+  `enterCode` setzt die Viewer-Id schon vor dem **ersten** Laden (`gespeicherte Id || '*'`),
+  das Geheimfeld steht also auch bei einem neuen Gerät nie ungefiltert im Speicher;
+  ein gekicktes Gerät schreibt nichts mehr (`if (!myPlayerId) return;` in den
+  Schüler-Schreibaktionen).
+- **Insider-Besonderheit:** `onJoin` hängt Späteinsteiger:innen während `phase==='playing'` ans Ende von `turnOrder` (Master-Rotation, im selben `mutate` wie der Beitritt); `onKick` setzt bei Master/Insider `currentRound=null`, sonst bereinigt es `votes`/`runoffIds`. `submitVote` (inkl. `vtCloseVote`) ist unverändert.
+
+### Bekannte Einschränkungen (Review Phase 4)
+
+- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
+  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
+  Gerät könnte aber eine andere Id speichern.
+- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
+  UI nicht erreichbar, bei Insider durch `protectSecretRoundFields` abgefedert.
+- **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
+  liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
+  [architektur.md §8](../architektur.md#sicherheit)).
 
 ## Theme
 

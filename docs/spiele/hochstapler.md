@@ -21,7 +21,7 @@ und die Abstimmung auf den Schülergeräten.
 | `hochstapler/view.html` | Schülergerät: Beitritt, Wort-/Rollenkarte (gedrückt halten), Sprechreihenfolge, Abstimmung |
 | `hochstapler/board.html` | Tafelansicht (Viewer-Sentinel `'*'`): Hinweisrunde, Sprechreihenfolge, Abstimmungsfortschritt, Auflösung |
 | `hochstapler/admin.html` | Reiner Verweis auf `just-one/admin.html` (Begriffs-Editor) |
-| `hochstapler/js/shared.js` | `HsStorage` — **dokumentiertes Duplikat** von `just-one/js/shared.js` (`JoStorage`); Prefixe `hs-`/`hs_gs_`, `_sanitizeState` klemmt `votes` |
+| `hochstapler/js/shared.js` | `_hsCore` (`gsCreateStorage`) + `HsStorage`-Wrapper; Prefixe `hs-`/`hs_gs_`, `_hsSanitizeState` klemmt `votes` (kein Duplikat der Storage-Logik mehr) |
 | `hochstapler/js/game.js` | Lehrkraft-Logik; Kategorie-UI ist ein dokumentiertes Duplikat aus `just-one/js/game.js` |
 | `hochstapler/js/play.js` | Schülergerät-Logik (Beitritt, Kick-Erkennung, Rollenkarte, Stimmabgabe) |
 | `hochstapler/js/board.js` | Tafel-Rendering |
@@ -85,6 +85,55 @@ Kein festes Rundenziel: „Spiel beenden" zeigt `results: {honest, impostor}` +
 `roundHistory`. Mindestens **3** Spieler:innen. Kick des letzten verbliebenen
 Hochstaplers bricht die Runde ab; kein Timer (bewusst — die Hinweisrunden
 taktet die Lehrkraft).
+
+## Aufbau über den gemeinsamen Kern (seit Phase 4)
+
+Hochstapler läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
+binden `../js/game-session.js?v=3` **vor** `js/shared.js` ein.
+
+- **Storage:** `js/shared.js` definiert `_hsCore = gsCreateStorage({apiPrefix:'hs-',
+  lsKey:c=>'hs_gs_'+c, lsScanPrefix:'hs_gs_', sanitize:…, viewerFilter:true,
+  sseRetryMs:0, defaultTitle:'Spiel'})` plus einen ca. 12-zeiligen Wrapper mit den
+  alten Signaturen (`mutate(fn, tries)`). `_hsCore` ist ein globales `const` und aus
+  `game.js`/`play.js` direkt nutzbar; Roster und Spielwähler brauchen das
+  **Kern-Objekt**, nicht den Wrapper.
+- **Spielwähler (`game.js`):** `const selector = gsCreateSelector({storage:_hsCore, expiryHint:false,
+  statusLabels, createSkeleton, onCreated, onEnter, onReset})`; die öffentlichen Namen
+  (`showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
+  `resetToSelector`) bleiben Function Declarations und delegieren daran.
+- **Roster:** `const roster = gsCreateRoster({storage:_hsCore, idKey:c=>'hs_playerId_'+c, turnOrder:false, onKick})`
+  in `game.js` (Lehrkraft: `roster.kick` aus `kickPlayer`) und `play.js`
+  (`roster.saved`/`join`/`reconnect`/`isKicked`/`forget`). `onKick` räumt die
+  laufende Runde auf, `playerId`-Format und Schlüssel `hs_playerId_<CODE>` sind unverändert.
+  API: [architektur.md → `gsCreateRoster`](../architektur.md#roster).
+- **Verhaltensdeltas (unsichtbar/verbessernd):** Im Polling-Fallback ruft der Kern `cb`
+  nur bei geänderten Daten auf (kein Re-Render im Sekundentakt); die Spielliste sortiert
+  nach `updatedAt||createdAt`; `deleteGame` schreibt den Code groß; `isKicked` hat eine
+  **Rev-Grenze** (ein verspäteter Stand von vor dem eigenen Beitritt gilt nicht als Kick);
+  `enterCode` setzt die Viewer-Id schon vor dem **ersten** Laden (`gespeicherte Id || '*'`),
+  das Geheimfeld steht also auch bei einem neuen Gerät nie ungefiltert im Speicher;
+  ein gekicktes Gerät schreibt nichts mehr (`if (!myPlayerId) return;` in den
+  Schüler-Schreibaktionen).
+- **Hochstapler-Besonderheit:** `turnOrder:false` (das Spiel führt `speakOrder` je Runde statt einer Master-Rotation), kein `onJoin`; `onKick` bereinigt `impostorIds`/`speakOrder`/`votes`/`runoffIds`, ohne verbleibenden Hochstapler wird die Runde `null`.
+
+### Bekannte Einschränkungen (Review Phase 4)
+
+- **G1 (offen):** Wird bei **2 Hochstaplern** einer per `kickPlayer` entfernt, filtert `onKick`
+  ihn zwar aus `impostorIds`, `protectSecretRoundFields` (`api.php`, gleiche `currentRound.num`)
+  stellt die Liste beim POST aber wieder her. Der Gekickte bleibt als „Geist“ in `impostorIds`
+  (kosmetisch, z. B. „(entfernt) & Dora“ im Ergebnis); `speakOrder`, `votes`, `players` sind
+  bereinigt, die Runde läuft weiter. Vorbestehend (vor der Migration identisch). Wird der
+  **einzige** Hochstapler gekickt, wird `currentRound=null` gesetzt (Schutz greift nicht).
+  Lösung braucht `api.php` (Schutz nur für gefilterte Viewer) oder eine Spielentscheidung.
+- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
+  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
+  Gerät könnte aber eine andere Id speichern.
+- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
+  UI nicht erreichbar, bei Hochstapler durch `protectSecretRoundFields` abgefedert.
+- **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
+  liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
+  [architektur.md §8](../architektur.md#sicherheit)).
 
 ## Theme
 

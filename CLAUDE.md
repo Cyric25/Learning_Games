@@ -34,7 +34,7 @@ Spiele/
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
     session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — nur noch Risiko-Quiz (index/view), sonst Kern
-    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel (alle Seiten); ersetzt bis Phase 6 session-guard.js
+    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler (alle Seiten); nur Risiko-Quiz bindet noch session-guard.js ein; ersetzt bis Phase 6 session-guard.js
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -1030,7 +1030,10 @@ Just One filtert `currentRound.secretWord` serverseitig pro Betrachter
 `$gameFilters`-Array, für alle übrigen Spiele-Prefixe `null`, also
 unverändert). Client schickt `?playerId=…` (`JoStorage.setViewerId()`); die
 Tafelansicht schickt den Sentinel `'*'` und wird dadurch immer wie die
-Rater:in behandelt (Klasse könnte mitschauen).
+Rater:in behandelt (Klasse könnte mitschauen). Schülerseiten setzen vor **jedem**
+Laden eine Viewer-Id (gespeicherte `playerId`, vor dem Beitritt `'*'`). Der Filter
+schützt **nur vor ehrlichen Clients**: ohne `playerId` liefert der Server den
+vollen Stand (Lehrkraft-Pfad ohne Authentifizierung).
 
 Insider (`filterInsiderState`) und Hochstapler (`filterHsState`) nutzen
 denselben Mechanismus mit einer Erweiterung: Dort schreiben **gefilterte**
@@ -1045,7 +1048,9 @@ neue `num`.
 Nutzt das **Spielverwaltungs-Muster** (`jo-` Prefix) mit einer Abweichung:
 **offenes Spieler-Roster** statt fixer Teamliste (`takenTeams`) — beliebig
 viele Personen treten mit selbstgewähltem Namen bei, `playerId` in
-`localStorage` (analog `codenames/game.js` `getOrCreatePlayerId`). Kick
+`localStorage` (analog `codenames/game.js` `getOrCreatePlayerId`). Das Roster
+läuft über `gsCreateRoster` aus `js/game-session.js` (Kern-Objekt `_joCore`,
+Optionen `onJoin`/`onKick`/`turnOrder:false`, siehe `docs/architektur.md` §7). Kick
 entfernt aus `players[]` **und** `turnOrder[]`. Zusätzlich `board.html`
 (Tafelansicht, viewer-gefiltert wie oben).
 

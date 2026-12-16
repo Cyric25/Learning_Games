@@ -14,7 +14,7 @@ streichen, dann hat die Rater:in einen Rateversuch.
 | `just-one/view.html` | Schülergerät: Beitritt, Warteraum, Hinweis-Eingabe / Rater-Ansicht |
 | `just-one/board.html` | Tafelansicht (reine Projektion, kein Geheimwort während laufender Runde) |
 | `just-one/admin.html` | Eigener Begriffs-Editor (Kategorien/Unterkategorien/Begriffe, MD-Import) |
-| `just-one/js/shared.js` | `JoStorage` — Spielverwaltung (Code, CAS via `mutate()`, SSE+Polling, Viewer-Filterung) |
+| `just-one/js/shared.js` | `_joCore` (`gsCreateStorage`) + `JoStorage`-Wrapper — Spielverwaltung (Code, CAS via `mutate()`, SSE+Polling, Viewer-Filterung) |
 | `just-one/js/game.js` | Lehrkraft-Logik (Setup, Rundenablauf, Moderation, Scoring) |
 | `just-one/js/play.js` | Schülergerät-Logik (Beitritt, Kick-Erkennung, Hinweis-Eingabe, Rater-Ansicht) |
 | `just-one/js/board.js` | Tafel-Rendering (nutzt `JoStorage` mit Viewer-Sentinel `'*'`) |
@@ -131,6 +131,47 @@ selbstgewähltem Namen bei.
   Struktur wie der bestehende `Array.isArray`-Guard, nur auf `players` bezogen).
 - Rater-Rotation: `turnOrder[currentTurnIdx]`, Fortschaltung modulo Länge.
   Mindestens 3 aktive Spieler:innen nötig, um eine Runde zu starten.
+
+## Aufbau über den gemeinsamen Kern (seit Phase 4)
+
+Just One läuft über `js/game-session.js`
+([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
+binden `../js/game-session.js?v=3` **vor** `js/shared.js` ein.
+
+- **Storage:** `js/shared.js` definiert `_joCore = gsCreateStorage({apiPrefix:'jo-',
+  lsKey:c=>'jo_gs_'+c, lsScanPrefix:'jo_gs_', sanitize:…, viewerFilter:true,
+  sseRetryMs:0, defaultTitle:'Spiel'})` plus einen ca. 12-zeiligen Wrapper mit den
+  alten Signaturen (`mutate(fn, tries)`). `_joCore` ist ein globales `const` und aus
+  `game.js`/`play.js` direkt nutzbar; Roster und Spielwähler brauchen das
+  **Kern-Objekt**, nicht den Wrapper.
+- **Spielwähler (`game.js`):** `const selector = gsCreateSelector({storage:_joCore, expiryHint:false,
+  statusLabels, createSkeleton, onCreated, onEnter, onReset})`; die öffentlichen Namen
+  (`showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
+  `resetToSelector`) bleiben Function Declarations und delegieren daran.
+- **Roster:** `const roster = gsCreateRoster({storage:_joCore, idKey:c=>'jo_playerId_'+c})`
+  in `game.js` (Lehrkraft: `roster.kick` aus `kickPlayer`) und `play.js`
+  (`roster.saved`/`join`/`reconnect`/`isKicked`/`forget`). `onKick` räumt die
+  laufende Runde auf, `playerId`-Format und Schlüssel `jo_playerId_<CODE>` sind unverändert.
+  API: [architektur.md → `gsCreateRoster`](../architektur.md#roster).
+- **Verhaltensdeltas (unsichtbar/verbessernd):** Im Polling-Fallback ruft der Kern `cb`
+  nur bei geänderten Daten auf (kein Re-Render im Sekundentakt); die Spielliste sortiert
+  nach `updatedAt||createdAt`; `deleteGame` schreibt den Code groß; `isKicked` hat eine
+  **Rev-Grenze** (ein verspäteter Stand von vor dem eigenen Beitritt gilt nicht als Kick);
+  `enterCode` setzt die Viewer-Id schon vor dem **ersten** Laden (`gespeicherte Id || '*'`),
+  das Geheimfeld steht also auch bei einem neuen Gerät nie ungefiltert im Speicher;
+  ein gekicktes Gerät schreibt nichts mehr (`if (!myPlayerId) return;` in den
+  Schüler-Schreibaktionen).
+
+### Bekannte Einschränkungen (Review Phase 4)
+
+- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
+  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
+  Gerät könnte aber eine andere Id speichern.
+- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
+  UI nicht erreichbar, bei Just One ohne Geheimfeld-Schutz beim POST (anders als Insider/Hochstapler) möglich, deshalb bewusst vermerkt.
+- **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
+  liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
+  [architektur.md §8](../architektur.md#sicherheit)).
 
 ## Bewertungsskala (Spielende)
 
