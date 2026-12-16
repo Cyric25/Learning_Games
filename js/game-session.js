@@ -32,6 +32,11 @@
  *   serialize / deserialize / sanitize (Hooks, Rückgabewert zählt)
  *   viewerFilter (false) · stripTakenTeams (true) · pollMs (1000) · sseRetryMs (10000)
  *   defaultTitle
+ *   sseRetryMs = Wartezeit nach einem SSE-Fehler, bis SSE erneut versucht wird
+ *   (dazwischen Polling). 0 = nie wieder SSE, dauerhaft Polling. Heutiges Verhalten
+ *   je Spiel (Regel 7, im Migrations-AP setzen): QuizPfad, Just One, Insider,
+ *   Hochstapler, Leiterspiel → 0 · Schiffeversenken → 10000 (Standard) ·
+ *   Labyrinth → 2000 · Risiko-Quiz → Entscheidung in AP-5.1.
  *
  * Spielwähler gsCreateSelector(cfg) — Lehrkraft-Startscreen auf dem kanonischen Markup
  * (#game-selector.gs-screen, #gs-game-list, #gs-code-input, #gs-join-error):
@@ -47,6 +52,11 @@
  *     confirmDelete: code => confirm('…'),           // optional
  *     onReset: () => { sub && sub.unsubscribe(); },  // optional, vor resetToSelector
  *     defaultTitle: 'QuizPfad', dateOptions: {…}, bannerLinks: [{label, url: code => …}]  // optional
+ *     expiryHint: true,          // false → kein „· Xh Ym übrig" (Just One, Insider, Hochstapler)
+ *     bannerId: 'code-banner',   // eigene id des Code-Badges (Leiterspiel: 'ls-code-banner')
+ *     bannerStyle: '…',          // Standard: Inline-Stil wie bisher; null = kein Inline-Stil
+ *                                // (Container, .code-val, Links) → Spiel-CSS gilt
+ *     renderBanner: code => '…'  // inneres HTML selbst liefern (MUSS .code-val enthalten)
  *   });
  *   Methoden: show() · create() · enter(code) · remove(code) · joinAsStudent() ·
  *             showCodeBanner() · resetToSelector()
@@ -83,7 +93,8 @@ function gsCreateStorage(cfg) {
   const viewerFilter = !!cfg.viewerFilter;
   const stripTaken  = cfg.stripTakenTeams !== false;
   const pollMs      = cfg.pollMs > 0 ? cfg.pollMs : 1000;
-  const sseRetryMs  = cfg.sseRetryMs > 0 ? cfg.sseRetryMs : 10000;
+  // 0 = nach SSE-Fehler nie wieder SSE (dauerhaft Polling); ungültig/fehlend → 10000
+  const sseRetryMs  = cfg.sseRetryMs === 0 ? 0 : (cfg.sseRetryMs > 0 ? cfg.sseRetryMs : 10000);
   const defaultTitle = cfg.defaultTitle || 'Spiel';
   const LS_POLL_MS  = 500;   // localStorage-Poll offline (fest)
   const RECONNECT_MS = 500;  // SSE-Event 'reconnect' → so lange warten
@@ -233,7 +244,7 @@ function gsCreateStorage(cfg) {
       }
     },
 
-    // SSE → bei Fehler Polling (pollMs), nach sseRetryMs SSE erneut;
+    // SSE → bei Fehler Polling (pollMs), nach sseRetryMs SSE erneut (0 = nie);
     // ohne Server localStorage-Poll. cb nur bei geändertem Inhalt.
     subscribe(c, cb) {
       c = norm(c);
@@ -273,7 +284,7 @@ function gsCreateStorage(cfg) {
         };
         poll();
         pollTimer = setInterval(poll, pollMs);
-        retryTimer = setTimeout(() => { retryTimer = null; stopPoll(); startSSE(); }, sseRetryMs);
+        if (sseRetryMs > 0) retryTimer = setTimeout(() => { retryTimer = null; stopPoll(); startSSE(); }, sseRetryMs);
       };
       const startLocalPoll = () => {
         if (stopped || pollTimer) return;
@@ -317,6 +328,12 @@ function gsCreateSelector(cfg) {
   const dateOpts = cfg.dateOptions || { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' };
   const bannerLinks = Array.isArray(cfg.bannerLinks) && cfg.bannerLinks.length
     ? cfg.bannerLinks : [{ label: 'Link ↗', url: viewUrl }];
+  const showExpiry = cfg.expiryHint !== false;   // false → kein „· Xh Ym übrig" (Just One/Insider/Hochstapler)
+  const bannerId = cfg.bannerId || 'code-banner';
+  const DEFAULT_BANNER_STYLE = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1a2744);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;';
+  // null = kein Inline-Stil (auch nicht an .code-val und Links) → Spiel-CSS gilt
+  const bannerStyle = cfg.bannerStyle === null ? null : (typeof cfg.bannerStyle === 'string' ? cfg.bannerStyle : DEFAULT_BANNER_STYLE);
+  const renderBanner = typeof cfg.renderBanner === 'function' ? cfg.renderBanner : null;
   const TTL_MS = 24 * 3600000; // Auto-Cleanup der Spiele (api.php): 24 h nach letztem Update
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -342,7 +359,7 @@ function gsCreateSelector(cfg) {
         const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT', dateOpts) : '';
         const ts = info.updatedAt || info.createdAt;
         let expiryHint = '';
-        if (ts) {
+        if (ts && showExpiry) {
           const rem = TTL_MS - (Date.now() - new Date(ts).getTime());
           if (rem > 0) { const h = Math.floor(rem / 3600000), m = Math.floor((rem % 3600000) / 60000); expiryHint = ` · ${h}h ${m}m übrig`; }
         }
@@ -400,14 +417,17 @@ function gsCreateSelector(cfg) {
     /** Fixiertes Code-Badge unten rechts (einmalig; danach nur .code-val aktualisieren). */
     showCodeBanner() {
       const code = storage.getCode(); if (!code) return;
-      const existing = document.getElementById('code-banner');
+      const existing = document.getElementById(bannerId);
       const val = existing && existing.parentNode ? existing.querySelector('.code-val') : null;
       if (val) { val.textContent = code; return; }
       const b = document.createElement('div');
-      b.id = 'code-banner';
-      b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1a2744);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;';
-      b.innerHTML = '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
-        bannerLinks.map(l => '<a href="' + l.url(code) + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">' + l.label + '</a>').join('');
+      b.id = bannerId;
+      if (bannerStyle !== null) b.style.cssText = bannerStyle;
+      const st = s => (bannerStyle === null ? '' : ' style="' + s + '"');
+      // renderBanner: Spiel liefert das innere HTML (muss .code-val enthalten)
+      b.innerHTML = renderBanner ? renderBanner(code)
+        : '<span>📱 Schüler:</span><strong class="code-val"' + st('font-size:1.2rem;letter-spacing:2px') + '>' + code + '</strong>' +
+          bannerLinks.map(l => '<a href="' + l.url(code) + '" target="_blank"' + st('color:var(--accent);font-size:.8rem;text-decoration:none') + '>' + l.label + '</a>').join('');
       document.body.appendChild(b);
     },
 
@@ -416,7 +436,7 @@ function gsCreateSelector(cfg) {
       if (typeof cfg.onReset === 'function') cfg.onReset();
       storage.setCode(null);
       window.history.replaceState({}, '', pageUrl(null));
-      const banner = document.getElementById('code-banner'); if (banner) banner.remove();
+      const banner = document.getElementById(bannerId); if (banner) banner.remove();
       await api.show();
     }
   };
@@ -532,6 +552,9 @@ function sgCreateGuard(opts) {
  *                              (ZUERST Guard, dann takenTeams-Prüfung; ohne guard: nie
  *                              'kicked'/'waiting')
  *   seat.saved(code) · seat.team() · seat.forget(code)
+ * Reihenfolge: IMMER zuerst seat.join(code) (beim Beitritt bzw. Code-Eingabe), erst
+ * danach check/claim/reconnect — sonst kennt der Sitz den Code nicht und löscht beim
+ * Guard-Kick den savedKey nicht.
  * claim/release laufen über storage.mutate (CAS, sendet takenTeams) — nie über save().
  * ========================================================================== */
 function gsCreateTeamSeat(cfg) {
