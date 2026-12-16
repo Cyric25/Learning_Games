@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.2 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1118,7 +1118,7 @@ mit `withTakenTeams` erhalten; `mutate(code, fn, tries)`-Signatur erhalten.
 
 ### AP-3.2: QuizPfad – Spielwähler + Team-Beitritt/Kick auf den Kern
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-3.1
@@ -1136,12 +1136,20 @@ Wie AP-2.2 + AP-2.3 für QuizPfad: Spielwähler in `quizpfad/js/quizpfad.js`
 **Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
 
 **Akzeptanzkriterien:**
-- [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
+- [x] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - wie AP-3.1.
 
 **Übergabenotiz:**
+- Commit fceaf2f. Geändert: nur `quizpfad/js/quizpfad.js` (−131/+90 Z., Spielwähler-Block ersetzt, `kickTeam`) und `quizpfad/view.html` (Teamwahl/Guard). Kern, Tests, `index.html`, `board.html`, `api.php` unverändert.
+- **quizpfad.js:** `const selector = gsCreateSelector({storage: QpStorage, defaultTitle:'QuizPfad', createSkeleton, onCreated, onEnter, onReset, bannerStyle, renderBanner})`. `createSkeleton` setzt vorher den lokalen Stand zurück (`gameCreatedAt`, `board`, `teams`, `takenTeams`, `resetCount` …, wie vorher in `createNewGame`); `onCreated` = Fragen laden, Teamanzahl-Auswahl, `setup-screen`, Banner; `onEnter` = der bisherige `_gsEnter`-Rumpf (Phase `playing` → Board wiederherstellen/SSE/offene Frage; `finished` → `selector.show()`; sonst Setup); `onReset` beendet `qpSub`. Banner: `bannerStyle` = bisheriger Inline-Stil (`var(--bg-sidebar)` …), `renderBanner` = bisheriges Innenmarkup (`📱 Schüler:`, `Ansicht ↗`, `Tafel ↗` mit Inline-Stilen) – `outerHTML` vorher/nachher identisch. Öffentliche Namen bleiben Function Declarations (`showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`, `showCodeBanner`, `resetToSelector`) + `window._gsEnter/_gsDelete`. `kickTeam`: `const seat = gsCreateTeamSeat({storage: _qpCore, exclusive:true, savedKey: c=>'qp_myteam_'+c})`, `seat.release(code, teamId)`; Rückfall bei `null` wie bisher lokal filtern. Lehrermodus-Gate (`index.html`) unverändert.
+- **view.html:** `createSessionGuard`/`sessionGuard` entfallen; `const seat = gsCreateTeamSeat({storage: _qpCore, exclusive:true, savedKey, guard:{isStarted: qpIsStarted, loginUrl:'view.html', onKick, showMessage}})`. `connectToGame`: `seat.join(code)` → `seat.check(gs)` (nicht `started` → „⏳ Warte auf den Spielstart…“) → `seat.reconnect(code, gs)` → sonst Teamwahl. `selectTeam`: `seat.claim`; bei `false`/`null` frisch `QpStorage.load` + `showTeamSelect`. `applyGameState`: ein `seat.check(gs)` (`'kicked'` → return, `'waiting'` → Warte-Screen, `'lost-seat'` → `handleKicked()`). `handleKicked` behält UI/Timer (2000 ms) + `seat.forget`; die frühere Abfrage `sessionGuard.isKicked()` ersetzt das lokale Flag `guardKicked` (gesetzt in `onKick`, zurückgesetzt bei `connectToGame`). `showTeamSelect`, Tafel-Button, Meldungen, Zeiten, Schlüssel `qp_myteam_<CODE>` unverändert. Keine eigene `takenTeams`-Schreiblogik mehr in view.html (nur Rendering liest `takenTeams`).
+- **Fehlerbehebung (Bestandsfehler, aus AP-3.1 gemeldet):** `buildCurrentGameState()` schrieb kein `resetCount`. Folgen: (a) `startGame` → `sgMarkReset` ergab nach jedem Neustart der Lehrkraft-Seite wieder 1 (zweiter Reset führte Schüler nur in die Teamwahl statt zur Code-Eingabe), (b) **jeder spätere Plain-Save** der Lehrkraft (`QpStorage.save(buildCurrentGameState())`, z. B. nach jedem Zug) entfernte `resetCount` vom Server (api.php merged nur `takenTeams`) – der Guard sähe dann 1 → 0 als Reset. Jetzt: Modulvariable `resetCount`, in `buildCurrentGameState` mitgeschrieben, in `onEnter` aus dem Stand übernommen, bei neuem Spiel 0, in `startGame` nach `sgMarkReset` aus dem Startstand übernommen. Nachweis: Plain-Save lässt `resetCount` 1 stehen; Reset 1 → 2, Lehrkraft-Seite neu laden (`resetCount` = 2 aus dem Stand), Reset 2 → 3; beide Schülergeräte landeten jedes Mal auf der Code-Eingabe, Server `takenTeams` [].
+- **Verhaltensabweichungen (verhaltensneutral):** `reconnect` im Kern akzeptiert Altstände ohne `takenTeams` (QuizPfad verwarf sie bisher, AP-1.rev G4); bei gleichzeitigem Beitritt wird ein belegtes Team ohne zusätzlichen POST erkannt; Lehrkraft-Zeile im Spielwähler sortiert nach `updatedAt||createdAt` (Registry hat immer `updatedAt`).
+- **Testumgebung / Fallstricke:** Der Browser cachte `quizpfad.js` nach dem Sync (Apache ohne Cache-Control) – die Lehrkraft-Seite lief zunächst mit dem alten Skript; vor Tests Seite mit `fetch(url,{cache:'reload'})` + Reload aktualisieren (gilt für alle Folge-APs mit Browser-Tests). Nach einem Neuladen der Lehrkraft-Seite in ein laufendes Spiel existieren die Team-Zeilen des Setups nicht (`startGame` bricht bei `teams.length === 0` still ab) – vor einem Test-Reset `renderTeamCountSelector(4)` aufrufen. `selectTeam` in einem Tab, der schon ein Team hält, belegt ein zweites (Testartefakt, nicht im Produkt: Teamwahl-Screen ist dann nicht erreichbar).
+- **Tests:** `node --check quizpfad/js/quizpfad.js`, Inline-Skripte index 3/3, view 2/2, board 2/2; `node tests/run-tests.js` 101/101. Vorher/Nachher (Testserver, Spiel VLDB): Karten-HTML und `#code-banner` (`outerHTML`) identisch, Screenshot Spielbrett + Banner (unten rechts „📱 Schüler: VLDB Ansicht ↗ Tafel ↗“) optisch gleich. Matrix siehe Testprotokoll.
+- Offen / für Folge-APs: Konsole ohne JS-Fehler (nur 409-CAS-Konflikte, 404 favicon, absichtlich verweigertes `api.php` im Offline-Test). Das T7-Fundstück aus AP-3.1 (Schlüssel einmalig weg nach gleichzeitigem Reload) trat bei VLDB/TMEF nicht mehr auf. Testserver-Spiele PS6Q, G4HT (Setup), VLDB, TMEF (Altstand) bleiben stehen; 3HH8/H9NV gelöscht.
 
 ---
 
@@ -1823,7 +1831,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.rev | Review Phase 2 | opus | ☑ | AP-2.1–2.3 | 0 kritisch, 0 mittel, 5 gering |
 | AP-2.doc | Doku Phase 2 | sonnet | ☑ | AP-2.rev | Commit 5ea78b6 |
 | AP-3.1 | QuizPfad Storage | sonnet | ☑ | AP-2.doc | Commit 3e14220; `QpStorage` 10/9/6 Z. Wrapper, `_qpCore` |
-| AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ◐ | AP-3.1 | |
+| AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☑ | AP-3.1 | Commit fceaf2f; `selector` + `seat` (`storage: _qpCore`); Fehlerbehebung `resetCount` |
 | AP-3.3 | Labyrinth Storage | opus | ☐ | AP-2.doc | |
 | AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☐ | AP-3.3 | |
 | AP-3.5 | Leiterspiel Storage | sonnet | ☐ | AP-2.doc | |
@@ -1866,6 +1874,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-2.3 | Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver (L/S1/S2/B): **T1** ✓, **Race** zwei Geräte gleichzeitig Team Blau → genau eines gewinnt (Server [0]), dazu 3 parallele claim im Tab → einer gewinnt, **T2** belegt/Punkt ✓, **T3** Kick → S1 Meldung + Teamwahl, Schlüssel weg ✓, **T4** Reset → Server takenTeams [] resetCount 1, S1/S2 auf Code-Eingabe ✓, **T5** F5-Reconnect ✓, **T6** Node-Static-Server ohne PHP (gestoppt) ✓, **T7** Bestand 4AHM ✓, **T8** Löschen ✓; Board lädt; Konsole ohne JS-Fehler. Fund: `storage` muss der Kern sein, nicht der Wrapper (behoben vor Commit) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-2.rev | Review nur lesend; 101/101; Browser T1/T3/T4/T5 + Teamwahl Schiffeversenken | bestanden (0 kritisch) | Opus-Agent |
 | 2026-12-16 | AP-3.1 | `node --check quizpfad/js/quizpfad.js` ok; Inline-Skripte index 3/3, view 2/2, board 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2/Tafel=zweiter Tab): **T7** (VOR Sync mit altem Stand: VLDB angelegt+gestartet, S1 Team 1 gewählt) nach Sync: lädt unverändert, Reload S1 → direkt wieder Team 1 (erster Reload nach Sync verlor den Schlüssel, nicht reproduzierbar, siehe Übergabenotiz), L zeigt Spiel/Punkt; **T1** TMEF erstellt (Liste, Registry, Banner), S1 gibt Code im Selector ein → `view.html?code=TMEF`, „⏳ Warte auf den Spielstart…“, nach Start Teamwahl; **T2** Team 1 belegt (disabled) bei S2, L grüner Punkt + Kick-Button; **T3** ✕ → `takenTeams` [1], S1 zurück in Teamwahl, `qp_myteam_TMEF` weg; **T4** Reset: Server `takenTeams` [], S1 abgemeldet (Teamwahl; resetCount bleibt 1 – Bestandsfund, siehe Übergabenotiz); **T5** F5 → S1 wieder Team 1; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, `qp_gs_` gesetzt, Löschen ✓, nur Netzwerkfehler der Attrappe; **T8** F6JA löschen → Registry/Datei weg; Tafel `board.html`: lädt, Update Runde 7 nach Mutate (~18 s, SSE-Pufferung), keine JS-Fehler; `saveAnswer` (Plain-Save) erhält `takenTeams` | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-3.2 | `node --check quizpfad/js/quizpfad.js` ok; Inline-Skripte index 3/3, view 2/2, board 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=zweiter Tab, B=board.html), Vorher/Nachher Karten-HTML + Banner identisch: **T1** Spiel erstellt (Liste, Banner, URL `?code=`), S1 „ab1“ → Fehlertext, „h9nv“ → `view.html`, „⏳ Warte auf den Spielstart…“, nach Start Teamwahl live ✓; **Race** beide Geräte klicken Team 1 im selben Millisekunden-Takt → Server [0], ein Gewinner, Verlierer sieht „belegt“ ✓; **T2** Punkt + ✕ bei beiden Teams, „belegt“ bei Zweitgerät ✓; **T3** ✕ → Server [0], S1 Meldung + Teamwahl, Schlüssel weg, Team wieder frei ✓; **T4** Reset 1 (rc 1→2) und nach Neuladen der Lehrkraft-Seite Reset 2 (rc 2→3): Server `takenTeams` [], beide Schüler landen jedes Mal auf der Code-Eingabe (`view.html`), Schlüssel weg; Plain-Save der Lehrkraft lässt `resetCount` stehen ✓; Tafel lädt und wartet ✓; **T5** F5 → direkt wieder Team ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, `qp_gs_` gesetzt, Löschen entfernt Eintrag + Schlüssel ✓; **T7** Altstände VLDB (rc 1) und TMEF (ohne `resetCount`): Lehrkraft öffnet unverändert (Banner, Board), S1 mit gesetztem `qp_myteam_*` → direkt Team 1 ✓; **T8** Löschen → Registry/Datei weg ✓. Konsole ohne JS-Fehler | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
