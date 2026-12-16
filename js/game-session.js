@@ -32,7 +32,7 @@
  *   serialize / deserialize / sanitize (Hooks, Rückgabewert zählt)
  *   viewerFilter (false) · stripTakenTeams (true) · pollMs (1000) · sseRetryMs (10000)
  *   cacheLoads (false) · defaultTitle
- *   cacheLoads:true (Risiko-Quiz) = jeder GET (load, Poll) spiegelt den Stand roh nach
+ *   cacheLoads:true (Risiko-Quiz) = jeder Stand (load, Poll, SSE) wird roh gespiegelt nach
  *   localStorage. Dafür ist der Server maßgeblich: OK ohne meta (Spiel gelöscht) → null,
  *   der Cache gilt nur bei Netz-/HTTP-Fehler (load und Poll). Standard: GETs schreiben
  *   nicht, und load fällt auch bei OK ohne meta auf localStorage zurück.
