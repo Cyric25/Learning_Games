@@ -386,4 +386,101 @@ module.exports = {
     assert.deepStrictEqual(JSON.parse(env.localStorage.getItem('qp_gs_AB12')).takenTeams, [2]);
     assert.strictEqual(env.fetch.calls.length, 0, 'kein fetch offline');
   },
+  // ── AP-3.fix1 (Review Phase 3, M1): verspätete Stände von VOR dem eigenen claim ──
+  // Der Server zählt _rev bei jedem Speichern hoch. Ein Stand mit _rev kleiner als die
+  // Revision des eigenen erfolgreichen claim stammt von vorher (SSE-Puffer, alter Poll)
+  // und darf den Sitz nicht kosten.
+
+  'M1 (a): nach claim (rev N) → verspäteter Stand mit _rev < N ohne eigene Id → kein lost-seat': async () => {
+    const { env, seat } = setup();
+    const srv = fakeServer(GAME()); srv.attach(env);          // Server rev 1
+    const res = await seat.claim('AB12', 1);
+    assert.ok(res && res.meta);
+    assert.strictEqual(srv.state._rev, 2, 'claim erzeugt rev 2');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 1 })), 'started', 'alter Stand (rev 1) kostet den Sitz nicht');
+    assert.strictEqual(seat.team(), 1, 'eigenes Team bleibt');
+    assert.strictEqual(env.localStorage.getItem(KEY), '1', 'savedKey bleibt');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0, 1], _rev: 2 })), 'started');
+    assert.strictEqual(seat.team(), 1);
+  },
+
+  'M1 (b): Stand mit _rev >= N ohne eigene Id → lost-seat wie bisher (Kick durch Lehrkraft)': async () => {
+    const a = setup();
+    fakeServer(GAME()).attach(a.env);
+    await a.seat.claim('AB12', 1);                              // rev 2
+    assert.strictEqual(a.seat.check(GAME({ takenTeams: [0], _rev: 3 })), 'lost-seat', 'neuerer Stand (Kick)');
+    assert.strictEqual(a.env.localStorage.getItem(KEY), null);
+    assert.strictEqual(a.seat.team(), null);
+    const b = setup();
+    fakeServer(GAME()).attach(b.env);
+    await b.seat.claim('AB12', 1);                              // rev 2
+    assert.strictEqual(b.seat.check(GAME({ takenTeams: [0], _rev: 2 })), 'lost-seat', 'gleiche Revision ohne eigene Id');
+    assert.strictEqual(b.env.localStorage.getItem(KEY), null);
+  },
+
+  'M1 (b2): Kick per release (neuere _rev ohne eigene Id) nach verspätetem Altstand → lost-seat': async () => {
+    const srv = fakeServer(GAME());
+    const stu = setup(); const lk = setup({ guard: false });
+    srv.attach(stu.env); srv.attach(lk.env);
+    await stu.seat.claim('AB12', 1);                            // rev 2
+    assert.strictEqual(stu.seat.check(GAME({ takenTeams: [0], _rev: 1 })), 'started', 'Altstand ignoriert');
+    const kicked = await lk.seat.release('AB12', 1);            // rev 3
+    assert.ok(kicked);
+    assert.strictEqual(stu.seat.check(JSON.parse(JSON.stringify(srv.state))), 'lost-seat');
+    assert.strictEqual(stu.env.localStorage.getItem(KEY), null);
+  },
+
+  'M1 (c): Stand ohne _rev → Verhalten wie bisher (lost-seat)': async () => {
+    const { env, seat } = setup();
+    fakeServer(GAME()).attach(env);
+    await seat.claim('AB12', 1);
+    const gs = GAME({ takenTeams: [0] }); delete gs._rev;
+    assert.strictEqual(seat.check(gs), 'lost-seat');
+    assert.strictEqual(env.localStorage.getItem(KEY), null);
+  },
+
+  'M1 (d): reconnect (gespeicherter Platz, kein claim in dieser Sitzung) → Kick mit neuerer _rev bleibt lost-seat': async () => {
+    const { env, seat } = setup();
+    env.localStorage.setItem(KEY, '1');
+    seat.join('AB12');
+    const gs = GAME({ takenTeams: [0, 1], _rev: 3 });           // älterer Ladevorgang
+    assert.strictEqual(seat.check(gs), 'started');
+    assert.strictEqual(seat.reconnect('AB12', gs), 1);
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0, 1], _rev: 4 })), 'started');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 5 })), 'lost-seat', 'Kick nach reconnect');
+    assert.strictEqual(env.localStorage.getItem(KEY), null);
+    assert.strictEqual(seat.team(), null);
+  },
+
+  'M1 (d2): Rev-Grenze eines frueheren claim gilt nach join + reconnect nicht weiter': async () => {
+    const { env, seat } = setup();
+    const srv = fakeServer(GAME({ _rev: 9 })); srv.attach(env);
+    await seat.claim('AB12', 1);                                // Grenze rev 10
+    seat.join('AB12');                                          // neuer Beitritt (z. B. Code erneut eingegeben)
+    const gs = GAME({ takenTeams: [0, 1] }); delete gs._rev;    // Stand ohne _rev (z. B. localStorage)
+    assert.strictEqual(seat.reconnect('AB12', gs), 1);
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 4 })), 'lost-seat', 'alte Grenze 10 darf nicht mehr schuetzen');
+  },
+
+  'M1 (e): nach lost-seat und erneutem claim gilt die neue Rev-Grenze': async () => {
+    const { env, seat } = setup();
+    const srv = fakeServer(GAME()); srv.attach(env);
+    await seat.claim('AB12', 1);                                // rev 2
+    srv.state.takenTeams = [0]; srv.state._rev = 3;             // Lehrkraft kickt
+    assert.strictEqual(seat.check(JSON.parse(JSON.stringify(srv.state))), 'lost-seat');
+    const res = await seat.claim('AB12', 2);                    // rev 4
+    assert.ok(res && res.meta);
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 3 })), 'started', 'Stand rev 3 liegt vor dem neuen claim');
+    assert.strictEqual(seat.team(), 2);
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0], _rev: 4 })), 'lost-seat');
+  },
+
+  'M1 (f): verspäteter Altstand umgeht den Guard nicht (Reset → kicked)': async () => {
+    const { env, seat, log } = setup();
+    fakeServer(GAME({ resetCount: 0 })).attach(env);
+    await seat.claim('AB12', 1);                                // rev 2
+    assert.strictEqual(seat.check(GAME({ takenTeams: [0, 1], resetCount: 0, _rev: 2 })), 'started');
+    assert.strictEqual(seat.check(GAME({ takenTeams: [], resetCount: 1, _rev: 1 })), 'kicked', 'Guard laeuft zuerst, unabhaengig von _rev');
+    assert.strictEqual(log.kicks, 1);
+  },
 };
