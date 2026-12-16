@@ -323,6 +323,9 @@ async function _gsEnter(code) {
     // Schülergeräte werden per session-guard abgemeldet (→ Code-Eingabe),
     // takenTeams wird geleert (via mutate, da save() das Feld nicht sendet).
     if (state.phase && state.phase !== 'setup') {
+      if (!confirm('Spiel ' + code + ' ist beendet. Mit demselben Code neu einrichten?\n\nAlle Schülergeräte werden abgemeldet und müssen den Code neu eingeben.')) {
+        resetToSelector(); return;
+      }
       gameState = await resetGameToSetup(code) || gameState;
     }
     showScreen('setup-screen');
