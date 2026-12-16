@@ -1463,6 +1463,8 @@ kürzen); Datei-Map. Danach Merge, Push, ZIP.
 **Akzeptanzkriterien:**
 - [x] Doku und CLAUDE.md beschreiben den neuen Stand; Datei-Map aktuell.
 
+- [x] Orchestrator: Merge `sv-phase-3` → `main`, Push, ZIP.
+
 **Tests:**
 - entfällt; Links prüfen.
 
