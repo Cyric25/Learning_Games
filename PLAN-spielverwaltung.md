@@ -2095,7 +2095,7 @@ verwaister Hilfsfunktionen, die nur noch von den alten Kopien genutzt wurden.
 
 ### AP-6.rev: Unabhängiges Review Phase 6 (Gesamtabnahme)
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-6.1, AP-6.2
@@ -2355,7 +2355,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.doc | Doku Phase 5 | sonnet | ☑ | AP-5.fix1 | Commit ec62054; Merge/ZIP folgen durch Orchestrator |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☑ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☑ | AP-6.1 | Commit 02a8516; `session-guard.js` gelöscht, Tests 168/168, Integrationstest T1/T3/T4/T5 bestanden |
-| AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
+| AP-6.rev | Gesamtabnahme | opus | ◐ | AP-6.1, AP-6.2 | |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
 | AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
