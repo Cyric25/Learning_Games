@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.3 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.4 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -642,7 +642,7 @@ deutsche Kommentare.
 
 ### AP-1.4: Spielwähler-Baustein `gsCreateSelector`
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-1.3
@@ -673,14 +673,22 @@ TDD: Tests zuerst.
    „Spielwähler — JS-Logik" (Klassen und `onclick="window._gsEnter('CODE')"`).
 
 **Akzeptanzkriterien:**
-- [ ] Alle Kern-Tests grün (alte + neue).
-- [ ] Kein Spiel geändert.
-- [ ] Datei-Map ergänzt (`gsCreateSelector`).
+- [x] Alle Kern-Tests grün (alte + neue): 48/48.
+- [x] Kein Spiel geändert.
+- [x] Datei-Map ergänzt (`gsCreateSelector`).
 
 **Tests:**
 - `node tests/run-tests.js`; `node --check js/game-session.js`.
 
 **Übergabenotiz:**
+- Rote Tests: Commit 632ea1a (29 neue Tests ✗, 19 alte ✓). Implementierung: Commit 38684e7, Tests danach unverändert, 48/48 grün.
+- Neu in `js/game-session.js`: top-level `function gsCreateSelector(cfg)` (unterhalb von `gsCreateStorage`, diese unverändert); Kopfkommentar um Abschnitt „Spielwähler" ergänzt. Neue Testdatei `tests/game-session.selector.test.js` (29 Tests).
+- **API:** `show()` (Screen `game-selector`, „Lade Spiele…", Karten, Leertext), `create()` → Code (generateCode, setCode, `createSkeleton(code)` speichern, `history.replaceState(pageUrl(code))`, dann `onCreated(code, gs)`), `enter(code)` (setCode, load; fehlt → `alert('Spiel nicht gefunden.')` + `show()`; sonst replaceState + `onEnter(code, gs)`), `remove(code)` (`confirmDelete` → `deleteGame` → `show()`), `joinAsStudent()` (Fehlertext `Bitte 4-stelligen Code eingeben.`, sonst `location.href = viewUrl(CODE)`), `showCodeBanner()` (einmalig, danach nur `.code-val`), `resetToSelector()` (`onReset`, setCode(null), replaceState(pageUrl(null)), Banner entfernen, `show()`).
+- **Konfiguration:** Pflicht nur `storage` (sonst Error `gsCreateSelector: storage …`). Optional: `viewUrl` (Default `view.html?code=`), `pageUrl` (Default `index.html[?code=]`), `statusLabels` (Default playing/finished; Rest `⚙ Setup`), `createSkeleton`, `onCreated`, `onEnter`, `showScreen` (Default: globales `showScreen`, falls vorhanden), `confirmDelete` (Default `confirm('Spiel CODE wirklich löschen?')`), `onReset`, `defaultTitle` (Default `Spiel`), `dateOptions` (Default Tag/Monat/Jahr 2-stellig + Uhrzeit, `de-AT`; Just One nutzt heute ohne Jahr → dort `dateOptions` setzen), `bannerLinks` (Default ein Link `Link ↗` auf `viewUrl`; QuizPfad/Just One: `[{label:'Ansicht ↗',url:…},{label:'Tafel ↗',url:…}]`).
+- **Entscheidungen:** Der Baustein ruft `showCodeBanner()` NICHT selbst nach `create()`/`enter()` – das Spiel ruft es in `onCreated`/`onEnter` auf (wie heute; Just One nutzt stattdessen sein eigenes Inline-Banner und braucht ihn gar nicht). `window._gsEnter`/`_gsDelete` exportiert der Baustein nicht – das Spiel behält Function Declarations + `window.`-Export (Hoisting-Regel). Die Spielwähler-Vorbilder haben `onEnter`-Zweige (Spielstand wiederherstellen, `showScreen`, SSE) – gehören vollständig in das Spiel-`onEnter`. Der Zustand „gs.phase finished → showGameSelector" aus `_gsEnter` von QuizPfad gehört ebenfalls in `onEnter` (`selector.show()`). Code und Banner-Links werden nicht zusätzlich geklemmt (Codes stammen aus generateCode/Registry), Codes in Karten werden HTML-escaped (für gültige Codes identisches Markup).
+- **Attrappe (`tests/helpers/fake-env.js`) minimal erweitert:** Elemente haben `parentNode`; `appendChild` setzt es; `body.appendChild` registriert Elemente mit `id` für `getElementById`; `remove()` löst `parentNode` und meldet die id ab; `querySelector('.klasse')` findet Klassen im `innerHTML` (nur Lesen/Schreiben von `textContent`). Bestehende Tests unverändert grün.
+- Hinweis AP-1.5/Migration: `showCodeBanner` erkennt ein vorhandenes Banner über `parentNode` + `.code-val`; Spiele mit eigenem Banner-Markup (Labyrinth/Schiffeversenken) brauchen ggf. eine spätere Erweiterung (nicht Teil dieses APs). Browser-Check des Bausteins folgt mit AP-2.2 (Pilot), da noch keine Seite ihn einbindet.
+- Offene Punkte: keine. `.zip-baseline` und `create-zip.ps1` erscheinen im `git diff main` (aus AP-1.1, nicht aus diesem AP).
 
 ---
 
@@ -1656,7 +1664,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☑ | – | Commit 0a49752 |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☑ | AP-1.1 | Commit e146f1a |
 | AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
-| AP-1.4 | `gsCreateSelector` | sonnet | ◐ | AP-1.3 | |
+| AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☐ | AP-1.4 | |
 | AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
@@ -1698,6 +1706,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.1 | `node --check` (run-tests, fake-env, selftest) ok; `node tests/run-tests.js` 5/5 grün, Exit 0; absichtlich falscher Test → Exit 1 (danach gelöscht); `tools/sync-testserver.ps1` ausgeführt, `curl http://localhost:8080/spiele-test/spiele.html` → 200; `create-zip.ps1`-Diff zeigt `\tests\`/`\tools\`; Datei-Map ergänzt | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-1.2 | `node --check tests/game-session.storage.test.js` ok; `node tests/run-tests.js` → 14 neue Tests ✗ (`ENOENT: no such file or directory, open '…\js\game-session.js'`), 5 Selbsttests ✓, Summe „5 bestanden, 14 fehlgeschlagen", Exit-Code 1 (rot wie erwartet); Gegenprobe mit Wegwerf-Referenzimplementierung außerhalb des Repos 19/19 grün, 7 Mutationen je erkannt | bestanden (rot erwartet) | Opus-Agent |
 | 2026-12-16 | AP-1.3 | `node --check js/game-session.js` ok; `node tests/run-tests.js` → 19 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage-Tests + 5 Selbsttests; Tests unverändert); Grep: keine `.html`/`.js` außerhalb `tests/` bindet `game-session.js` ein; `tools/sync-testserver.ps1` ausgeführt, `curl` → `spiele-test/spiele.html` 200, `spiele-test/quizpfad/index.html` 200 | bestanden | Opus-Agent |
+| 2026-12-16 | AP-1.4 | `node --check js/game-session.js`, `tests/game-session.selector.test.js`, `tests/helpers/fake-env.js` ok; rot (Commit 632ea1a): 19 bestanden, 29 fehlgeschlagen; grün (38684e7): `node tests/run-tests.js` → 48 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 5 Selbsttests); Grep: keine Seite außerhalb `tests/` bindet `game-session.js` ein; `git diff --name-only main` nur `js/`, `tests/`, `tools/`, Plan (+ `.zip-baseline`/`create-zip.ps1` aus AP-1.1); Datei-Map ergänzt | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
