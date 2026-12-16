@@ -23,15 +23,18 @@ function showScreen(id) {
   document.getElementById(id)?.classList.add('active');
 }
 
-function getOrCreatePlayerId(gameCode) {
-  const key = 'in_playerId_' + gameCode;
-  let id = localStorage.getItem(key);
-  if (!id) {
-    id = 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 8);
-    localStorage.setItem(key, id);
+// Beitritt/Reconnect/Kick-Erkennung über den Kern (gsCreateRoster, Schlüssel
+// in_playerId_<CODE> wie bisher). Späteinsteiger:innen kommen ans Ende der
+// Master-Rotation (onJoin, im selben mutate wie der Beitritt).
+const roster = gsCreateRoster({
+  storage: _inCore,
+  idKey: c => 'in_playerId_' + c,
+  onJoin: (draft, id) => {
+    if (draft.phase === 'playing' && Array.isArray(draft.turnOrder)) {
+      draft.turnOrder.push(id);
+    }
   }
-  return id;
-}
+});
 
 function renderPlayerChips(containerId, players) {
   const el = document.getElementById(containerId);
@@ -68,7 +71,7 @@ async function enterCode(c) {
   // Viewer-Id VOR dem ersten load() setzen: falls dieses Gerät in eine
   // laufende Runde reconnected, muss schon die allererste Antwort gefiltert
   // sein – sonst stünden Geheimwort/Insider-Identität kurz im Speicher.
-  const storedId = localStorage.getItem('in_playerId_' + c);
+  const storedId = roster.saved(c);
   if (storedId) InStorage.setViewerId(storedId);
 
   const state = await InStorage.load(c);
@@ -80,13 +83,12 @@ async function enterCode(c) {
   remoteState = state;
   window.history.replaceState({}, '', 'view.html?code=' + c);
 
-  if (storedId && (state.players || []).some(p => p.id === storedId)) {
-    myPlayerId = storedId;
+  const rid = roster.reconnect(c, state); // Id (setViewerId) oder null → Schlüssel gelöscht, Viewer-Id weg
+  if (rid) {
+    myPlayerId = rid;
     enterWaitOrGame(state);
     startSubscription();
   } else {
-    InStorage.setViewerId(null);
-    if (storedId) localStorage.removeItem('in_playerId_' + c); // wurde entfernt, sauberer Neustart
     showScreen('screen-name');
   }
 }
@@ -99,17 +101,8 @@ async function submitName() {
   errEl.textContent = '';
   if (!name) { errEl.textContent = 'Bitte einen Namen eingeben.'; return; }
 
-  myPlayerId = getOrCreatePlayerId(code);
-  InStorage.setViewerId(myPlayerId);
-  const ns = await InStorage.mutate(draft => {
-    if (!Array.isArray(draft.players)) draft.players = [];
-    if (draft.players.some(p => p.id === myPlayerId)) return; // schon dabei (Re-Join)
-    draft.players.push({ id: myPlayerId, name, joinedAt: new Date().toISOString() });
-    // Späteinsteiger:innen kommen ans Ende der Master-Rotation
-    if (draft.phase === 'playing' && Array.isArray(draft.turnOrder)) {
-      draft.turnOrder.push(myPlayerId);
-    }
-  });
+  myPlayerId = roster.playerId(code);
+  const ns = await roster.join(code, name); // setViewerId vor dem Laden, mutate: players += {id,name,joinedAt}
 
   if (!ns) {
     errEl.textContent = 'Beitritt fehlgeschlagen. Bitte erneut versuchen.';
@@ -138,7 +131,7 @@ function startSubscription() {
 }
 
 function onRemoteUpdate(state) {
-  if (myPlayerId && Array.isArray(state.players) && !state.players.some(p => p.id === myPlayerId)) {
+  if (myPlayerId && roster.isKicked(state)) {
     handleKicked();
     return;
   }
@@ -155,9 +148,8 @@ function onRemoteUpdate(state) {
 
 function handleKicked() {
   if (sub) { sub.unsubscribe(); sub = null; }
-  localStorage.removeItem('in_playerId_' + code);
+  roster.forget(code); // Schlüssel löschen, Viewer-Id weg
   myPlayerId = null;
-  InStorage.setViewerId(null);
   showScreen('screen-kicked');
   setTimeout(() => { showScreen('screen-name'); }, 2000);
 }
