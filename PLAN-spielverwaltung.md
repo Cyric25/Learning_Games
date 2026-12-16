@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.fix1 blockiert)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.fix1 in Arbeit)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1390,7 +1390,7 @@ Statisch: 101/101, `node --check` aller fünf geänderten JS ok, Inline-Skripte 
 
 ### AP-3.fix1: Korrekturen aus Review Phase 3
 
-**Status:** ✗ blockiert
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-3.rev
@@ -1408,6 +1408,7 @@ Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTe
 
 **Vorgehen:**
 1. TDD für M1: neue Tests in `tests/game-session.teamseat.test.js` (bestehende Tests nicht ändern): (a) nach erfolgreichem `claim` (Antwort mit `_rev: N`) liefert `check` für einen Stand mit `_rev < N`, der die eigene Id nicht in `takenTeams` hat, NICHT `'lost-seat'` (sondern den Zustand ohne Seat-Verlust, z. B. `'started'`); (b) ein Stand mit `_rev >= N` ohne eigene Id → `'lost-seat'` wie bisher; (c) Stand ohne `_rev` → Verhalten wie bisher (`'lost-seat'`); (d) `reconnect` setzt die Rev-Grenze nicht falsch (ein gespeicherter Platz aus einem älteren Laden wird weiter korrekt erkannt). Rot bestätigen, rot committen.
+   *Hinweis (Orchestrator-Entscheidung 2026-12-16):* Zwei bestehende Tests („check: eigenes Team aus takenTeams entfernt (Kick) → lost-seat …“ und „ohne guard-Option: … lost-seat bleibt wirksam“) nutzten als Kick-Stand `GAME({ takenTeams: [0] })` mit Fixture-`_rev 1` – nach dem neuen Vertrag ein veralteter Stand. In genau diesen zwei Aufrufen (Erwartung `'lost-seat'`) ist der Kick-Stand jetzt `GAME({ takenTeams: [0], _rev: 3 })`; sonst keine bestehenden Tests geändert.
 2. Implementieren: `claim` merkt sich die `_rev` des erfolgreichen Mutate-Ergebnisses je Code; `check` ignoriert für die Seat-Prüfung Stände mit `_rev` kleiner als diese Grenze; `forget`/`join` eines anderen Codes setzt die Grenze zurück. Guard-Abschnitt (`sgCreateGuard`/`sgMarkReset`) bleibt byte-gleich zu `js/session-guard.js`. Optional: `subscribe` verwirft Stände mit `_rev` kleiner als den zuletzt gelieferten (nur mit eigenem Test, Standard-Verhalten für Stände ohne `_rev` unverändert).
 3. G1: Selector in QuizPfad und Schiffeversenken mit dem Kern-Objekt statt Wrapper.
 4. G3: Labyrinth-Rückfall in `resetGameToSetup` mit `_labCore.save(cur, {code, withTakenTeams: true})` (bzw. Wrapper-Äquivalent).
@@ -1428,7 +1429,8 @@ Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTe
 - **Status ✗ (blockiert, Regel 9) – Widerspruch zwischen Spezifikation (Vorgehen 1a) und zwei bestehenden Tests.** Rot-Commit 7d471f5 (8 neue Tests in `tests/game-session.teamseat.test.js`, 3 rot: M1 (a), (b2), (e); 5 sichern bestehendes Verhalten: Kick mit neuerer `_rev`, Stand ohne `_rev`, `reconnect` + Kick, Grenze nach `join` zurückgesetzt, Guard läuft vor der Rev-Prüfung). Suite jetzt: 106 bestanden, 3 fehlgeschlagen (die 3 neuen roten). `js/game-session.js` **unverändert** (Implementierung zurückgenommen), G1–G4 **nicht** begonnen (STOPP).
 - **Ursache:** Die Testhilfe `GAME()` in `tests/game-session.teamseat.test.js` setzt standardmäßig `_rev: 1`; `fakeServer(GAME())` antwortet auf den `claim` mit `rev: 2`. Zwei bestehende Tests prüfen danach mit `GAME({ takenTeams: [0] })` (also `_rev: 1`, eigene Id fehlt) und erwarten `'lost-seat'`: „check: eigenes Team aus takenTeams entfernt (Kick) → lost-seat …" (Zeile ~243) und „ohne guard-Option: check immer started …, lost-seat bleibt wirksam" (Zeile ~314). Genau dieser Fall – Stand mit `_rev 1 < N = 2` ohne eigene Id nach erfolgreichem `claim` – soll laut Vorgehen 1a NICHT `'lost-seat'` liefern. Die Eingabefolge ist identisch (im zweiten Test unterscheidet nur die fehlende Guard-Option), es gibt keine Regel, die beide Erwartungen erfüllt. Auch Varianten wurden verworfen: Grenze = `_baseRev` des Claims statt Antwort-`rev` erfüllt die alten Tests, wirkt aber im Realfall nicht (der verspätete Stand ist fast immer genau der Basisstand, z. B. der Start-Stand im SSE-Puffer); Grenze nur bis zum ersten Stand mit eigener Id scheitert am zweiten Test (dort wird vorher kein solcher Stand gesehen).
 - **Inhaltliche Einschätzung:** Die `_rev: 1` der beiden alten Tests ist zufällige Fixture (vor dem Rev-Konzept geschrieben, Absicht „Kick → lost-seat"). Nach dem neuen Vertrag ist ein Stand mit `_rev 1` nach einem Claim mit `rev 2` per Definition veraltet. **Vorschlag (Freigabe durch Orchestrator/Betreiber nötig):** in genau diesen zwei Aufrufen den Kick-Stand realistisch machen, `GAME({ takenTeams: [0] })` → `GAME({ takenTeams: [0], _rev: 3 })` (Absicht bleibt, Test wird nicht schwächer). Gegenprobe außerhalb des Repos (Testkopie per `TEST_DIR`, nur diese zwei Stellen geändert, mit der Implementierung unten): **109 bestanden, 0 fehlgeschlagen**. Alternative ohne Teständerung: Schutz im Storage statt im Sitz (`subscribe` verwirft Stände mit `_rev` < zuletzt bekannter, auch durch `mutate` gesetzter Revision) – dann bleiben die roten Tests (a)/(b2)/(e) rot, weil sie `check` direkt prüfen, und DELETE + Neuanlage desselben Codes setzt `_rev` auf dem Server auf 0 zurück (`api.php` `$storedRev = 0`), was eine laufende Subscription blockieren würde; daher nicht empfohlen.
-- **Fertige Implementierung (nicht committet), Patch:** `C:\tmp\ap3fix1-m1-impl.patch` (~15 Zeilen in `gsCreateTeamSeat`, Guard-Abschnitt unberührt): `seatRev` = `_rev` des Stands, der den eigenen Platz belegt (gesetzt in `claim` aus dem Mutate-Ergebnis, in `reconnect` aus dem übergebenen Stand; nur Zahlen > 0); `check` gibt bei fehlender eigener Id `'started'` zurück, wenn `seatRev` und `gs._rev` Zahlen sind und `gs._rev < seatRev`; sonst `'lost-seat'` wie bisher. `join`, `forget` (also auch `lost-seat`) und gescheitertes `reconnect` setzen `seatRev = null`. Stände ohne `_rev` und Offline-Stände (kein Server-`_rev`) verhalten sich unverändert; Kick (`release`) und Reset erzeugen auf dem Server eine höhere `_rev` bzw. greifen über den Guard.
+- **Orchestrator-Entscheidung 2026-12-16: Testvorgabe realistisch gemacht, Absicht Kick → lost-seat bleibt.** Vorschlag oben freigegeben: in den zwei genannten Aufrufen `GAME({ takenTeams: [0], _rev: 3 })`; Status ✗ → ◐, Arbeit fortgesetzt (Fortsetzung siehe unten).
+- **Fertige Implementierung (damals nicht committet), Patch:** `C:\tmp\ap3fix1-m1-impl.patch` (~15 Zeilen in `gsCreateTeamSeat`, Guard-Abschnitt unberührt): `seatRev` = `_rev` des Stands, der den eigenen Platz belegt (gesetzt in `claim` aus dem Mutate-Ergebnis, in `reconnect` aus dem übergebenen Stand; nur Zahlen > 0); `check` gibt bei fehlender eigener Id `'started'` zurück, wenn `seatRev` und `gs._rev` Zahlen sind und `gs._rev < seatRev`; sonst `'lost-seat'` wie bisher. `join`, `forget` (also auch `lost-seat`) und gescheitertes `reconnect` setzen `seatRev = null`. Stände ohne `_rev` und Offline-Stände (kein Server-`_rev`) verhalten sich unverändert; Kick (`release`) und Reset erzeugen auf dem Server eine höhere `_rev` bzw. greifen über den Guard.
 - **Optionaler `subscribe`-Rev-Dedup:** bewusst weggelassen – `api.php` setzt `_rev` beim Löschen + Neuanlegen desselben Codes zurück (neue Datei → `rev 1`), und lokale Stände (localStorage-Poll offline, Plain-Saves) tragen teils veraltete `_rev`; ein Dedup könnte echte Stände verwerfen.
 - **Für die Fortsetzung (AP-3.fix1 erneut bzw. AP-3.fix2):** nach Freigabe die zwei Fixture-Stellen ändern, Patch anwenden, dann G1–G4 und Browser-Nachweise wie im AP. Datei-Map nicht geändert (keine Produktivdatei geändert).
 
@@ -1939,7 +1941,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☑ | AP-3.5 | Commit 9e6b646; `selector` (`storage: _lsCore`, `bannerId:'ls-code-banner'`) + `seat` (`exclusive:false`, `savedKey:null`) |
 | AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☑ | AP-3.6 | Commit b0a5f3e; `seat` exklusiv (`ls_myteam_<CODE>`), Kick + Verbindungspunkt, Reset/Start mit `withTakenTeams` |
 | AP-3.rev | Review Phase 3 | opus | ☑ | AP-3.1–3.7 | 0 kritisch, M1 + G1–G7 → AP-3.fix1 |
-| AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ✗ | AP-3.rev | rot: 7d471f5; blockiert – M1-Spezifikation (1a) widerspricht 2 bestehenden Tests (Fixture `_rev:1`), Freigabe nötig |
+| AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ◐ | AP-3.rev | rot: 7d471f5; Freigabe Fixture `_rev:3` durch Orchestrator |
 | AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.fix1 | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
