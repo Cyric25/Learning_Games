@@ -326,6 +326,7 @@
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
 <script src="js/shared.js"></script>
+<script src="../js/session-guard.js"></script>
 <script>
 // ── Kompatibilität ──────────────────────────────────────────────
 if (typeof GameModel !== 'undefined') {
@@ -397,13 +398,33 @@ async function init() {
 }
 let offlinePollInterval = null;
 let endScreenShown = false;
+// Reset-Erkennung: Hat dieses Gerät das Spiel schon laufend gesehen und die
+// Lehrkraft setzt zurück (status → setup bzw. neue resetCount), müssen alle
+// Spieler zurück zur Code-Eingabe — sonst bleiben Teams gewählt, die es im
+// neuen Spiel gar nicht gibt. Die Tafel (?tafel=1) wartet stattdessen.
+// Regel zentral in ../js/session-guard.js (gilt für alle Team-Spiele).
+const isTafel = new URLSearchParams(window.location.search).get('tafel') === '1';
+const sessionGuard = sgCreateGuard({
+  isStarted: gs => gs.status !== 'setup',
+  loginUrl: 'index.html',
+  exempt: isTafel,
+  onKick: () => {
+    myTeamId = null;
+    if (sseSubscription) { sseSubscription.unsubscribe(); sseSubscription = null; }
+    if (offlinePollInterval) { clearInterval(offlinePollInterval); offlinePollInterval = null; }
+  },
+  showMessage: msg => showNoGame(msg),
+});
 
 // ── SSE-Callback ────────────────────────────────────────────────
 function onGameStateUpdate(gs) {
   try {
     document.getElementById('poll-dot').classList.remove('err');
 
+    if (sessionGuard.isKicked()) return;
     if (!gs?.meta) { myTeamId = null; showNoGame('Warte auf Spielstart…'); return; }
+    const guardState = sessionGuard.check(gs);
+    if (guardState === 'kicked') return;
     if (gs.status === 'finished') {
       if (endScreenShown) return; // idempotent: kein DOM-Rebuild pro Tick
       endScreenShown = true;
@@ -424,14 +445,11 @@ function onGameStateUpdate(gs) {
     viewData = gs;
     viewData.categories = questionsCache?.categories || [];
 
-    if (gs.status === 'setup') {
-      if (myTeamId === null) {
-        showTeamSelect(gs);
-      } else {
-        const name = myTeamId === 'spectator' ? 'Zuschauer'
-          : gs.teams?.find(t => t.id === myTeamId)?.name || 'Team';
-        showNoGame(`✓ ${name} – Warte auf Spielstart…`);
-      }
+    // Beitreten erst nach Spielstart: vorher stehen die Teams noch nicht fest
+    if (guardState === 'waiting') {
+      if (!isTafel) myTeamId = null;
+      showNoGame(SG_WAIT_TEXT);
+      setStatus('Live · ' + new Date().toLocaleTimeString('de-AT'));
       return;
     }
 

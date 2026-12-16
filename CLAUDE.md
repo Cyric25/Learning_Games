@@ -33,6 +33,7 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
+    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — alle Team-Spiele
   lib/
     katex/                      ← KaTeX lokal, zentral (JS + CSS + Fonts; früher memory/lib/katex)
   data/
@@ -1282,6 +1283,27 @@ das kurze Style-Snippet im `<head>` bleibt:
 
 Umgestellt: Risiko-Quiz (Referenz), QuizPfad, Leiterspiel, Schiffeversenken,
 Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
+
+---
+
+### Beitritt erst nach Spielstart + Reset (verbindlich, `js/session-guard.js`)
+
+Gilt für alle Spiele mit **festen Teams** auf Schülergeräten (Risiko-Quiz,
+QuizPfad, Leiterspiel, Schiffeversenken, Labyrinth):
+- Im Setup zeigt das Schülergerät nur „⏳ Warte auf den Spielstart…"
+  (`SG_WAIT_TEXT`); die **Teamwahl erscheint erst nach dem Start** — sonst
+  werden Teams gewählt, die im Spiel nicht vorkommen. Gespeicherte Teamwahl
+  (Auto-Reconnect) greift vor dem Start nicht.
+- **Reset durch die Lehrkraft** → jede Reset-Funktion ruft vor dem Speichern
+  `sgMarkReset(state)` (erhöht `resetCount`, leert `takenTeams`). Jedes
+  Schülergerät, das das Spiel schon laufend gesehen hat, wird abgemeldet und
+  landet auf der Code-Eingabe; Tafel-/Board-Ansichten warten nur.
+- Schülerseite: `const guard = sgCreateGuard({isStarted, loginUrl, …})`, in
+  jedem State-Update **zuerst** `guard.check(state)` (`'kicked'|'waiting'|'started'`),
+  vor der `takenTeams`-Kick-Prüfung. Anleitung im Kopfkommentar der Datei.
+- Nicht betroffen: Just One / Insider / Hochstapler (offenes Roster — Beitritt
+  in der Lobby ist dort Voraussetzung für den Start) und Codenames (feste
+  Farben Rot/Blau).
 
 ---
 

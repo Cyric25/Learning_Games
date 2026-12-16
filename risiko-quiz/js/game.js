@@ -1664,6 +1664,9 @@ function replayGame() {
   gameData.status = 'setup';
   gameData.currentTeamIndex = 0;
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
+  // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
+  sgMarkReset(gameData);
+  gameData.liveQuestion = null;
   document.getElementById('end-screen').classList.remove('open');
   autosave();
   showSlotScreen();
@@ -1720,6 +1723,9 @@ function resetGame() {
   gameData.status = 'setup';
   gameData.currentTeamIndex = 0;
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
+  // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
+  sgMarkReset(gameData);
+  gameData.liveQuestion = null;
   autosave();
   closeMenu();
   showSlotScreen();
