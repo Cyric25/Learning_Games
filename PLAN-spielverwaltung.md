@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.doc erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-4.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1478,7 +1478,7 @@ kürzen); Datei-Map. Danach Merge, Push, ZIP.
 
 ### AP-4.1: Roster-Baustein `gsCreateRoster`
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-3.doc
@@ -1501,12 +1501,36 @@ derselben Id erzeugt keinen zweiten Eintrag; `kick` entfernt aus `players` und
 **Hinweis aus AP-3.fix1:** `isKicked` des Rosters hat dieselbe Schwachstelle wie M1 (verspätet zugestellter Altstand ohne eigene Id wirkt wie Kick). Dieselbe Rev-Grenze einbauen: `_rev` aus dem `join`-Ergebnis merken, Stände mit kleinerer `_rev` lösen keinen Kick aus; eigene Tests (TDD). Der Viewer-Filter in `api.php` lässt `_rev` im Stand.
 
 **Akzeptanzkriterien:**
-- [ ] Kern-Tests grün; Datei-Map ergänzt.
+- [x] Kern-Tests grün (141/141; 109 bisherige + 32 neue); Datei-Map ergänzt.
+- [x] Rev-Grenze für `isKicked` mit eigenen Tests (Hinweis AP-3.fix1); `api.php`-Viewer-Filter lässt `_rev` im Stand (geprüft: `filterJoState`/`filterInsiderState`/`filterHsState` entfernen nur `secretWord`/`insiderId` bzw. reduzieren `impostorIds`).
+- [x] Guard-Abschnitt byte-gleich zu `js/session-guard.js`; keine Spielseite geändert.
 
 **Tests:**
 - `node tests/run-tests.js`.
 
 **Übergabenotiz:**
+- **Commits:** Rot ca32b06 (`tests/game-session.roster.test.js`, 32 neue Tests: 109 bestanden, 32 fehlgeschlagen). Grün 77516f6 (`gsCreateRoster` am Ende von `js/game-session.js`, Kopfkommentar nachgezogen): 141 bestanden, 0 fehlgeschlagen. Im Grün-Commit eine Zeile der neuen Testdatei angepasst: Der Vergleich der onKick-Beobachtung lief über Arrays aus dem vm-Kontext (anderer Realm → `deepStrictEqual` scheitert am Prototyp). Jetzt `plain(seen)` wie in den übrigen Kern-Tests. Erwartung und Vertrag unverändert. Bestehende Testdateien unverändert. Mutationsprobe: Rev-Prüfung in `isKicked` entfernt → 3 Roster-Tests rot.
+- **API `gsCreateRoster(cfg)`** (Function Declaration, global):
+  - Pflicht: `storage` (Objekt mit `mutate(fn,{code})`, also das **Kern-Objekt** aus `gsCreateStorage`, nicht der Spiel-Wrapper mit `mutate(fn,tries)`; sonst Error `gsCreateRoster: storage …`), `idKey` (Funktion `code => Schlüssel`, sonst Error `gsCreateRoster: idKey …`). `setViewerId` wird genutzt, wenn vorhanden.
+  - Optional: `turnOrder` (Standard `true`; `false` → `kick` fasst `turnOrder`/`currentTurnIdx` nicht an), `onJoin(draft, id, name)` (nur beim Neueintrag, im selben mutate), `onKick(draft, id)` (nach dem Entfernen aus players/turnOrder, im selben mutate).
+  - `playerId(code)` → String. Vorhandene Id unter `idKey(CODE)` oder neue im heutigen Format `'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 8)` (wird gespeichert). Code wird zu Großbuchstaben normalisiert.
+  - `saved(code)` → Id oder `null` (legt nichts an; für `setViewerId` vor dem ersten `load` in `enterCode`).
+  - `join(code, name)` → `Promise<Stand|null>`. Ruft `setViewerId(Id)` VOR dem Laden. mutate: `players` anlegen, falls kein Array; Id schon da → unverändert speichern (Re-Join, wie heute: kein Abbruch, also ein POST); sonst `push({id, name, joinedAt: ISO})` + `onJoin`. Erfolg → `me()` = Id, Rev-Grenze = `_rev` des Ergebnisses. `null` bei fehlendem Spiel, HTTP-/Netzfehler, zu vielen Konflikten (Viewer-Id bleibt gesetzt, wie heute). Der Name wird nicht verändert: `trim().slice(0,30)` macht das Spiel vorher, die Klemmung der `sanitize`-Hook.
+  - `kick(code, playerId)` → `Promise<Stand|null>`. mutate: `players -= id`; bei `turnOrder`: `turnOrder = (turnOrder||[]).filter(…)` (legt wie heute `[]` an) und `currentTurnIdx >= turnOrder.length → 0`; dann `onKick`.
+  - `reconnect(code, gs)` → Id oder `null`. Gespeicherte Id in `gs.players` → `me()`, `setViewerId(Id)`, Rev-Grenze = `gs._rev`. Sonst (auch ohne `players`-Array) `setViewerId(null)`, Schlüssel löschen (wie `enterCode`), `null`.
+  - `isKicked(gs, id?)` → bool. `id` Standard = `me()`. Keine Id, kein Stand oder kein `players`-Array → `false`. Id in players → `false`. Für die EIGENE Id: Stand mit Zahl-`_rev` < Rev-Grenze → `false` (verspäteter Altstand). Sonst `true`. Keine Seiteneffekte (anders als `seat.check`): Das Spiel ruft danach selbst `forget` + UI.
+  - `forget(code)` → Schlüssel löschen, `me()` = null, Grenze weg, `setViewerId(null)` (= Kern von `handleKicked`). `me()` → eigene Id oder null. `join`/`reconnect` mit anderem Code setzen `me()` und Grenze zurück.
+- **Optionen je Spiel (AP-4.2–4.4):**
+  - Just One: `gsCreateRoster({ storage: _joCore, idKey: c => 'jo_playerId_' + c, onKick: (d, id) => { if (d.currentRound) { if (d.currentRound.guesserId === id) d.currentRound = null; else { delete d.currentRound.clues[id]; d.currentRound.struckIds = (d.currentRound.struckIds || []).filter(x => x !== id); } } } })` (Rest aus `kickPlayer` in `just-one/js/game.js`).
+  - Insider: `idKey: c => 'in_playerId_' + c`, `onJoin: (d, id) => { if (d.phase === 'playing' && Array.isArray(d.turnOrder)) d.turnOrder.push(id); }`, `onKick` = currentRound-Teil aus `kickPlayer` (master/insider → Runde null, sonst votes/runoffIds).
+  - Hochstapler: `idKey: c => 'hs_playerId_' + c`, **`turnOrder: false`** (heute kein turnOrder-Feld, kickPlayer legt keins an), `onKick` = currentRound-Teil (impostorIds/speakOrder/votes/runoffIds).
+- **Hinweise für AP-4.2–4.4:**
+  - Ablauf Schülergerät: `enterCode`: `const sid = roster.saved(c); if (sid) core.setViewerId(sid);` → `load` → `roster.reconnect(c, state)` (Id oder null → Namensscreen). `submitName`: `myPlayerId = roster.playerId(code)` ist nicht mehr nötig, `roster.join(code, name)` liefert den Stand und `roster.me()`. `onRemoteUpdate`: `if (roster.isKicked(state)) { handleKicked(); return; }`, in `handleKicked` `roster.forget(code)` statt der drei Zeilen `removeItem`/`myPlayerId = null`/`setViewerId(null)`. Lehrkraft: `kickPlayer(id)` → `roster.kick(code, id)` und danach wie heute `gameState = ns; onGameStateUpdate(ns)` bzw. Rendern.
+  - Die Lehrkraft-Instanz ruft nie `join`/`reconnect`, daher bleibt die Viewer-Id dort ungesetzt (ungefilterter Stand, wie heute).
+  - Der Rev-Schutz greift nur, wenn `sanitize`/`deserialize` `_rev` im Stand lassen (`_sanitizeState` tut das).
+  - Bei Kern-Änderungen (dieses AP ändert den Kern): `game-session.js?v=` auf allen Einbindungsseiten erhöhen (Regel aus AP-3.fix1 G2). Bisher eingebundene Seiten (QuizPfad, Labyrinth, Leiterspiel, Schiffeversenken) nutzen `gsCreateRoster` nicht. Ein Cache-Bust dort ist daher nicht zwingend. Die Roster-Seiten bekommen bei ihrer Einbindung gleich einen neuen `?v=` (z. B. `?v=3`).
+  - Grenzfall (wie beim Team-Sitz): Löschen + Neuanlegen desselben Codes setzt `_rev` auf dem Server zurück; bis die neue `_rev` die Grenze erreicht, gilt ein Stand ohne eigene Id nicht als Kick. In der Praxis selten (Code-Kollision), nur vermerkt.
+- Kein Browser-Test (Kern-AP, keine Seite geändert); `api.php` unverändert.
 
 ---
 
@@ -1962,7 +1986,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.rev | Review Phase 3 | opus | ☑ | AP-3.1–3.7 | 0 kritisch, M1 + G1–G7 → AP-3.fix1 |
 | AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ☑ | AP-3.rev | Commits 8351d4e (M1, rot: 7d471f5), ba6078f (G1–G4); Plan 1a38da1, fc3ecb0; Fixture-Korrektur `_rev:3` freigegeben |
 | AP-3.doc | Doku Phase 3 | sonnet | ☑ | AP-3.fix1 | Commit 085a804 |
-| AP-4.1 | `gsCreateRoster` | opus | ◐ | AP-3.doc | |
+| AP-4.1 | `gsCreateRoster` | opus | ☑ | AP-3.doc | Rot ca32b06, grün 77516f6 |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
 | AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
 | AP-4.4 | Hochstapler auf Kern | sonnet | ☐ | AP-4.3 | |
@@ -2007,6 +2031,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-3.fix1 | `node --check` teamseat-Test ok; rot (7d471f5): 106 bestanden, 3 fehlgeschlagen (M1 a, b2, e); mit Implementierung (Patch `C:\tmp\ap3fix1-m1-impl.patch`) 107/2 – zwei BESTEHENDE Tests (Kick-Stand `GAME({takenTeams:[0]})` mit Fixture-`_rev 1`) widersprechen Vorgehen 1a; Gegenprobe mit diesen zwei Stellen auf `_rev: 3` (Testkopie außerhalb des Repos) 109/0. Implementierung zurückgenommen, G1–G4 und Browser nicht durchgeführt | blockiert (✗) | Opus-Agent |
 | 2026-12-16 | AP-3.fix1 (Abschluss) | Nach Freigabe: `node --check` game-session.js, quizpfad.js, labyrinth.js, leiterspiel.js ok; Inline-Skripte aller 11 geänderten HTML parsen (QuizPfad 3/3, 2/2, 2/2; Labyrinth 2/2, 0/0, 1/1; Leiterspiel 2/2, 2/2; Schiffeversenken 3/3, 2/2, 2/2); grün (8351d4e) `node tests/run-tests.js` 109/109; Guard byte-gleich. Testserver nach Sync (L=localhost, S1=127.0.0.1, JS-Cache per `fetch(…,{cache:'reload'})` + neue `?v=`): **M1 Leiterspiel** JT5E: Schülerseite neu geladen, nach ~2 s Gruppe 1 gewählt, 72 s beobachtet → `ls_myteam_JT5E`=0 durchgehend, Server `takenTeams` [0], Warte-Screen; gezielter Aufruf `seat.check` mit Altstand (`_rev` 2 < 3, ohne eigene Id) → `started`, Sitz bleibt; **G4** Startreihe gewürfelt, „Spiel starten“ → `takenTeams` [] → [0], Punkt + ✕ nach < 1 s (vorher erst mit SSE-Stand); **T5** F5 → direkt `screen-game`, Team 0; **T3** ✕ → Server [] (rev 5), S1 nach 16 s Meldung → Teamwahl, Schlüssel weg; **T4** `confirmQuit` → Server setup, [] , rc 1; S1 → `view.html` ohne Code, Schlüssel weg. **M1 QuizPfad** YGUY: neu geladen, sofort Team 1 gewählt, 64 s beobachtet → `qp_myteam_YGUY`=0, `screen-game` durchgehend; L Punkt + ✕; **T5** F5 → direkt Team; **T3** ✕ → Server [] , S1 nach 18 s Teamwahl, Schlüssel weg; **T4** Reset (`startGame` auf laufendem Spiel) → Server [] , rc 2; S1 → `view.html` Code-Eingabe. **G1** QuizPfad + Schiffeversenken (Live-Skript mit Kern-Objekt geprüft): Spiel erstellen, in Liste, `_gsEnter` (Screen, Banner, `?code=`), Löschen → Liste/Registry/localStorage ohne Eintrag. **Labyrinth** Y47Y: Reset (`resetGameToSetup`) leert `takenTeams` [0,1] → [] (rc 1); **G3** gezielt mit `GameSync.mutate`→`null`: Rückfall-Save → Server `takenTeams` [] , phase setup, rc 2. Testspiele JT5E, YGUY, Y47Y, DARU, CLUR gelöscht, Schlüssel entfernt. Konsole: keine JS-Fehler (nur 409-CAS) | bestanden | Opus-Agent |
 | 2026-12-16 | AP-3.doc | Doku-AP; `node tests/run-tests.js` 109/109; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-4.1 | TDD: rot ca32b06 (109 ✓ / 32 ✗), grün 77516f6: `node --check js/game-session.js` ok, `node tests/run-tests.js` 141/141; Guard-Abschnitt byte-gleich zu `js/session-guard.js`; Mutationsprobe Rev-Grenze (3 Tests rot); `api.php`-Filter lassen `_rev` stehen (Quelltext geprüft) | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
