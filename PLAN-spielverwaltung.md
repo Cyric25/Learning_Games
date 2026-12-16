@@ -1019,7 +1019,7 @@ Guard-Aufbau (`sgCreateGuard` ~Z. 452) in `schiffeversenken/view.html` sowie
 
 ### AP-2.rev: Unabhängiges Review Phase 2
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-2.1 … AP-2.3
@@ -1032,12 +1032,17 @@ leert `takenTeams` auf dem Server, keine geänderten localStorage-Schlüssel.
 Nur lesend; Befunde mit Schweregrad, Datei, Fundstelle.
 
 **Akzeptanzkriterien:**
-- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+- [x] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
 
 **Tests:**
 - entfällt.
 
 **Übergabenotiz:**
+- Review durch frischen Opus-Agenten (nur lesend, HEAD 3aff8f7, `git status` danach leer); eingetragen vom Orchestrator. `node tests/run-tests.js` 101/101; Inline-Skripte index 3/3, view 2/2, board 2/2, solo 1/1 parsen.
+- AP-2.1, AP-2.2, AP-2.3: Akzeptanzkriterien erfüllt (Zeilenvergleich `git diff main -- schiffeversenken/` + alter `BsStorage`). Schnelle Client-Sync unverändert, `solo.html` unberührt, Schlüssel `bs_gs_`/`bs_myteam_` unverändert. Scope: gegen Merge-Basis nur Plan + 4 Schiffeversenken-Dateien.
+- Browser-Stichproben (L localhost, S1 127.0.0.1, Spiel RCVK, danach gelöscht): T1, Teamwahl, T5, T3, T4 bestanden; keine JS-Fehler.
+- **Kritisch:** keine. **Mittel:** keine.
+- **Gering:** G1 `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt (`mutate(fn,{code})`), nicht den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still fehl (HTTP 400) → Hinweis in AP-3.2/3.4/3.6/3.7/5.3/5.4 und Doku. G2 `schiffeversenken/index.html:510–514` (Fehler schon vor der Migration): Reset leert `takenTeams` per `mutate`, danach Plain-`save` – ein `claim` dazwischen bliebe stehen; außerhalb des Scopes, später ggf. `save(gs,{withTakenTeams:true})`. G3 unsichtbare Verhaltensdeltas: belegtes Team → kein überflüssiger POST mehr; Offline-`mutate` schreibt unter dem übergebenen Code; Sortierung `updatedAt||createdAt`; `reconnect` löscht den Schlüssel auch bei unbekannter Team-Id; `deleteGame` schreibt den Code groß → in AP-2.doc erwähnen. G4 Datei-Map veraltet (`createSessionGuard`, „noch von keiner Seite eingebunden") → AP-2.doc. G5 `.zip-baseline` nur durch `main` bewegt, Merge konfliktfrei.
 
 ---
 
@@ -1116,6 +1121,8 @@ Wie AP-2.2 + AP-2.3 für QuizPfad: Spielwähler in `quizpfad/js/quizpfad.js`
 
 **Hinweis aus AP-1.rev:** `seat.claim` → `false` ohne Stand: selbst `load()` (G3); `reconnect` akzeptiert Altstände ohne `takenTeams`, QuizPfad verwarf sie bisher – vermerken (G4); QuizPfad-Banner: `bannerStyle`/`bannerLinks` wie heute (M4).
 
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
+
 **Akzeptanzkriterien:**
 - [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
 
@@ -1179,6 +1186,8 @@ Referenz-Implementierung des exklusiven Beitritts (CLAUDE.md nennt
 **Betroffene Dateien:**
 - `Labyrint-Quiz/js/labyrinth.js`, `Labyrint-Quiz/js/play.js`
 
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
+
 **Akzeptanzkriterien:**
 - [ ] T1–T8 bestanden; Kern-Tests grün; Datei-Map aktualisiert.
 
@@ -1233,6 +1242,8 @@ mit `exclusive:false`, `savedKey:null` (Verhalten unverändert laut E2).
 **Betroffene Dateien:**
 - `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`
 
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
+
 **Akzeptanzkriterien:**
 - [ ] Wie AP-3.5; Zuschauer-Option funktioniert weiter.
 - [ ] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-3.7 (E2); dieses AP stellt zunächst verhaltensgleich um, damit Umbau und Verhaltensänderung getrennt prüfbar sind.
@@ -1262,6 +1273,8 @@ aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
 - `Leiterspiel-quiz/view.html`, `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/css/leiterspiel.css`
 
 **Hinweis aus AP-1.rev:** Reset muss `save(gs,{withTakenTeams:true})` oder `mutate` nutzen, sonst bleiben Teams auf dem Server belegt; Leiterspiel-Banner hat eigene id `ls-code-banner` → `bannerId` (Review G7, M4); `sseRetryMs: 0`.
+
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung bestanden; Datei-Map aktualisiert.
@@ -1570,6 +1583,8 @@ Guard `sessionGuard` ~Z. 407) über `gsCreateTeamSeat` mit `exclusive:false`,
 **Betroffene Dateien:**
 - `risiko-quiz/view.html`
 
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
+
 **Akzeptanzkriterien:**
 - [ ] T1–T8 im heutigen (nicht-exklusiven) Verhalten bestanden; Spielzüge der Schüler (Feldwahl, Antwort) funktionieren.
 - [ ] Hinweis: Der Wechsel auf exklusiven Beitritt folgt direkt in AP-5.4 (E2); dieses AP stellt zunächst verhaltensgleich um.
@@ -1597,6 +1612,8 @@ auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
 - `risiko-quiz/view.html`, `risiko-quiz/js/game.js`, `risiko-quiz/css/game.css`
 
 **Hinweis aus AP-1.rev:** Reset-Pfade (`game.js` ca. Z. 1668, 1727) mit `withTakenTeams:true` oder `mutate` (Review G7).
+
+**Hinweis aus AP-2.rev:** `gsCreateTeamSeat({storage: …})` braucht das Kern-Objekt aus `gsCreateStorage` (Signatur `mutate(fn,{code})`), NICHT den Kompatibilitäts-Wrapper (`mutate(code,fn,tries)`) – sonst schlägt `claim` still mit HTTP 400 fehl (Muster: `_bsCore` in `schiffeversenken/js/shared.js`).
 
 **Akzeptanzkriterien:**
 - [ ] T1–T8 mit exklusiver Erwartung; Datei-Map aktualisiert.
@@ -1791,7 +1808,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit 4c745eb; BsStorage 9 Z. Wrapper |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☑ | AP-2.1 | Commit 3c206bd; `gsCreateSelector` mit `renderBanner` + `bannerStyle:null` |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☑ | AP-2.2 | Commit 2e5e980; `storage: _bsCore` (nicht Wrapper) |
-| AP-2.rev | Review Phase 2 | opus | ◐ | AP-2.1–2.3 | |
+| AP-2.rev | Review Phase 2 | opus | ☑ | AP-2.1–2.3 | 0 kritisch, 0 mittel, 5 gering |
 | AP-2.doc | Doku Phase 2 | sonnet | ☐ | AP-2.rev | |
 | AP-3.1 | QuizPfad Storage | sonnet | ☐ | AP-2.doc | |
 | AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☐ | AP-3.1 | |
@@ -1835,6 +1852,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-2.1 | `node --check shared.js` ok; Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync, L=localhost, S1=127.0.0.1, S2=localhost (anderer Tab), B=board.html: **T1** Spiel YSMD erstellt (Liste, Banner „Spielcode: YSMD“, Registry), S1 gibt Code im Selector ein → view.html, „⏳ Warte auf den Spielstart…“ ✓; **T2** Blau belegt (disabled „belegt“) bei S2, L grüner Punkt ✓; **T3** ✕ bei Blau → `takenTeams` [1], S1 zurück in Teamwahl, `bs_myteam_4AHM` weg ✓; **T4** Reset (startGame auf laufendem Spiel): Server `takenTeams` [] / resetCount 1, S1+S2 landen nach ~30 s (SSE-Pufferung Testserver) auf Code-Eingabe, myteam-Schlüssel weg ✓; **T5** F5 bei S1 → direkt wieder Team Blau ✓; **T6** Offline per Node-Static-Server (kein api.php): Spiel V9ZT erstellt, nach Reload in Liste, bs_gs_V9ZT ✓ (file:// selbst nicht per Werkzeug steuerbar); **T7** Altstände 4AHM (mit alter Version angelegt, Team Blau belegt, bs_myteam gesetzt) und BQ6L: laden unverändert, S1 Reconnect ohne Wahl, L zeigt Punkt ✓; **T8** YSMD löschen → Liste/Registry ohne Eintrag, `YSMD.json` fehlt (nur .lock) ✓; Board zeigt Spielstand ✓. Schnelle Sync: MC-Antwort S1 → L 43 ms (Poll 500 ms). Konsole: keine JS-Fehler (nur Netzwerkmeldungen der Offline-Attrappe/404 favicon) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-2.2 | Inline-Skripte `schiffeversenken/index.html` parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync: Vorher/Nachher-Vergleich Karten-HTML + `#code-banner` identisch; **T1** Spiel erstellt (Liste, Registry, Inline-Banner „Spielcode: … (klicken zum Kopieren)“, Kopieren ohne Fehler), S1 (127.0.0.1) Code „ab1“ → Fehlertext, „2PNZ“ → `view.html` „⏳ Warte auf den Spielstart…“ ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, localStorage ✓, Löschen ✓; **T8** Löschen auf Testserver: Liste/Registry/Datei weg ✓. Konsole ohne JS-Fehler | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-2.3 | Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver (L/S1/S2/B): **T1** ✓, **Race** zwei Geräte gleichzeitig Team Blau → genau eines gewinnt (Server [0]), dazu 3 parallele claim im Tab → einer gewinnt, **T2** belegt/Punkt ✓, **T3** Kick → S1 Meldung + Teamwahl, Schlüssel weg ✓, **T4** Reset → Server takenTeams [] resetCount 1, S1/S2 auf Code-Eingabe ✓, **T5** F5-Reconnect ✓, **T6** Node-Static-Server ohne PHP (gestoppt) ✓, **T7** Bestand 4AHM ✓, **T8** Löschen ✓; Board lädt; Konsole ohne JS-Fehler. Fund: `storage` muss der Kern sein, nicht der Wrapper (behoben vor Commit) | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-2.rev | Review nur lesend; 101/101; Browser T1/T3/T4/T5 + Teamwahl Schiffeversenken | bestanden (0 kritisch) | Opus-Agent |
 
 ## 10. Dokumentation
 
