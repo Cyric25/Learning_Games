@@ -2073,6 +2073,7 @@ Altfehler gesammelt (Abschnitt 11) und hier behoben. Anders als in den
 Migrationsphasen ist sichtbares Verhalten hier ausdrücklich zu ändern, aber
 nur so weit, wie es der jeweilige Eintrag verlangt. `api.php` bleibt
 unverändert, solange der Betreiber es nicht für einen Eintrag freigibt.
+Freigegeben ist es für N1 (2026-12-16).
 Branch `sv-phase-7`; Merge, Push und ZIP wie in den anderen Phasen.
 
 ### AP-7.1: Sammelliste bestätigen und zuschneiden
@@ -2162,10 +2163,15 @@ Sammelliste N5, N6, N7.
 **Abhängigkeiten:** AP-7.2
 
 **Ziel & Kontext:**
-Sammelliste N1, N8, N9, N10. N1 erst nach Entscheidung des Betreibers.
+Sammelliste N1, N8, N9, N10. N1 laut Entscheidung des Betreibers: Wird einer
+von 2 Hochstaplern gekickt, läuft die Runde mit dem anderen weiter. Dafür in
+`api.php` `protectSecretRoundFields` nur bei gefilterten Viewern anwenden. Der
+Schutz für Schülergeräte (Insider und Hochstapler) muss nachweislich bleiben;
+dazu prüfen, dass jeder Schreibzugriff der Schülerseiten `playerId` mitschickt
+(sonst würden Geheimfelder beim Abstimmen überschrieben). `php -l` ist Pflicht.
 
 **Betroffene Dateien:**
-- `hochstapler/js/game.js`, `schiffeversenken/index.html`, `Leiterspiel-quiz/js/leiterspiel.js` (laut AP-7.1)
+- `api.php` (nur N1), `hochstapler/js/game.js`, `schiffeversenken/index.html`, `Leiterspiel-quiz/js/leiterspiel.js` (laut AP-7.1)
 
 **Akzeptanzkriterien:**
 - [ ] Jeder zugeordnete Eintrag behoben und im Browser nachgewiesen.
@@ -2337,7 +2343,7 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 
 | Nr | Fehler | Wo | Quelle | Status |
 |---|---|---|---|---|
-| N1 | Wird einer von 2 Hochstaplern gekickt, stellt der Server `impostorIds` wieder her; das Ergebnis zeigt „(entfernt) & …“. Lösung (a) `api.php`: Schutz nur für gefilterte Viewer, oder (b) Runde beim Kick eines Hochstaplers zurücksetzen | `api.php` `protectSecretRoundFields`, `hochstapler/js/game.js` `onKick` | AP-4.rev G1 | Entscheidung |
+| N1 | Wird einer von 2 Hochstaplern gekickt, stellt der Server `impostorIds` wieder her; das Ergebnis zeigt „(entfernt) & …“. **Entscheidung Betreiber (2026-12-16): Runde weiterspielen** → Lösung (a) `api.php`: Geheimfeld-Schutz nur für gefilterte Viewer (POST mit `playerId`), Lehrkraft-Saves dürfen `impostorIds` ändern | `api.php` `protectSecretRoundFields`, `hochstapler/js/game.js` `onKick` | AP-4.rev G1 | offen |
 | N2 | `playerId` ungeescapt in `onclick`: ein präpariertes Gerät kann Code in die Lehrkraft-Seite einschleusen | Lehrkraft-Chips, Abstimmungsbuttons in Just One, Insider, Hochstapler | AP-4.rev G3 | offen |
 | N3 | Spielcodes aus der Registry ungefiltert in `onclick` (`esc` maskiert kein `'`); nur Risiko-Quiz filtert per Adapter | `js/game-session.js` `gsCreateSelector` | AP-5.2 | offen |
 | N4 | `team.position` ungeklemmt in `innerHTML` | Leiterspiel `js/leiterspiel.js`, `view.html` | AP-3.rev G6 | offen |
