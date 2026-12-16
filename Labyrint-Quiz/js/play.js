@@ -138,6 +138,59 @@ let _lastStateRev = 0;     // Monoton steigender Zähler des letzten eigenen Sav
                            // fremde Updates dauerhaft als "veraltet" verwerfen.
 let _waitingForTeacher = false;  // Student wartet auf Lehrkraft-Bewertung (offene Frage)
 let renderer = null;
+let sessionGuard = null;   // ../js/session-guard.js — Beitritt erst nach Start, Reset → Code-Eingabe
+
+// ── Session-Guard (Beitritt erst nach Spielstart / Reset-Abmeldung) ──
+// Gestartet = Lehrkraft hat startGame() ausgeführt (phase ≠ 'setup' und Teams
+// vorhanden). 'finished' zählt als gestartet (Ergebnisanzeige).
+function labIsStarted(s) {
+  return !!s && s.phase !== 'setup' && Array.isArray(s.teams) && s.teams.length > 0;
+}
+
+function createSessionGuard() {
+  if (typeof sgCreateGuard !== 'function') return null;
+  return sgCreateGuard({
+    isStarted: labIsStarted,
+    loginUrl: 'play.html',                        // Join-Screen mit Code-Eingabe
+    storageKeys: () => gameCode ? ['lab_myteam_' + gameCode] : [],
+    onKick: () => {
+      GameSync.unsubscribe();
+      clearTimer();
+      if (diceAnimId) { clearInterval(diceAnimId); diceAnimId = null; }
+      document.getElementById('question-modal')?.classList.remove('active');
+      _waitingForTeacher = false;
+      myTeamId = null;                            // postState() schreibt danach nichts mehr
+    },
+    showMessage: msg => showWaitStart(msg),
+    exempt: false                                 // Tafel ist eigene Seite (board.html)
+  });
+}
+
+function guardCheck(state) {
+  return sessionGuard ? sessionGuard.check(state) : (labIsStarted(state) ? 'started' : 'waiting');
+}
+
+function showWaitStart(msg) {
+  const el = document.getElementById('wait-start-text');
+  if (el) el.textContent = msg || (typeof SG_WAIT_TEXT !== 'undefined' ? SG_WAIT_TEXT : '⏳ Warte auf den Spielstart…');
+  showScreen('wait-start-screen');
+}
+
+// Updates, solange (noch) kein Team gewählt ist: Warte-Screen ↔ Teamwahl
+function onLobbyUpdate(data) {
+  if (myTeamId !== null) return; // startPlayView übernimmt ab Teamwahl
+  const r = guardCheck(data);
+  if (r === 'kicked') return;
+  remoteState = data;
+  if (r === 'waiting') {
+    try { localStorage.removeItem('lab_myteam_' + gameCode); } catch {}
+    showWaitStart();
+    return;
+  }
+  const onTs   = document.getElementById('team-select-screen')?.classList.contains('active');
+  const onWait = document.getElementById('wait-start-screen')?.classList.contains('active');
+  if (onTs || onWait) showTeamSelect(data);
+}
 
 // ── Init ──────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
@@ -202,6 +255,16 @@ async function joinGame() {
 
   gameCode = code;
   remoteState = state;
+  sessionGuard = createSessionGuard();
+
+  // Vor dem Spielstart: nur Warte-Screen — keine Teamwahl und auch KEIN
+  // Auto-Reconnect aus localStorage (Teams des Setups existieren noch nicht)
+  if (guardCheck(state) !== 'started') {
+    try { localStorage.removeItem('lab_myteam_' + code); } catch {}
+    showWaitStart();
+    GameSync.subscribe(gameCode, onLobbyUpdate);
+    return;
+  }
 
   // Team aus localStorage (falls schon gewählt)
   const saved = localStorage.getItem('lab_myteam_' + code);
@@ -212,14 +275,8 @@ async function joinGame() {
 
   showTeamSelect(state);
   // Subscription schon in der Teamauswahl: sonst sieht ein früh beigetretener
-  // Schüler weder neu belegte Teams noch den Spielstart
-  GameSync.subscribe(gameCode, (data) => {
-    if (myTeamId !== null) return; // startPlayView übernimmt ab Teamwahl
-    remoteState = data;
-    if (document.getElementById('team-select-screen')?.classList.contains('active')) {
-      showTeamSelect(data);
-    }
-  });
+  // Schüler weder neu belegte Teams noch einen Reset
+  GameSync.subscribe(gameCode, onLobbyUpdate);
 }
 
 // ── Team auswählen ────────────────────────────────────────────────

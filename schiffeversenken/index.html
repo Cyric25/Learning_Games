@@ -507,6 +507,12 @@ async function startGame() {
   const prev = await BsStorage.load(BsStorage.getCode());
   gameState.resetCount = (prev && prev.resetCount) || 0;
   if (prev && prev.phase && prev.phase !== 'setup') sgMarkReset(gameState);
+  // BsStorage.save() sendet takenTeams bewusst NICHT mit (Server-Merge) —
+  // alte Belegungen daher VOR dem Phasenwechsel per mutate() leeren, solange
+  // noch niemand beitreten kann (Beitritt erst nach Spielstart).
+  if (prev && Array.isArray(prev.takenTeams) && prev.takenTeams.length) {
+    await BsStorage.mutate(BsStorage.getCode(), d => { d.takenTeams = []; });
+  }
 
   await BsStorage.save(gameState);
   enterGameScreen();
