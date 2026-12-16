@@ -1724,6 +1724,8 @@ Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (u
 
 - [ ] Orchestrator: Merge `sv-phase-4` → `main`, Push, ZIP.
 
+- [x] Orchestrator: Merge `sv-phase-4` → `main`, Push, ZIP.
+
 **Tests:**
 - entfällt; Links prüfen.
 
