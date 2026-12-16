@@ -1874,7 +1874,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☑ | AP-3.3 | Commit 18d9f14; `selector` + `seat` (`storage: _labCore`); Fehlerbehebung `play.html` (`#team-select-screen`) |
 | AP-3.5 | Leiterspiel Storage | sonnet | ☑ | AP-2.doc | Commit b4f7a3e; `LsStorage` 8/7 Z. Wrapper (+Hooks), `_lsCore`; `sseRetryMs:0` |
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☑ | AP-3.5 | Commit 9e6b646; `selector` (`storage: _lsCore`, `bannerId:'ls-code-banner'`) + `seat` (`exclusive:false`, `savedKey:null`) |
-| AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☐ | AP-3.6 | E2 |
+| AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ◐ | AP-3.6 | E2 |
 | AP-3.rev | Review Phase 3 | opus | ☐ | AP-3.1–3.7 | |
 | AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.rev | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
