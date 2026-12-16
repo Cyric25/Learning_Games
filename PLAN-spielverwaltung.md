@@ -93,6 +93,17 @@ D. **Fortschrittsmeldung (Vorgabe des Betreibers):** Bei jedem Start eines
     Die Projektdokumentation unter `docs/` und `CLAUDE.md` werden im
     `AP-<N>.doc` nachgezogen.
 18. Aktualisiere „Letzte Aktualisierung" im Dateikopf.
+18a. **Fortschritts-Dashboard nachziehen (Vorgabe des Betreibers):** Nach
+    JEDER Statusänderung in Abschnitt 8 (◐ beim Start, ☑/✗ am Ende, neue
+    Korrektur-APs) das Claude-Artefakt „Fortschritt Spielverwaltung-Kern"
+    aktualisieren (Slug `d981b17d-c738-457d-aba1-cb778315c072`,
+    https://claude.ai/artifact/TroUkuXGPbH1CKRstDEi7j):
+    1. `powershell -ExecutionPolicy Bypass -File tools/plan-status.ps1 -Out <Temp>\plan-status.json`
+    2. Datei mit dem Artefakt-Werkzeug `upload_asset` (Name `plan-status.json`) hochladen → neue `/_blob/<id>`-URL.
+    3. Dokument `datasets/aps` per `db_write` `update` (mit `ifVersion` aus `db_get`) ändern: `source.url` = neue URL, `updated.at` = aktuelle Zeit (ISO, UTC mit `Z`), `updated.by` = AP-ID.
+    4. Die vorherige JSON-Datei mit `delete_asset` entfernen, wenn kein Dokument sie mehr nennt.
+    Die Seite selbst (`files/index.html`) wird dabei NICHT verändert. Hat ein
+    Subagent keine Artefakt-Werkzeuge, übernimmt das der Orchestrator.
 19. Git: Commit-Messages auf Deutsch mit AP-ID, z. B.
     `AP-1.3: Storage-Fabrik gsCreateStorage`. Jede Message endet mit der
     Zeile `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -456,7 +467,7 @@ wird die Infrastruktur angelegt. Noch kein Produktivcode.
 **Betroffene Dateien:**
 - `tests/run-tests.js` (neu) – Mini-Testläufer
 - `tests/helpers/fake-env.js` (neu) – Attrappen
-- `tools/sync-testserver.ps1` (neu, nur falls nicht vorhanden)
+- `tools/sync-testserver.ps1` (neu, nur falls nicht vorhanden; der Ordner `tools/` existiert bereits mit `tools/plan-status.ps1`, dem Exporter für das Fortschritts-Dashboard – nicht verändern)
 - `create-zip.ps1` (ändern: `tests\` und `tools\` ausschließen, falls nicht schon)
 
 **Vorgehen:**
