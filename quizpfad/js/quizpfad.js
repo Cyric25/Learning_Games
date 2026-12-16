@@ -200,6 +200,7 @@ let activeFragenBank = null;
 let qpLiveQ = null;
 let gameCreatedAt = null;
 let takenTeams = [];
+let qpResetCount = 0;  // Session-Guard-Zähler: muss in JEDEM Save mit, sonst wertet das Schülergerät den fehlenden Wert als Reset
 let qpSub = null;
 let lastSeenLqId = null;
 
@@ -250,6 +251,7 @@ function buildCurrentGameState() {
     teams, board, fieldCount, currentTeamIdx, round, usedQuestionIds,
     activeCategoryIds: [...selectedCategoryIds],
     takenTeams: takenTeams || [],
+    resetCount: qpResetCount,
     liveQuestion: qpLiveQ
   };
 }
@@ -294,7 +296,7 @@ async function createNewGame() {
   const code = QpStorage.generateCode();
   QpStorage.setCode(code);
   gameCreatedAt = new Date().toISOString();
-  board = []; teams = []; usedQuestionIds = new Set(); gameOver = false; qpLiveQ = null; takenTeams = [];
+  board = []; teams = []; usedQuestionIds = new Set(); gameOver = false; qpLiveQ = null; takenTeams = []; qpResetCount = 0;
   await QpStorage.save({
     meta: { gameCode: code, title: 'QuizPfad', createdAt: gameCreatedAt },
     phase: 'setup', teams: [], board: [], fieldCount: 30, currentTeamIdx: 0, round: 1,
@@ -312,6 +314,7 @@ async function _gsEnter(code) {
   const gs = await QpStorage.load(code);
   if (!gs) { alert('Spiel nicht gefunden.'); showGameSelector(); return; }
   window.history.replaceState({}, '', 'index.html?code=' + code);
+  qpResetCount = gs.resetCount || 0;
   gameCreatedAt = gs.meta.createdAt || new Date().toISOString();
   if (!fragenBank) await loadFragen();
   if (gs.phase === 'playing' && gs.board && gs.board.length > 0) {
@@ -738,6 +741,7 @@ function startGame() {
   // (Setup → nur Warte-Screen), daher geht dabei kein Beitritt verloren.
   const startState = buildCurrentGameState();
   if (typeof sgMarkReset === 'function') sgMarkReset(startState);
+  qpResetCount = startState.resetCount || 0;
   QpStorage.save(startState, { withTakenTeams: true });
   startSSESubscription();
 }
