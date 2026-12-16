@@ -33,8 +33,8 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
-    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — nur noch Risiko-Quiz (index/view), sonst Kern
-    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler (alle Seiten); nur Risiko-Quiz bindet noch session-guard.js ein; ersetzt bis Phase 6 session-guard.js
+    session-guard.js            ← Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe (sgCreateGuard / sgMarkReset) — wird von keiner Seite mehr eingebunden (Kern enthält eine Kopie); Löschung in AP-6.2
+    game-session.js             ← Gemeinsamer Kern: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Kopie des Session-Guards (sgCreateGuard / sgMarkReset). Läuft in allen acht Multi-Device-Spielen (Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler, Risiko-Quiz; alle Seiten, `?v=5`); ersetzt session-guard.js
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -75,7 +75,7 @@ Spiele/
     view.html                   ← Spieleransicht für Schüler (SSE-Live)
     practice.html               ← Übungsmodus (nur Questions, kein GameState)
     js/
-      shared.js                 ← StorageManager (Multi-Game, SSE) + GameModel
+      shared.js                 ← StorageManager (Wrapper über Kern _rqCore; Fragen-Methoden eigen) + GameModel + MDParser
       game.js                   ← Spiellogik + Join-Screen
       admin.js                  ← Admin-Logik + Spielwähler
     css/
@@ -514,6 +514,8 @@ Single-file SPA, alle Styles und JS inline.
 - Der Risiko-Quiz Admin ist der **zentrale Frageneditor** für alle Quiz-Spiele
 
 ### StorageManager-Endpunkte
+> Seit Phase 5 delegieren die **Spielstand-Methoden** (alle außer `loadQuestions`/`saveQuestions`, Legacy-Zweig ohne Code unverändert) als Einzeiler an das Kern-Objekt `_rqCore` (`gsCreateStorage`, `js/game-session.js`); `gsCreateSelector`/`gsCreateTeamSeat` bekommen `_rqCore`, nie den `StorageManager`. Siehe `docs/spiele/risiko-quiz.md`.
+
 | Methode | Endpoint | Zweck |
 |---------|----------|-------|
 | `loadQuestions()` | GET ?f=questions | Fragenbank laden (zentral) |
@@ -850,7 +852,7 @@ Ein Raum wechselt in den 360°-Modus wenn `backgroundType: "360"` gesetzt ist.
 
 **Zweck:** Jedes Team kann nur von einem Gerät gleichzeitig gewählt werden. Spielleiter kann Spieler entfernen (z.B. nach Fenster-Schließen), sodass das Team wieder verfügbar wird. Spieler wird dabei automatisch zur Teamwahl zurückgeleitet und sein localStorage-Eintrag gelöscht.
 
-**Referenz-Implementierung:** `js/game-session.js` → `gsCreateTeamSeat` (Kopfkommentar = Vertrag). Genutzt von Schiffeversenken, QuizPfad, Labyrinth und Leiterspiel (Schlüssel `bs_/qp_/lab_/ls_myteam_<CODE>`). Details: `docs/architektur.md` §7.
+**Referenz-Implementierung:** `js/game-session.js` → `gsCreateTeamSeat` (Kopfkommentar = Vertrag). Genutzt von Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel und Risiko-Quiz (Schlüssel `bs_/qp_/lab_/ls_/rq_myteam_<CODE>`). Details: `docs/architektur.md` §7.
 
 ### Spielstand-Feld
 
@@ -858,7 +860,7 @@ Ein Raum wechselt in den 360°-Modus wenn `backgroundType: "360"` gesetzt ist.
 { "takenTeams": [0, 2] }
 ```
 
-Array von Team-IDs (= Array-Indizes `0,1,2,...`). Wird nur über `seat.claim` / `seat.release` bzw. `mutate()` geschrieben; Plain-Saves senden es nicht mit (der Server mergt es).
+Array von Team-IDs (= Array-Indizes `0,1,2,...`; im Risiko-Quiz Zeitstempel-Ids `team.id`, dort `teamIds: gs => gs.teams.map(t => t.id)` setzen und Ids aus `onclick`/Dataset mit `Number()` zurückwandeln). Wird nur über `seat.claim` / `seat.release` bzw. `mutate()` geschrieben; Plain-Saves senden es nicht mit (der Server mergt es).
 
 ### Aufrufe
 
@@ -1212,8 +1214,9 @@ Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
 > **Stand Kern-Umbau:** Der Guard (`sgCreateGuard`/`sgMarkReset`) steckt byte-gleich
 > in `js/game-session.js`; `js/session-guard.js` läuft bis Phase 6 parallel aus.
 > Eine Seite bindet nie beide ein. Schiffeversenken, QuizPfad, Labyrinth und
-> Leiterspiel nutzen den Kern; nur Risiko-Quiz (index/view) bindet noch
-> `session-guard.js` ein. `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt
+> Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz nutzen den Kern;
+> `js/session-guard.js` bindet keine Seite mehr ein (Löschung in AP-6.2).
+> `gsCreateTeamSeat` braucht als `storage` das Kern-Objekt
 > (z. B. `_bsCore`), nicht den Spiel-Wrapper (`mutate(code,fn,tries)` passt nicht).
 > **Cache-Bust:** Bei jeder Änderung an `game-session.js` `?v=` auf allen
 > Einbindungsseiten erhöhen. **resetCount:** `api.php` mergt nur `takenTeams`;

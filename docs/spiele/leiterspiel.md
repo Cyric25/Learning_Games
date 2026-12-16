@@ -19,7 +19,7 @@ dem Designer werden unterstützt.
 
 Das Leiterspiel läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
-`view.html` binden `../js/game-session.js?v=2` ein.
+`view.html` binden `../js/game-session.js?v=5` ein.
 
 - **Storage:** `leiterspiel.js` und `view.html` definieren je
   `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,
@@ -57,6 +57,9 @@ Das Leiterspiel läuft über `js/game-session.js`
   Startreihenfolge (`dice-order`; eigenes Markup, Umbau zurückgestellt).
 - Ein neues Spiel nach `confirmQuit` erbt `resetCount`/`createdAt` aus dem
   alten `gameState` (unschädlich).
+- **N15:** Teamwechsel und „Verlassen" (`leaveGame`) rufen nur `seat.forget`
+  auf, geben den Platz aber serverseitig nicht frei: Die Gruppe bleibt bis zum
+  Kick durch die Lehrkraft belegt.
 - Bestand: `team.position` wird ungeklemmt in `innerHTML` geschrieben (XSS-Risiko,
   Härtung einem späteren Sicherheits-AP vorbehalten).
 

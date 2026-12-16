@@ -18,7 +18,7 @@ Mäander-Pfad vor (Schlangenlayout). Nutzt die zentrale Fragendatenbank.
 
 QuizPfad läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); alle drei Seiten
-binden `../js/game-session.js?v=2` ein (nicht mehr `session-guard.js`).
+binden `../js/game-session.js?v=5` ein (nicht mehr `session-guard.js`).
 
 - **Storage:** `quizpfad.js`, `view.html` und `board.html` definieren je
   `_qpCore = gsCreateStorage({apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
@@ -47,6 +47,13 @@ binden `../js/game-session.js?v=2` ein (nicht mehr `session-guard.js`).
   `takenTeams` (früher verworfen); ein belegtes Team löst keinen
   überflüssigen POST aus; die Spielliste sortiert nach `updatedAt||createdAt`;
   Offline-Poll 500 ms statt 300 ms.
+
+### Bekannte Einschränkungen
+
+- **N15:** Teamwechsel und „Verlassen" (`backToJoin`) rufen nur `seat.forget`
+  auf, geben den Platz aber serverseitig nicht frei: Das Team bleibt bis zum
+  Kick durch die Lehrkraft belegt. (Das Risiko-Quiz gibt den Platz per
+  `seat.release` frei.)
 
 ## Ablauf
 

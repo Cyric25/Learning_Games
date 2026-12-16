@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.fix1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1982,7 +1982,7 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 
 ### AP-5.doc: Dokumentation Phase 5
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.fix1
@@ -1994,12 +1994,17 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 Push, ZIP.
 
 **Akzeptanzkriterien:**
-- [ ] Doku aktuell; Datei-Map aktuell.
+- [x] Doku aktuell; Datei-Map aktuell.
+- [ ] Orchestrator: Merge `sv-phase-5` → `main`, Push, ZIP.
 
 **Tests:**
 - entfällt; Links prüfen.
 
 **Übergabenotiz:**
+- **Geändert (nur Markdown, außer Datei-Map außerhalb des Repos):** `docs/spiele/risiko-quiz.md` (neuer Abschnitt „Aufbau über den gemeinsamen Kern (seit Phase 5)“ mit `_rqCore`, Wrapper, `cacheLoads`, Spielwähler nur in `admin.js` samt Gründen, Registry-Codefilter; „Exklusiver Beitritt“ mit `rq_myteam_<CODE>`, Zeitstempel-Ids, Kick, Reconnect, Freigabe bei Wechsel/Verlassen, Ende der Teamwahl mit Spielende, Belegungs-Poll nur im laufenden Spiel, Start/Reset; „Verhaltensänderungen“; „Bekannte Einschränkungen“ N5, N6, N7, N14, N16, N17, N18), `docs/architektur.md` §7 (Storage-Tabelle, Kern-Stand „alle acht Spiele“, `cacheLoads`, `sseRetryMs` Risiko, exklusiver Beitritt in allen fünf Team-Spielen, `teamIds`, Cache-Bust `?v=5`, Guard-Parallelbetrieb), `docs/api-referenz.md` (Client-Seite `mutate`: Kern-Signatur vs. Wrapper, Risiko-Beitritt), `docs/entwicklung.md` (169 Tests, `cache`/`roster`-Testdateien), `CLAUDE.md` (Projektbaum `session-guard.js`/`game-session.js`/`shared.js`, „StorageManager-Endpunkte“, „Exklusiver Team-Beitritt“, „Beitritt erst nach Spielstart + Reset“), `docs/spiele/{quizpfad,leiterspiel}.md` (N15 unter „Bekannte Einschränkungen“) und `?v=2`/`?v=3` → `?v=5` in sechs Spiel-Docs, `UEBERGABE-spielverwaltung.md` (Stand nach Phase 5, „Weitermachen“ auf Phase 6, Phase 7 mit Verweis auf Abschnitt 11, Befundliste durch Verweis ersetzt, 37/47 APs, 169 Tests, `?v=`-Stände, Risiko-Testhinweise). Datei-Map: Risiko-Zeilennummern für `game.js`, `view.html`, `admin.js`, `practice.html` neu aus dem Code ermittelt, Eintrag „exklusiver Beitritt“ um fix1 ergänzt, Session-Guard-Zeile für Risiko korrigiert (`seat` statt `sessionGuard`), `cacheLoads` beschreibt SSE-Spiegelung.
+- **Abweichung Notiz ↔ Code (N15):** In der Sammelliste steht, Teamwechsel/Verlassen gäben den Platz in QuizPfad, Leiterspiel, Labyrinth und Schiffeversenken nicht frei. Am Code stimmt das nur für QuizPfad (`backToJoin`) und Leiterspiel (`leaveGame`); in Labyrinth (`play.js`) und Schiffeversenken (`view.html`) gibt es keinen freiwilligen Ausstieg, `seat.forget` läuft nur bei Kick, Reset oder Wartezustand. N15 steht deshalb nur in `quizpfad.md` und `leiterspiel.md`; N15 selbst (Plan-Abschnitt 11) wurde nicht geändert, AP-7.1 soll den Wortlaut bestätigen.
+- **Weitere Beobachtungen:** (1) `CLAUDE.md` Projektbaum nennt bei Insider noch „InStorage (Duplikat von JoStorage …)“ und bei `game.js`/Hochstapler ähnliche Duplikat-Hinweise; nicht angefasst (nicht Phase 5, gehört in AP-6.doc). (2) Kommentare mit „session-guard“ in `Labyrint-Quiz/play.html`, `labyrinth.js`, `play.js`, `quizpfad/js/quizpfad.js` können AP-6.2 beim Grep stören. (3) Dashboard-Artefakt (Slug aus Regel 18a) ist mit dem angemeldeten Konto nicht auffindbar; nicht aktualisiert, als offener Punkt in `UEBERGABE-spielverwaltung.md` vermerkt. (4) Die Relativlink-Prüfung meldet drei Platzhalter-Treffer (`data/images/…`, `…`), die schon vorher bestanden.
+- **Tests:** `node tests/run-tests.js` 169/169; `git diff` enthält nur `.md`-Dateien. Merge, Push auf `main` und ZIP folgen durch den Orchestrator.
 
 ---
 
@@ -2328,7 +2333,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☑ | AP-5.3 | Commit 3d680bd; `view.html` exklusiv (`rq_myteam_<CODE>`), Kick/Verbindungspunkt in `game.js`, Start/Reset leeren `takenTeams`; Phasen-Integration bestanden |
 | AP-5.rev | Review Phase 5 | opus | ☑ | AP-5.1–5.4 | 0 kritisch, M1/M2/G1/G2/G4 → AP-5.fix1, N17/N18 |
 | AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ☑ | AP-5.rev | Commit 146f28b (rot: 3833ff3); M1, M2, G1, G2, G4; `game-session.js?v=5` |
-| AP-5.doc | Doku Phase 5 | sonnet | ◐ | AP-5.fix1 | |
+| AP-5.doc | Doku Phase 5 | sonnet | ☑ | AP-5.fix1 | Commit siehe Übergabenotiz; Merge/ZIP folgen durch Orchestrator |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
@@ -2382,6 +2387,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | Phase 5 Integration | Kurzdurchlauf T1/T3/T5 für Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler auf dem Testserver (Beitritt über Spielwähler, Wartescreen im Setup bzw. Lobby, Teamwahl/Namen, F5-Reconnect, Kick mit Rückkehr zur Teamwahl/Namenseingabe); Risiko-Quiz komplett (siehe AP-5.4) | bestanden (Leiterspiel: Setup-Wartescreen nicht erneut geprüft) | Sonnet-Agent |
 | 2026-12-16 | AP-5.rev | Review nur lesend; 164/164; Inline-Parse aller 25 geänderten Seiten; 15 Mutationsproben (14 erkannt); Browser Lehrkraft + zwei Geräte (Warten, belegt, Kick mitten in der Frage, Wiedereintritt, beide Resets); M1 und M2 reproduziert. Nicht geprüft: echtes `file://`, ungepuffertes SSE, Root-`admin.html` Speichern/Import (nur Codevergleich) | bestanden (0 kritisch, M1/M2 → AP-5.fix1) | Opus-Agent |
 | 2026-12-16 | AP-5.fix1 | `node --check` game-session.js, game.js, cache-Test ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (3833ff3) 167/2, grün (146f28b) `node tests/run-tests.js` 169/169 (+5); Guard byte-gleich; `?v=5` auf allen 25 Seiten. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`), Spiel RALY: **M1** Cache `setup` → `running` per SSE → SSE-Fehler + `fetch`-Fehler (simuliert): Zuschauer 12,5 s und Teamwahl 3,5 s ohne Abmeldung, danach normal weiter; **Reset während des Aussetzers** → S1 (Teamwahl) und S2 (im Team) nach Wiederkehr auf der Code-Eingabe, `resetCount` 2; **M2** S1 Team 1 → Ende (Rangliste ok, Schlüssel weg) → „Nochmal spielen“ → S2 wählt Team 1 → S1 öffnet neu: Teamwahl, Team 1 „belegt“; **G2** Abfragen der Lehrkraft: im Spiel 9 in 4 s, nach Ende 0, nach Reset 0, nach Start und „Fortsetzen“ läuft der Poll, Belegung live; **G1** Screenshots dunkel/hell, Kontrast gemessen 4,6–7,2:1; Kick per ✕ und F5-Reconnect ok. QuizPfad (QBBX) und Just One (BDQP): Beitritt, F5, Kick ok. Testspiele gelöscht, Fragen-DB unverändert (Prüfsumme). Konsole ohne JS-Fehler | bestanden (`file://` und ungepuffertes SSE nicht getestet) | Opus-Agent |
+| 2026-12-16 | AP-5.doc | Doku-AP; `node tests/run-tests.js` 169/169; Relativlinks und Anker aller geänderten MD-Dateien per Wegwerf-Skript geprüft (nur drei Platzhalter-Treffer, schon vorher vorhanden); `git diff` nur MD; Aussagen der Notizen an `shared.js`, `admin.js`, `view.html`, `game.js`, `game-session.js` und den `?v=`-Ständen geprüft | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 

@@ -159,7 +159,7 @@ Details und Protokoll: [api-referenz.md → Nebenläufigkeit](api-referenz.md#ne
 
 | Spiel | Objekt | API-Prefix | localStorage-Prefix | Ort |
 |-------|--------|-----------|---------------------|-----|
-| Risiko-Quiz | `StorageManager` | (keiner) | `rq_` | `risiko-quiz/js/shared.js` |
+| Risiko-Quiz | `StorageManager` | (keiner) | `rq_` (Stand: `rq_gamestate_<CODE>`) | Kern (`_rqCore`) + Wrapper `StorageManager` in `risiko-quiz/js/shared.js` (Fragen-Methoden und Legacy-Zweig ohne Code unverändert) |
 | Leiterspiel | `LsStorage` | `ls-` | `ls_gs_` | Kern (`_lsCore`) + Wrapper in `leiterspiel.js` + `view.html` |
 | QuizPfad | `QpStorage` | `qp-` | `qp_gs_` | Kern (`_qpCore`) + Wrapper in `quizpfad.js` + `view.html` + `board.html` |
 | Labyrinth | `GameSync` / `BoardSync` | `labyrinth-` | `lab_` | Kern (`_labCore`) + Wrapper in `play.js` + `labyrinth.js` + `board.html` |
@@ -175,7 +175,10 @@ neunzeiliger Wrapper mit den alten Methodennamen/Signaturen über `_bsCore`
 10000), die Aufrufstellen blieben unverändert. QuizPfad (`QpStorage`),
 Labyrinth (`GameSync`, `BoardSync`) und Leiterspiel (`LsStorage`) folgen
 demselben Muster (Phase 3), ebenso Just One, Insider und Hochstapler
-(Phase 4); das Risiko-Quiz folgt in Phase 5.
+(Phase 4), und das Risiko-Quiz (Phase 5): `StorageManager` behält alle
+Namen, nur die Spielstand-Methoden sind Einzeiler auf `_rqCore`; die
+Fragen-Methoden (`loadQuestions`/`saveQuestions`) und der Legacy-Zweig ohne
+Code bleiben eigenständig.
 
 Alle server-synchronisierten Objekte (außer Codenames) bieten dieselbe
 Schnittstelle: `save`, `load`, `mutate`, `subscribe`, `loadGamesRegistry`,
@@ -184,14 +187,16 @@ action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
 #### Gemeinsamer Kern `js/game-session.js` (im Aufbau)
 
-**Stand: Schiffeversenken (Phase 2), QuizPfad, Labyrinth und Leiterspiel
-(Phase 3) sowie Just One, Insider und Hochstapler (Phase 4) laufen über den
-Kern:** ihre Seiten (index/view|play/board) binden
-`js/game-session.js` ein (statt `js/session-guard.js`); Storage, Spielwähler
-und Team-Beitritt/Kick laufen über den Kern. Kern-Objekte: `_bsCore`,
-`_qpCore`, `_labCore`, `_lsCore`, `_joCore`, `_inCore`, `_hsCore`. Nur das
-Risiko-Quiz (`session-guard.js`, eigenes `StorageManager`) läuft noch nicht
-über den Kern.
+**Stand: alle acht Spiele laufen über den Kern** (Schiffeversenken Phase 2;
+QuizPfad, Labyrinth, Leiterspiel Phase 3; Just One, Insider, Hochstapler
+Phase 4; Risiko-Quiz Phase 5): ihre Seiten binden `js/game-session.js` ein
+(statt `js/session-guard.js`); Storage, Spielwähler und Team-Beitritt/Kick
+laufen über den Kern. Kern-Objekte: `_bsCore`, `_qpCore`, `_labCore`,
+`_lsCore`, `_joCore`, `_inCore`, `_hsCore`, `_rqCore`. Beim Risiko-Quiz
+delegiert nur `admin.js` den Spielwähler an `gsCreateSelector`
+(`index.html`/`game.js` behalten ihren eigenen Join-Screen, siehe
+[risiko-quiz.md](spiele/risiko-quiz.md)). `js/session-guard.js` wird von keiner
+Seite mehr eingebunden; die Datei wird in Phase 6 (AP-6.2) gelöscht.
 Der Kern (Plan:
 `PLAN-spielverwaltung.md`) soll die duplizierten Objekte (`QpStorage`,
 `LsStorage`, `GameSync`, `BsStorage`, `JoStorage`, …) durch **eine** Fabrik
@@ -218,12 +223,23 @@ Wichtige Optionen von `gsCreateStorage` (Standardwerte in Klammern):
 `deserialize` / `sanitize` (Hooks), `viewerFilter` (`false`; sendet
 `?playerId=`), `stripTakenTeams` (`true`: Plain-Saves senden `takenTeams`
 nicht mit, nur `save(gs,{withTakenTeams:true})` und `mutate()` schreiben es),
-`pollMs` (1000), `sseRetryMs` (10000), `defaultTitle`.
+`pollMs` (1000), `sseRetryMs` (10000), `cacheLoads` (`false`), `defaultTitle`.
 `sseRetryMs` ist die Wartezeit nach einem SSE-Fehler, bis SSE erneut versucht
 wird (dazwischen Polling); `0` = nie wieder SSE, dauerhaft Polling. Das ist
 heute je Spiel verschieden und wird im Migrations-AP gesetzt: QuizPfad, Just
 One, Insider, Hochstapler, Leiterspiel `0`; Schiffeversenken `10000`;
-Labyrinth `2000`.
+Labyrinth `2000`; Risiko-Quiz `10000` (bisher 2 Versuche, dann dauerhaft
+Polling; jetzt sofort Polling und nach 10 s ein neuer SSE-Versuch).
+
+**`cacheLoads` (nur Risiko-Quiz):** Spiegelt jeden empfangenen Stand roh
+(mit `_rev`) nach `localStorage`, und zwar in `load`, im Poll **und** per SSE.
+Der Server bleibt maßgeblich: „OK ohne `meta`" (Spiel gelöscht) liefert `null`
+statt des Caches; der Cache gilt nur bei Netz- oder HTTP-Fehler (`load` und
+Poll). Die Spiegelung per SSE ist nötig, damit der Poll-Rückfall nach einem
+kurzen SSE-Aussetzer keinen älteren Stand aus dem Cache meldet (Review M1,
+Phase 5). Ohne `cacheLoads` schreiben GETs nichts in `localStorage`. Die
+Option liegt im Kern statt im Wrapper, weil `mutate` intern lädt und
+`gsCreateSelector`/`gsCreateTeamSeat` direkt mit dem Kern-Objekt arbeiten.
 
 **Kern-Objekt statt Wrapper (Fallstrick):** `gsCreateTeamSeat` braucht als
 `storage` das **Kern-Objekt** aus `gsCreateStorage` (Signatur
@@ -255,7 +271,7 @@ leeren, müssen `mutate` oder `save(gs, {withTakenTeams:true})` nutzen.
 
 **Cache-Bust:** Der Webserver liefert JS ohne Cache-Control. Bei jeder
 Änderung an `js/game-session.js` die Version in `?v=` auf **allen**
-Einbindungsseiten erhöhen (aktuell `game-session.js?v=2`, auf den Roster-Seiten von Just One, Insider und Hochstapler `?v=3`); ebenso bei
+Einbindungsseiten erhöhen (aktuell `game-session.js?v=5` auf allen 25 Einbindungsseiten); ebenso bei
 geänderten Spielskripten (`?v=`). Neu eingebundene Seiten bekommen gleich
 `?v=`.
 
@@ -305,7 +321,15 @@ Spiele `expiryHint` (`true`; `false` = kein „· Xh Ym übrig“), `bannerId`
 wie bisher; `null` = kein Inline-Stil, Spiel-CSS gilt) und `renderBanner(code)`
 (eigenes Badge-HTML, muss `.code-val` enthalten). `gsCreateTeamSeat`: `storage`
 (Pflicht), `exclusive` (`true`), `savedKey`, `teamIds`, `guard`; Reihenfolge
-immer zuerst `seat.join(code)`. Vollständige Referenz: Kopfkommentare in
+immer zuerst `seat.join(code)`. **Exklusiver Beitritt gilt jetzt in allen fünf
+Team-Spielen** (Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel seit AP-3.7,
+Risiko-Quiz seit AP-5.4; Schlüssel `bs_/qp_/lab_/ls_/rq_myteam_<CODE>`).
+`teamIds` ist nur nötig, wenn die Team-Ids keine Array-Indizes sind
+(Risiko-Quiz: Zeitstempel-Ids, `teamIds: gs => gs.teams.map(t => t.id)`).
+Bekannte Lücke: Teamwechsel und „Verlassen" geben den Platz nur im Risiko-Quiz
+serverseitig frei (`release`); in QuizPfad und Leiterspiel (dort gibt es Zurück/Verlassen
+zur Code-Eingabe) bleibt das Team bis zum Kick belegt (Sammelliste N15;
+Schiffeversenken und Labyrinth haben keinen freiwilligen Teamwechsel). Vollständige Referenz: Kopfkommentare in
 [`js/game-session.js`](../js/game-session.js), Spezifikation Plan 4.2–4.4.
 
 **Einbindung:** klassisches Skript, keine ES-Module, vor dem Spielskript:
@@ -329,9 +353,11 @@ const QpStorage = {
 
 **Parallelbetrieb mit `js/session-guard.js`:** Der Guard-Abschnitt in
 `game-session.js` ist eine byte-gleiche Kopie von `js/session-guard.js` (nur
-`var` + Function Declarations). Beide Dateien laufen bis Phase 6 (Löschung von
-`session-guard.js`) parallel; eine Seite bindet **nie beide** ein, und der
-Guard-Code wird bis dahin nicht geändert. Tests:
+`var` + Function Declarations). Seit Phase 5 bindet **keine** Seite
+`session-guard.js` mehr ein; die Datei bleibt nur noch als Referenz für den
+Byte-Vergleich in `tests/game-session.guard.test.js` liegen und wird in
+Phase 6 (AP-6.2) gelöscht. Der Guard-Code in `game-session.js` wird bis dahin
+nicht geändert. Tests:
 [entwicklung.md → Tests](entwicklung.md#tests).
 
 ## 8. Sicherheitsmodell <a id="sicherheit"></a>

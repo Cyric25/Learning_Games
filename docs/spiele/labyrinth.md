@@ -24,7 +24,7 @@ das Ziel erreichen.
 
 Labyrinth läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html`,
-`play.html` und `board.html` binden `../js/game-session.js?v=2` ein.
+`play.html` und `board.html` binden `../js/game-session.js?v=5` ein.
 
 - **Storage:** `labyrinth.js`, `play.js` und `board.html` definieren je
   `_labCore = gsCreateStorage({apiPrefix:'labyrinth-', lsKey:c=>'lab_'+c,

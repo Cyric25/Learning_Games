@@ -110,7 +110,13 @@ Plain-Saves (Spielzüge) sie nicht mitsenden.
 
 ### Client-Seite: `mutate(code, fn)`
 
-Der wiederkehrende Helfer in jedem Storage-Objekt:
+Der wiederkehrende Helfer in jedem Storage-Objekt. Seit dem Kern-Umbau
+(`js/game-session.js`, `gsCreateStorage`) gibt es ihn einmal als
+`mutate(fn, {code, tries})` im **Kern-Objekt** (`_bsCore`, `_qpCore`, …,
+`_rqCore`); die Spiel-Wrapper behalten ihre alte Signatur
+`mutate(code, fn, tries)` (Risiko-Quiz: `StorageManager.mutate(fn, tries)` ohne
+`code`). `gsCreateTeamSeat`/`gsCreateRoster` brauchen das Kern-Objekt, nicht den
+Wrapper. Der Ablauf ist überall gleich:
 
 ```js
 async mutate(code, fn, tries = 6) {
@@ -131,7 +137,9 @@ async mutate(code, fn, tries = 6) {
 Verwendet für: Team-Beitritt (`selectTeam`), Kick (`kickTeam`) in allen
 `takenTeams`-Spielen; im Risiko-Quiz zusätzlich für die Schüleraktionen
 „Ich weiß es!" / Zellen-Auswahl / „Weiß nicht" (`StorageManager.mutate(fn)` —
-dort ohne `code`-Argument, weil der Code im `StorageManager` gehalten wird).
+dort ohne `code`-Argument, weil der Code im `StorageManager` gehalten wird) und
+seit AP-5.4 auch für Team-Beitritt und Kick im Risiko-Quiz (`gsCreateTeamSeat`,
+`takenTeams` mit Zeitstempel-Ids).
 
 **Regel:** Rundenbasierte Spielzüge (Antwort auswerten, Figur bewegen) bleiben
 Force-Write — sie haben zu jedem Zeitpunkt genau einen Schreiber. Nur wirklich

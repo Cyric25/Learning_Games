@@ -135,7 +135,9 @@ node tests/run-tests.js teamseat   # nur Tests, deren "Datei Testname" den Filte
   (`localStorage`, `fetch`, `EventSource`, Timer, `location`, `document`):
   `createEnv({protocol})`, `env.load('js/game-session.js')`, globale
   Funktionen unter `env.ctx`.
-- Die Testdateien (`game-session.storage/selector/guard/teamseat.test.js`)
+- Die Testdateien (`game-session.storage/cache/selector/guard/teamseat/roster.test.js`,
+  derzeit **169 Tests**; `cache` sichert die Kern-Option `cacheLoads` des
+  Risiko-Quiz ab, einschließlich SSE-Spiegelung und HTTP-Fehler im Poll)
   sind der Vertrag des Kerns und werden nicht angepasst, um Fehler zu
   „reparieren“.
 

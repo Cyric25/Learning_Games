@@ -136,7 +136,7 @@ selbstgewähltem Namen bei.
 
 Just One läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
-binden `../js/game-session.js?v=3` **vor** `js/shared.js` ein.
+binden `../js/game-session.js?v=5` **vor** `js/shared.js` ein.
 
 - **Storage:** `js/shared.js` definiert `_joCore = gsCreateStorage({apiPrefix:'jo-',
   lsKey:c=>'jo_gs_'+c, lsScanPrefix:'jo_gs_', sanitize:…, viewerFilter:true,
