@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.2 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -519,7 +519,7 @@ wird die Infrastruktur angelegt. Noch kein Produktivcode.
 
 ### AP-1.2: Kern-Tests für die Storage-Fabrik (TDD, rot)
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-1.1
@@ -570,14 +570,28 @@ Tests laden `js/game-session.js`
 Tests laufen lassen, Fehlschlag bestätigen (Datei fehlt), rote Tests committen.
 
 **Akzeptanzkriterien:**
-- [ ] Alle 13 Fälle als eigene Tests vorhanden, Namen deutsch und sprechend.
-- [ ] `node tests/run-tests.js` schlägt fehl, weil `js/game-session.js` fehlt (dokumentiert).
-- [ ] Commit `AP-1.2: Kern-Tests Storage-Fabrik (rot)`.
+- [x] Alle 13 Fälle als eigene Tests vorhanden, Namen deutsch und sprechend.
+- [x] `node tests/run-tests.js` schlägt fehl, weil `js/game-session.js` fehlt (dokumentiert).
+- [x] Commit `AP-1.2: Kern-Tests Storage-Fabrik (rot)`.
 
 **Tests:**
 - `node --check tests/game-session.storage.test.js`; Testlauf (rot erwartet).
 
 **Übergabenotiz:**
+- Neu: `tests/game-session.storage.test.js` (Commit e146f1a) mit 14 Tests: die 13 AP-Fälle in Reihenfolge + Test 14 „Pflichtfelder" (aus AP-1.3 Vorgehen 2: `apiPrefix` kein String bzw. `lsKey` keine Funktion → `throw` mit Text `gsCreateStorage`). `tests/helpers/fake-env.js` NICHT geändert (Attrappen reichten).
+- **Für AP-1.3 (Implementierung):** `gsCreateStorage` muss eine top-level **Function Declaration** sein (Test liest `env.ctx.gsCreateStorage`; `const` wäre im vm-Kontext nicht sichtbar). Hooks werden über ihren **Rückgabewert** benutzt (Test-Hooks liefern neue Objekte). Grundkonfiguration der Tests: `apiPrefix:'qp-'`, `lsKey:c=>'qp_gs_'+c`, `lsScanPrefix:'qp_gs_'`, `defaultTitle:'QuizPfad'`; Viewer-Test mit `'jo-'`; ein Fall mit `apiPrefix:''`.
+- **Erwartete Attrappen-Aufrufe / URLs (exakt, `strictEqual`):** HEAD `<apiBase>?f=<prefix>game&code=PING`; GET/POST/DELETE `<apiBase>?f=<prefix>game&code=<CODE>` (+ `&playerId=<encodeURIComponent(id)>` nur bei GET-load, mutate-POST, SSE und Poll-GET mit `viewerFilter:true`); Registry `<apiBase>?f=<prefix>games`; SSE `<apiBase>?f=<prefix>sse&code=<CODE>`. POSTs mit Header `Content-Type: application/json`, DELETE mit `X-Admin-Key: LP-Spiele-2026`. Standard-`apiBase` = `'../api.php'`; als Funktion bei JEDER Anfrage neu ausgewertet (auch beim SSE-Neuaufbau).
+- **Konfigurationswerte/Standards:** `serverCheck` Standard `'head'`; `stripTakenTeams` Standard `true`; `pollMs` Standard 1000; `sseRetryMs` Standard 10000; localStorage-Poll offline fest 500 ms (unabhängig von `pollMs`); reconnect → neue EventSource nach genau 500 ms; `mutate`-`tries` Standard 6, auch wenn `{tries: undefined}` übergeben wird (Wrapper aus 4.6).
+- **Auslegungsentscheidungen (Lücken in 4.2, nach Vorbildern entschieden):**
+  1. `checkServer`: jede HTTP-Antwort auf HEAD (auch 404) = erreichbar (alle Vorbilder); positives Ergebnis dauerhaft gecacht; negatives Ergebnis wird beim unmittelbar folgenden Aufruf nicht neu geprüft (Jo: dauerhaft, Qp: 15 s – das Wiederholen nach Zeitablauf ist NICHT getestet, AP-1.3 darf Qps 15-s-Regel übernehmen). `serverCheck:'protocol'` → nie fetch. `file:` → immer `false` ohne fetch.
+  2. `save` liefert bei Erfolg den geparsten Server-Body (`{ok,rev}`, wie `GameSync`), sonst `null` (ohne Code, offline, HTTP-Fehler, Netzfehler); ohne Code kein localStorage-Schreiben. Option `{code}` hat Vorrang vor `setCode`. Plain-`save` hängt **kein** `&playerId` an (wie `JoStorage.save`).
+  3. `load`: Reihenfolge `sanitize(deserialize(d))` auch für localStorage-Stände; kaputtes JSON → `null`; HTTP-Fehler/Antwort ohne `meta`/Netzfehler → localStorage.
+  4. `mutate`: Draft = `deserialize(JSON.parse(JSON.stringify(serialize(state))))` (Set bleibt Set, wie Qp); POST-Body = `serialize(draft)` + `_baseRev`; nach 409 wird der **Body** (nicht ein erneutes GET) als neuer Stand genommen; 409 ohne `meta`, anderer HTTP-Fehler, Netzfehler → sofort `null` (genau ein POST); localStorage nach Erfolg = `serialize(draft)` mit `_rev`, **ohne** `_baseRev`; Rückgabe `sanitize(draft)`; kein Stand → `null`, `fn` nicht aufgerufen.
+  5. `loadGamesRegistry`: Server-Antwort unverändert; HTTP-Fehler oder Netzfehler → Scan; Scan überspringt Einträge ohne `meta`, kaputtes JSON und fremde Präfixe; CODE = Schlüssel ohne `lsScanPrefix`.
+  6. `deleteGame`: Code normalisiert; Netzfehler geschluckt; offline nur localStorage.
+  7. `subscribe`: Dedup per String-Vergleich der Rohdaten **gemeinsam** für SSE und Polling (Poll-Antwort gleich letzter SSE-Nachricht → kein `cb`, Vorbild Qp); Nachrichten ohne `meta` lösen kein `cb` aus; nach SSE-Fehler sofort ein Poll-GET, dann alle `pollMs` (Vorbild Qp/Jo; Labyrinth pollt erst nach dem Intervall); SSE-Retry `sseRetryMs` ab Fehlerzeitpunkt, danach kein Polling mehr (Vorbild Labyrinth); erstes localStorage-Poll-Ergebnis nach 500 ms. **Strenger als Vorbild Qp:** eine Poll-Antwort, die erst nach `unsubscribe()` eintrifft, darf kein `cb` mehr auslösen; `unsubscribe()` vor Ende von `checkServer` bzw. während der 500-ms-Reconnect-Wartezeit → keine neue EventSource; nach `unsubscribe()` + Zeitablauf `timers.pending() === 0`.
+- **Validierung des Vertrags:** Die Tests wurden gegen eine Wegwerf-Referenzimplementierung im Temp-Ordner (nicht im Repo) geprüft: 19/19 grün; sieben gezielte Abweichungen (kein Dedup, kein takenTeams-Strip, cb nach unsubscribe, 409 per GET neu laden, `tries:undefined`, mutate ohne playerId, kein sofortiger Poll) wurden je von mindestens einem Test erkannt. Der Vertrag ist also erfüllbar und trennscharf.
+- Offene Punkte: keine Blocker. Außerhalb des Scopes beobachtet (nicht umgesetzt): `QpStorage.subscribe` kann nach `unsubscribe()` noch ein `cb` aus einem laufenden Poll-Request auslösen; `JoStorage.subscribe` dedupliziert gar nicht – beides wird durch den Kern ab der jeweiligen Migration behoben (gewollte Verbesserung im Sinne von 4.2).
 
 ---
 
@@ -1634,7 +1648,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP | Titel | Modell | Status | Abhängig von | Notiz |
 |---|---|---|---|---|---|
 | AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☑ | – | Commit 0a49752 |
-| AP-1.2 | Kern-Tests Storage (rot) | opus | ◐ | AP-1.1 | |
+| AP-1.2 | Kern-Tests Storage (rot) | opus | ☑ | AP-1.1 | Commit e146f1a |
 | AP-1.3 | `gsCreateStorage` | opus | ☐ | AP-1.2 | |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☐ | AP-1.4 | |
@@ -1676,6 +1690,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | Datum | AP / Phase | Getestet | Ergebnis | Getestet von |
 |---|---|---|---|---|
 | 2026-12-16 | AP-1.1 | `node --check` (run-tests, fake-env, selftest) ok; `node tests/run-tests.js` 5/5 grün, Exit 0; absichtlich falscher Test → Exit 1 (danach gelöscht); `tools/sync-testserver.ps1` ausgeführt, `curl http://localhost:8080/spiele-test/spiele.html` → 200; `create-zip.ps1`-Diff zeigt `\tests\`/`\tools\`; Datei-Map ergänzt | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-1.2 | `node --check tests/game-session.storage.test.js` ok; `node tests/run-tests.js` → 14 neue Tests ✗ (`ENOENT: no such file or directory, open '…\js\game-session.js'`), 5 Selbsttests ✓, Summe „5 bestanden, 14 fehlgeschlagen", Exit-Code 1 (rot wie erwartet); Gegenprobe mit Wegwerf-Referenzimplementierung außerhalb des Repos 19/19 grün, 7 Mutationen je erkannt | bestanden (rot erwartet) | Opus-Agent |
 
 ## 10. Dokumentation
 
