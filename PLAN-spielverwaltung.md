@@ -1982,7 +1982,7 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 
 ### AP-5.doc: Dokumentation Phase 5
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.fix1
@@ -2328,7 +2328,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☑ | AP-5.3 | Commit 3d680bd; `view.html` exklusiv (`rq_myteam_<CODE>`), Kick/Verbindungspunkt in `game.js`, Start/Reset leeren `takenTeams`; Phasen-Integration bestanden |
 | AP-5.rev | Review Phase 5 | opus | ☑ | AP-5.1–5.4 | 0 kritisch, M1/M2/G1/G2/G4 → AP-5.fix1, N17/N18 |
 | AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ☑ | AP-5.rev | Commit 146f28b (rot: 3833ff3); M1, M2, G1, G2, G4; `game-session.js?v=5` |
-| AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.fix1 | |
+| AP-5.doc | Doku Phase 5 | sonnet | ◐ | AP-5.fix1 | |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
