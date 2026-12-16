@@ -1092,3 +1092,25 @@ const MDParser = {
     return md;
   }
 };
+
+// ── Punkte-Animation über dem Team-Punktestand ────────────────────
+// Wird erst beim Zurückkehren in die Übersicht (Frage geschlossen) für
+// JEDES Team mit geändertem Punktestand aufgerufen — Lehrkraft-Board,
+// Schülergeräte und Tafel. Fixed-Element am body, damit es nicht von
+// scrollenden Team-Leisten (mobil overflow-x) abgeschnitten wird.
+function rqFloatScoreDelta(anchorEl, change) {
+  if (!anchorEl || !change) return;
+  const r = anchorEl.getBoundingClientRect();
+  if (!r.width && !r.height) return;
+  const el = document.createElement('div');
+  el.className = 'rq-score-float ' + (change > 0 ? 'pos' : 'neg');
+  el.textContent = (change > 0 ? '+' : '−') + Math.abs(change);
+  el.style.left = (r.left + r.width / 2) + 'px';
+  el.style.top  = r.top + 'px';
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+  // Punktestand selbst kurz hervorheben
+  anchorEl.classList.remove('rq-score-bump-pos', 'rq-score-bump-neg');
+  void anchorEl.offsetWidth;
+  anchorEl.classList.add(change > 0 ? 'rq-score-bump-pos' : 'rq-score-bump-neg');
+}

@@ -330,37 +330,6 @@ body.light .board-cell.cell-empty { background: rgba(0,0,0,0.06) !important; }
   text-align: right;
 }
 
-.team-card .score-delta {
-  position: absolute;
-  top: -1.5rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 1.2rem;
-  font-weight: 800;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.team-card .score-delta.animate-up {
-  animation: scoreUp 1.2s ease forwards;
-  color: var(--success);
-}
-
-.team-card .score-delta.animate-down {
-  animation: scoreDown 1.2s ease forwards;
-  color: var(--danger);
-}
-
-@keyframes scoreUp {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-40px); }
-}
-
-@keyframes scoreDown {
-  0%   { opacity: 1; transform: translateX(-50%) translateY(0); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-40px); }
-}
-
 /* History popup */
 .history-popup {
   display: none;
@@ -691,32 +660,35 @@ body.light .timer-ring-bg { stroke: rgba(0, 0, 0, 0.15); }
   font-size: 0.9em;
 }
 
-/* Score flash overlay */
-.score-flash {
+/* Punkte-Animation über dem Team-Punktestand (rqFloatScoreDelta, shared.js) */
+.rq-score-float {
   position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 300;
+  z-index: 900;
   pointer-events: none;
-}
-
-.score-flash .flash-text {
-  font-size: clamp(4rem, 12vw, 8rem);
+  transform: translate(-50%, -100%);
+  padding: 0.15em 0.55em;
+  border-radius: 999px;
+  font-size: clamp(1.4rem, 3.2vw, 2.2rem);
   font-weight: 900;
-  animation: flashAnim 1.2s ease forwards;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  white-space: nowrap;
+  animation: rqScoreFloat 3s ease-out forwards;
 }
-
-.score-flash.correct .flash-text { color: var(--success); }
-.score-flash.wrong   .flash-text { color: var(--danger); }
-
-@keyframes flashAnim {
-  0%   { opacity: 1; transform: scale(0.5); }
-  20%  { opacity: 1; transform: scale(1.1); }
-  60%  { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1); }
+.rq-score-float.pos { background: var(--success); }
+.rq-score-float.neg { background: var(--danger); }
+@keyframes rqScoreFloat {
+  0%   { opacity: 0; transform: translate(-50%, -60%) scale(0.4); }
+  12%  { opacity: 1; transform: translate(-50%, -110%) scale(1.2); }
+  22%  { transform: translate(-50%, -110%) scale(1); }
+  75%  { opacity: 1; transform: translate(-50%, -150%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
 }
+.rq-score-bump-pos { animation: rqScoreBumpPos 1.6s ease; }
+.rq-score-bump-neg { animation: rqScoreBumpNeg 1.6s ease; }
+@keyframes rqScoreBumpPos { 0%,100% { color: inherit; transform: scale(1); } 20%,60% { color: var(--success); transform: scale(1.3); } }
+@keyframes rqScoreBumpNeg { 0%,100% { color: inherit; transform: scale(1); } 20%,60% { color: var(--danger);  transform: scale(1.3); } }
 
 /* ── End Screen ───────────────────────────────────────────── */
 #end-screen {

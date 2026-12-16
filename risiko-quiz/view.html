@@ -206,6 +206,9 @@
       border-radius: 8px; padding: 0.3rem 0.8rem; font-size: 0.8rem; cursor: pointer;
     }
     .vq-switch-btn:hover { background: var(--bg-card); }
+    .vq-leave-btn { border-color: rgba(231,76,60,0.5); color: var(--danger); }
+    .vq-leave-btn:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .vq-leave-link { margin-top: 0.6rem; }
 
     /* Steal-Picked-Banner */
     .steal-picked-banner {
@@ -242,6 +245,7 @@
     Klicke auf dein Team.
   </p>
   <div class="vq-team-list" id="team-list"></div>
+  <button class="vq-switch-btn vq-leave-btn vq-leave-link" onclick="leaveGame()">🚪 Spiel verlassen</button>
 </div>
 
 <!-- ──── SCREEN: Spielende / Ranking ─────────────────────────── -->
@@ -264,6 +268,7 @@
     <div style="display:flex;gap:0.5rem;align-items:center;">
       <button class="header-btn" id="btn-theme" onclick="toggleTheme()">☀️</button>
       <button class="vq-switch-btn" onclick="switchTeam()">Team wechseln</button>
+      <button class="vq-switch-btn vq-leave-btn" onclick="leaveGame()" title="Abmelden und zum Startbildschirm">🚪 Spiel verlassen</button>
     </div>
   </div>
 
@@ -516,6 +521,16 @@ function joinSpectator(gs) {
   else showNoGame('Zuschauer – Warte auf Spielstart…');
 }
 
+// Abmelden: Sync beenden und zurück zum Startbildschirm (Code-Eingabe).
+// Das Team bleibt im Spiel bestehen — nur dieses Gerät meldet sich ab.
+function leaveGame() {
+  if (!confirm('Spiel wirklich verlassen? Du kommst zurück zum Startbildschirm.')) return;
+  myTeamId = null;
+  if (sseSubscription) { sseSubscription.unsubscribe(); sseSubscription = null; }
+  if (offlinePollInterval) { clearInterval(offlinePollInterval); offlinePollInterval = null; }
+  window.location.href = 'index.html';
+}
+
 function switchTeam() {
   myTeamId = null;
   document.body.classList.remove('spectator-view');
@@ -632,19 +647,32 @@ function renderBoard(gs) {
 }
 
 // ── Teams ────────────────────────────────────────────────────────
+// Zuletzt angezeigte Punktestände: Während eine Frage offen ist, bleiben sie
+// eingefroren; erst wenn die Frage geschlossen ist (zurück in der Übersicht),
+// springen sie auf den neuen Wert und jedes Team mit Änderung bekommt die
+// +/− Animation über seinem Punktestand (wie auf dem Lehrkraft-Board).
+let shownScores = {};
 function renderTeams(gs) {
   const bar  = document.getElementById('team-bar');
   bar.innerHTML = '';
   const curr = GameModel.getCurrentTeam(gs);
+  const questionOpen = !!(gs.liveQuestion && gs.liveQuestion.id);
+  const changed = [];
   GameModel.getActiveTeams(gs).forEach(team => {
     const isElim = GameModel.isTeamEliminated(team);
+    const prev = shownScores[team.id];
+    let shown = team.score;
+    if (prev === undefined) shownScores[team.id] = team.score;
+    else if (questionOpen) shown = prev;
+    else if (prev !== team.score) { changed.push([team.id, team.score - prev]); shownScores[team.id] = team.score; }
     const c = document.createElement('div');
     c.className = 'team-card' + (team.id === curr?.id ? ' active' : '') + (isElim ? ' eliminated' : '');
     c.innerHTML = `<div class="team-color-dot" style="background:${team.color}"></div>
       <span class="team-name">${esc(team.name)}</span>
-      <span class="team-score">${team.score}</span>`;
+      <span class="team-score" id="vscore-${team.id}">${shown}</span>`;
     bar.appendChild(c);
   });
+  changed.forEach(([id, ch]) => rqFloatScoreDelta(document.getElementById('vscore-' + id), ch));
 }
 
 // ── Live Question ────────────────────────────────────────────────

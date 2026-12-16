@@ -33,6 +33,12 @@ Spielen mitgenutzt — Änderungen dort wirken breit.
    Klau-Phase) freigegeben — sonst wäre „Ich weiß es!" sinnlos. Einen Button
    „Lösung für alle zeigen" gibt es nicht mehr. „Weiß nicht" drückt nur das Team
    am Zug auf seinem Gerät (Steal-Modus), nicht die Lehrkraft.
+   **Punkte-Animation** erst beim Schließen der Frage (zurück in der Übersicht):
+   jedes Team mit geändertem Punktestand bekommt „+N"/„−N" direkt über seinem
+   Punktestand — Lehrkraft-Board (`scoresBeforeQuestion` in game.js) und
+   Schüler/Tafel (`shownScores` in view.html, Punkte während offener Frage
+   eingefroren). Gemeinsame Funktion `rqFloatScoreDelta` (shared.js).
+   Schülergerät: „🚪 Spiel verlassen" (`leaveGame`) → zurück zu `index.html`.
 4. **Steal-Modus** (optional): Nach falscher Antwort dürfen Teams mit ≥100 Punkten
    „Ich weiß es!" drücken; das schnellste Team darf klauen.
 5. **Ende**: Rangliste.

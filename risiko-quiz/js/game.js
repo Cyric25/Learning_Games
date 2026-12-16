@@ -849,7 +849,6 @@ function renderTeamBar() {
       <span class="team-color-dot" style="background:${team.color};"></span>
       <span class="team-name">${escHtml(team.name)}</span>
       <span class="team-score" id="score-${team.id}">${team.score}</span>
-      <span class="score-delta" id="delta-${team.id}"></span>
       <div class="history-popup">
         <h4>${escHtml(team.name)} – Verlauf</h4>
         ${historyHtml}
@@ -860,25 +859,19 @@ function renderTeamBar() {
 }
 
 function animateScore(teamId, change) {
-  const el = document.getElementById(`delta-${teamId}`);
-  if (!el) return;
-  el.textContent = (change >= 0 ? '+' : '') + change;
-  el.className = 'score-delta';
-  void el.offsetWidth; // reflow
-  el.classList.add(change >= 0 ? 'animate-up' : 'animate-down');
+  rqFloatScoreDelta(document.getElementById(`score-${teamId}`), change);
 }
 
-function updateScoreDisplay(teamId) {
-  const team = gameData.teams.find(t => t.id == teamId);
-  const el = document.getElementById(`score-${teamId}`);
-  if (team && el) el.textContent = team.score;
-}
+// Punktestände beim Öffnen einer Frage merken → beim Schließen bekommt
+// jedes Team mit geänderter Punktzahl seine Animation (auch Klau: beide Teams)
+let scoresBeforeQuestion = null;
 
 // ── Question Modal ────────────────────────────────────────────
 function openQuestion(slot, questionId) {
   const q = GameModel.findQuestion(gameData, questionId);
   const currentTeam = GameModel.getCurrentTeam(gameData);
   if (!q || !currentTeam || GameModel.isQuestionPlayed(gameData, questionId)) return;
+  scoresBeforeQuestion = Object.fromEntries(gameData.teams.map(t => [t.id, t.score]));
 
   currentQuestionId = questionId;
   currentSlot = slot;
@@ -1134,7 +1127,6 @@ function weissNicht() {
     });
     document.getElementById('modal-score-preview').textContent =
       `${scoreBefore} → ${currentTeam.score}`;
-    showScoreFlash(false, penalty);
     renderTeamBar();
     // Frage mit Spieler vermerken (für Verlauf-Animation beim Schließen)
     if (!gameData.session) gameData.session = { playedQuestions: {}, playedCells: {} };
@@ -1189,7 +1181,6 @@ function resolveQuestion(correct) {
       `${historyEntry.scoreBefore} → ${historyEntry.scoreAfter}`;
   }
 
-  showScoreFlash(correct, historyEntry?.scoreChange || 0);
 
   // ── Klau-Modus: bei falscher offener Frage → Steal-Phase ──
   if (!correct && gameData.meta.settings.stealMode && q && q.type === 'open') {
@@ -1371,7 +1362,6 @@ function resolveStealAnswer(correct) {
 
   document.getElementById('modal-score-preview').textContent =
     `${scoreBefore} → ${team.score}`;
-  showScoreFlash(correct, scoreChange);
   renderTeamBar();
 
   if (correct) {
@@ -1461,17 +1451,15 @@ function closeModal() {
   renderBoard();
   renderTeamBar();
 
-  // Score-Animation für das Team, das zuletzt gespielt hat
-  const playedBy = GameModel.getQuestionPlayedBy(gameData, currentQuestionId);
-  if (playedBy) {
-    const team = gameData.teams.find(t => t.id == playedBy);
-    if (team) {
-      const last = team.history[team.history.length - 1];
-      if (last) {
-        animateScore(team.id, last.scoreChange);
-        updateScoreDisplay(team.id);
-      }
-    }
+  // Punkte-Animation erst jetzt (zurück in der Übersicht): für jedes Team,
+  // dessen Punktestand sich während dieser Frage geändert hat
+  if (scoresBeforeQuestion) {
+    const before = scoresBeforeQuestion;
+    scoresBeforeQuestion = null;
+    GameModel.getActiveTeams(gameData).forEach(team => {
+      const change = team.score - (before[team.id] ?? team.score);
+      if (change) animateScore(team.id, change);
+    });
   }
 
   currentQuestionId = null;
@@ -1481,17 +1469,6 @@ function closeModal() {
   if (GameModel.isGameFinished(gameData)) {
     setTimeout(showEndScreen, 500);
   }
-}
-
-function showScoreFlash(correct, change) {
-  const existing = document.querySelector('.score-flash');
-  if (existing) existing.remove();
-
-  const flash = document.createElement('div');
-  flash.className = 'score-flash ' + (correct ? 'correct' : 'wrong');
-  flash.innerHTML = `<span class="flash-text">${correct ? '+' : ''}${change}</span>`;
-  document.body.appendChild(flash);
-  flash.addEventListener('animationend', () => flash.remove());
 }
 
 // ── Timer-Sound ───────────────────────────────────────────────
