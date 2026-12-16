@@ -425,8 +425,8 @@
 
 <button id="board-view-btn" onclick="window.location.href='board.html?code='+gameCode" title="Tafelansicht öffnen">📺 Tafelansicht</button>
 
+<script src="../js/game-session.js"></script>
 <script src="js/shared.js"></script>
-<script src="../js/session-guard.js"></script>
 <script>
 const TEAM_COLORS = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
 const TEAM_EMOJIS = ['🔵','🔴','🟢','🟡'];
@@ -445,7 +445,7 @@ let submittingShot = false;
 let mcTimerInterval = null;
 let soloMode = false;
 let soloTimerSeconds = 0;
-let sessionGuard = null; // js/session-guard.js — Beitritt erst nach Spielstart, Reset → Abmelden
+let sessionGuard = null; // js/game-session.js — Beitritt erst nach Spielstart, Reset → Abmelden
 
 // Guard pro beigetretenem Spielcode (Solo-Modus nutzt keinen Guard)
 function createSessionGuard(code) {

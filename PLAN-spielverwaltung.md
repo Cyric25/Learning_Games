@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.doc erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-2.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -901,7 +901,7 @@ Neue Dateien und Fabriken beschreiben (Zweck, Einbindung, Kurzbeispiel aus 4.6),
 
 ### AP-2.1: `BsStorage` auf den Kern umstellen
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-1.doc
@@ -922,15 +922,21 @@ wird von `schiffeversenken/index.html`, `view.html` und `board.html` genutzt.
 4. Reset-Pfad (Grep `sgMarkReset` in `schiffeversenken/index.html`): sicherstellen, dass der Reset `takenTeams` auf dem Server leert (falls heute per Plain-Save → `{withTakenTeams:true}` im Wrapper-Aufruf nötig; Befund in Übergabenotiz).
 
 **Akzeptanzkriterien:**
-- [ ] `BsStorage` ist ≤ 25 Zeilen Wrapper; keine eigene fetch-/EventSource-Logik mehr in `shared.js`.
-- [ ] Testmatrix T1, T2, T3, T4, T5, T6, T7, T8 (Abschnitt 4.7) bestanden.
-- [ ] Schnelle Client-Sync: MC-Antwort auf S1 erscheint auf L in ≤ ~1 s.
-- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+- [x] `BsStorage` ist ≤ 25 Zeilen Wrapper; keine eigene fetch-/EventSource-Logik mehr in `shared.js`.
+- [x] Testmatrix T1, T2, T3, T4, T5, T6, T7, T8 (Abschnitt 4.7) bestanden.
+- [x] Schnelle Client-Sync: MC-Antwort auf S1 erscheint auf L in ≤ ~1 s (gemessen 43 ms über den 500-ms-Poll).
+- [x] Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - `node --check schiffeversenken/js/shared.js`; Inline-Skripte der 3 HTML parsen; Testmatrix auf dem Testserver mit L, S1, S2, B; T6 per `file://`.
 
 **Übergabenotiz:**
+- Geändert: `schiffeversenken/js/shared.js` (169 → 29 Zeilen; `BsStorage` = 9 Zeilen Wrapper auf `_bsCore = gsCreateStorage({apiPrefix:'bs-', lsKey:c=>'bs_gs_'+c, lsScanPrefix:'bs_gs_', serialize:_bsSer, deserialize:_bsDeser, sanitize:_bsSanitizeTeams, pollMs:500, defaultTitle:'Spiel'})`; `sseRetryMs` bleibt Standard 10000 wie heute). `index.html`, `view.html`, `board.html`: `<script src="../js/game-session.js">` vor `js/shared.js`; `../js/session-guard.js` aus index/view entfernt; zwei Kommentare angepasst. Wrapper-Signaturen: `save(gs, opts)`, `mutate(code, fn, tries)`, `load`, `loadGamesRegistry`, `deleteGame`, `subscribe`, `setCode`, `getCode`, `generateCode`, `checkServer`. `_ser`/`_deser` wurden von außen nicht benutzt (Grep) und entfallen als Methoden. sanitize läuft jetzt als eigener Hook nach deserialize (vorher in `_deser`).
+- Reset-Pfad (`startGame` in index.html): leert `takenTeams` bereits VOR dem Plain-Save per `mutate` → keine Änderung nötig; T4 bestätigt Server-`takenTeams` = [] nach Reset.
+- Abweichungen Kern vs. alt (verhaltensneutral für diese Aufrufer): `mutate`: `fn` liefert `false` = Abbruch (alle Schiffeversenken-Aufrufer liefern `undefined`); `save` liefert jetzt `{ok,rev}|null` statt `undefined` (Aufrufer ignorieren es); LocalStorage-Poll dedupliziert wie vorher.
+- **Testumgebung (wichtig für AP-2.2/2.3 und alle Folge-APs):** Der Testserver puffert SSE-Antworten bis zum Stream-Ende (curl: erste Daten erst nach 30 s; Ursache Apache/PHP auf Windows, nicht der Code). SSE-Updates kommen dort daher nur alle ~30 s (Reset/Kick-Erkennung im Test ~30 s). Für Latenztests wurde im Lehrkraft-Tab `window.EventSource` durch eine Attrappe ersetzt, die sofort `onerror` feuert → Polling 500 ms, danach `startSSE()`. Zusätzlich hängen weitere parallele EventSource-Verbindungen (6er-Limit/Pufferung). Außerdem: Testserver hat keine `data/questions.json`; für die Tests wurde `spiele-test/data/questions.json` (6 Testfragen) von Hand angelegt (Sync schließt `data` aus, bleibt erhalten).
+- `file://` kann der Browser-Pane nicht per Werkzeug steuern; T6 wurde über einen lokalen Node-Static-Server (127.0.0.1:8099, `api.php` bricht die Verbindung ab → Offline-Pfad) ausgeführt; der `file:`-Zweig des Kerns ist durch Kern-Tests abgedeckt.
+- Hinweis AP-2.2/2.3: Reset-Test per `showScreen('setup-screen'); startGame()` (Spiel im Playing-Zustand); L-Liste der Kick-Buttons hat die Klasse `team-status-kick`, Verbindungspunkt `team-conn-dot` (Schiffeversenken-eigenes Markup, `renderBanner`/`bannerStyle:null` für Code-Banner nötig: Banner heißt `showCodeBannerInline`, Text „Spielcode: XXXX (klicken zum Kopieren)“). Offene Punkte: keine.
 
 ---
 
@@ -1770,7 +1776,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
 | AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☑ | AP-1.rev | Commit d85f73b (rot: 64eca47); M1, M2, M4, M5, G5, G8, G9, G11, G12, Testserver-CSP |
 | AP-1.doc | Doku Phase 1 | sonnet | ☑ | AP-1.fix1 | Commit 020f19a; Merge/ZIP durch Orchestrator offen |
-| AP-2.1 | Schiffeversenken Storage | sonnet | ◐ | AP-1.doc | |
+| AP-2.1 | Schiffeversenken Storage | sonnet | ☑ | AP-1.doc | Commit COMMITHASH; BsStorage 9 Z. Wrapper |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
 | AP-2.3 | Schiffeversenken Beitritt/Kick | sonnet | ☐ | AP-2.2 | |
 | AP-2.rev | Review Phase 2 | opus | ☐ | AP-2.1–2.3 | |
@@ -1814,6 +1820,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.fix1 | `node --check` js/game-session.js, tests/run-tests.js, alle tests/*.test.js ok; rot (64eca47): 91 bestanden, 10 fehlgeschlagen; grün (d85f73b): `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen, Exit 0 (18 Storage + 36 Selector + 11 Guard + 27 TeamSeat + 9 Selbsttests); Filter ohne Treffer → Exit 1; 5 Mutationen erkannt; Guard-Abschnitt byte-gleich zu `js/session-guard.js`; `git diff --stat main` ohne Spieldateien/`api.php`/`js/session-guard.js`; Sync zweimal: `curl -sI …/spiele-test/spiele.html` 200 ohne `Content-Security-Policy`, `…/spiele-test/.git` → 404, Override-Block in Ziel-`.htaccess` genau einmal | bestanden | Opus-Agent |
 | 2026-12-16 | AP-1.doc | `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen; Link-Prüfung per Grep: `../js/game-session.js` existiert, Anker `entwicklung.md#tests` (neu gesetzt) vorhanden, `.zip-baseline` = `main`; Datei-Map vollständig | bestanden | Sonnet-Agent |
 | 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
+| 2026-12-16 | AP-2.1 | `node --check shared.js` ok; Inline-Skripte index/view/board parsen ok; `node tests/run-tests.js` 101/101. Testserver nach Sync, L=localhost, S1=127.0.0.1, S2=localhost (anderer Tab), B=board.html: **T1** Spiel YSMD erstellt (Liste, Banner „Spielcode: YSMD“, Registry), S1 gibt Code im Selector ein → view.html, „⏳ Warte auf den Spielstart…“ ✓; **T2** Blau belegt (disabled „belegt“) bei S2, L grüner Punkt ✓; **T3** ✕ bei Blau → `takenTeams` [1], S1 zurück in Teamwahl, `bs_myteam_4AHM` weg ✓; **T4** Reset (startGame auf laufendem Spiel): Server `takenTeams` [] / resetCount 1, S1+S2 landen nach ~30 s (SSE-Pufferung Testserver) auf Code-Eingabe, myteam-Schlüssel weg ✓; **T5** F5 bei S1 → direkt wieder Team Blau ✓; **T6** Offline per Node-Static-Server (kein api.php): Spiel V9ZT erstellt, nach Reload in Liste, bs_gs_V9ZT ✓ (file:// selbst nicht per Werkzeug steuerbar); **T7** Altstände 4AHM (mit alter Version angelegt, Team Blau belegt, bs_myteam gesetzt) und BQ6L: laden unverändert, S1 Reconnect ohne Wahl, L zeigt Punkt ✓; **T8** YSMD löschen → Liste/Registry ohne Eintrag, `YSMD.json` fehlt (nur .lock) ✓; Board zeigt Spielstand ✓. Schnelle Sync: MC-Antwort S1 → L 43 ms (Poll 500 ms). Konsole: keine JS-Fehler (nur Netzwerkmeldungen der Offline-Attrappe/404 favicon) | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
