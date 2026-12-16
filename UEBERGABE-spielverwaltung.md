@@ -38,7 +38,7 @@ Ablauf wie in den Phasen 2 bis 5. Es gibt ein Arbeitspaket pro Agent, und nach j
    git worktree add C:/tmp/spiele-sv-phase-6 -b sv-phase-6 origin/main
    git -C C:/tmp/spiele-sv-phase-6 push -u origin sv-phase-6
    ```
-3. **AP-6.1** (sonnet): Vorlagen in `_templates/spielverwaltung/` auf den Kern umstellen (E6).
+3. ~~**AP-6.1**~~ ☑ erledigt: Vorlage `_templates/spielverwaltung/game-session-setup.js`, `XxxStorage.js`/`game-manager.js` gelöscht; CLAUDE.md-Abschnitt „Spielverwaltung" (Copy-Paste-Code) bleibt für AP-6.doc.
 4. **AP-6.2** (sonnet): Duplikat-Prüfung per Grep, verwaiste Funktionen entfernen, `js/session-guard.js` löschen und die Guard-Tests auf `js/game-session.js` als einzige Ladequelle umstellen. Dabei beachten: Kommentare in `Labyrint-Quiz/play.html`, `Labyrint-Quiz/js/{labyrinth,play}.js` und `quizpfad/js/quizpfad.js` erwähnen „session-guard“ nur als Text; Grep darf diese Treffer nicht blockieren (Kommentar anpassen oder als Treffer erklären).
 5. AP-6.rev (opus, nur lesend), bei Befunden AP-6.fix1, dann AP-6.doc. Danach Merge, Push auf `main`, ZIP.
 

@@ -211,9 +211,10 @@ Wenn der Fragebogen (§0) „Multi-Device + zentrale DB" ergibt:
    dem Prefix.
 3. In `.htaccess` den SSE-`RewriteCond` und die Deny-Regel um den neuen Prefix
    erweitern.
-4. Storage-Objekt (`XxxStorage`) einbinden — inkl. `_ser`/`_deser`,
-   `mutate`, `checkServer`-TTL, Change-Detection im `subscribe`, `X-Admin-Key` in
-   destruktiven Aufrufen.
+4. Kern `js/game-session.js` einbinden und nach
+   `_templates/spielverwaltung/game-session-setup.js` konfigurieren
+   (`gsCreateStorage` + dünner Wrapper, `gsCreateSelector`,
+   `gsCreateTeamSeat` bzw. `gsCreateRoster`); keine eigenen Storage-Kopien.
 5. `index.html` (Spielwähler + Setup + Board), `view.html`, optional
    `board.html`/`solo.html`. `admin.html` als Verweis auf `../admin.html`.
    **Der Spielwähler nutzt den einheitlichen Look:** `css/spielwaehler.css`

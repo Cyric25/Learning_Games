@@ -1107,8 +1107,7 @@ Referenz-Implementierungen: Risiko-Quiz (`admin.html` + `shared.js`), Leiterspie
 | `gs-selector.html` | HTML-Block Spielwähler-Screen (admin.html-Stil, mit Card-Wrapper) |
 | `index-selector.html` | HTML-Block Spielwähler-Screen (index.html-Stil, kein Card-Wrapper) |
 | `gs-styles.css` | Alle `.gs-*` CSS-Regeln (kanonisch, Variante A + B) |
-| `XxxStorage.js` | Storage-Objekt mit API + localStorage-Fallback |
-| `game-manager.js` | Spielwähler-JS (createNewGame, _gsEnter, _gsDelete, …) |
+| `game-session-setup.js` | Beispielkonfiguration des Kerns `js/game-session.js` (Storage + Wrapper, Spielwähler, Team-Sitz/Roster, Lobby-Hilfen) |
 | `cat-selector.html` | HTML-Block Kategorieauswahl (Setup-Screen) |
 | `cat-selector.js` | Kategorieauswahl-JS (buildCategoryUI, toggleAllCategories, …) |
 | `cat-selector.css` | Kategorieauswahl-CSS (Akkordeon, Variante A + B) |

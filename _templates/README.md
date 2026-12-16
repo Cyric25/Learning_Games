@@ -11,8 +11,7 @@ Fertige Templates zum Kopieren — Platzhalter `Xxx`/`xxx`/`PREFIX` durch den Sp
 | `spielverwaltung/gs-selector.html` | HTML-Block Spielwähler-Screen | admin.html-Stil (mit Card-Wrapper `.gs-container`) |
 | `spielverwaltung/index-selector.html` | HTML-Block Spielwähler-Screen | index.html-Stil (kein Card, full-screen zentriert) |
 | `spielverwaltung/gs-styles.css` | Alle `.gs-*` CSS-Regeln (kanonisch) | Für beide Selector-Varianten |
-| `spielverwaltung/XxxStorage.js` | Storage-Objekt mit API + localStorage-Fallback | Immer |
-| `spielverwaltung/game-manager.js` | Spielwähler-JS (createNewGame, _gsEnter, _gsDelete, copyCode, …) | Immer |
+| `spielverwaltung/game-session-setup.js` | Kommentierte Beispielkonfiguration des Kerns `js/game-session.js`: `gsCreateStorage` + Wrapper, `gsCreateSelector` (+ Hoisting/window-Exports), `gsCreateTeamSeat` (Lehrkraft + Schüler) bzw. `gsCreateRoster`, copyCode/showLobbyScreen, Liste der bekannten Fallen | Immer |
 
 ### Setup-Flow (3 Screens: Setup → Kategorien → Lobby)
 
@@ -69,16 +68,21 @@ Screens ohne Spielverwaltung (z.B. QuizPfad):
    - Variante A (Leiterspiel: `--bg-sidebar`/`--bg-field`/`--border`) oder
    - Variante B (Labyrinth: `--bg-secondary`/`--bg-card`/`--border-card`) wählen
    - `--bg-primary` in `:root` + `body.dark` definieren (flache Farbe, kein Gradient)
-6. **JS**: `XxxStorage.js` + `game-manager.js` + `cat-selector.js` in Spiellogik-JS kopieren
+6. **JS**: `<script src="../js/game-session.js?v=…">` vor dem Spielskript einbinden
+   (nie zusätzlich `session-guard.js`); `game-session-setup.js` als Vorlage in das
+   Spiel-JS übernehmen (Abschnitt 4A Team-Spiel ODER 4B Roster-Spiel, den anderen
+   löschen) + `cat-selector.js`. **Keine Storage-Kopie** — der Kern ist die einzige Implementierung.
 7. **Suchen & Ersetzen**:
-   - `XxxStorage` → Name des Storage-Objekts (z.B. `LsStorage`)
-   - `PREFIX` → Kleinbuchstaben-API-Prefix (z.B. `ls-`)
-   - `PREFIX_gs_` → localStorage-Key-Prefix (z.B. `ls_gs_`)
+   - `XxStorage` / `_xxCore` / `xx` → Spielkürzel (z.B. `LsStorage`, `_lsCore`)
+   - `'xx-'` → API-Prefix (z.B. `ls-`)
+   - `'xx_gs_'` → localStorage-Key-Prefix (z.B. `ls_gs_`), eigener Präfix pro Spiel
    - `'Spielname'` → tatsächlicher Spieltitel
    - `selectedCategoryIds` → konsistent im ganzen JS (oder eigener Name)
    - `updateCatSelectInfo()` → spielspezifische Zähllogik eintragen
    - `_countLeafQ()` → Option A/B/C wählen (Kommentar im Template)
-8. **api.php**: Neuen Block für `PREFIX-games`, `PREFIX-game`, `PREFIX-sse` einfügen
+8. **api.php**: Prefix in `$gameDirs` eintragen (Verzeichnis + Titel); die Endpunkte
+   `PREFIX-games`, `PREFIX-game`, `PREFIX-sse` entstehen daraus. Bei Geheimfeldern
+   zusätzlich `$gameFilters` / `$gameProtectedFields`; `.htaccess` ergänzen.
 9. **CLAUDE.md** → `## Spielverwaltung` Tabelle um neues Spiel ergänzen
 
 ---
@@ -108,7 +112,7 @@ Für Spiele **mit Spielverwaltung** (Spielcode vorhanden):
 
 1. **HTML**: `lobby-screen.html` einfügen (nach `#category-screen`, vor `#game-screen`)
 2. **CSS**: Lobby-Styles sind in `setup-screen.css` enthalten — keine extra Datei
-3. **JS** in `game-manager.js`:
+3. **JS** (Lobby-Hilfen in `game-session-setup.js`):
    - `showLobbyScreen(summaryText)` aufrufen statt direkt zu `#game-screen` zu wechseln
    - `startGame()` als window-Funktion exportieren: `window.startGame = startGame`
 4. **Beispiel-Aufruf** (in `proceedFromCategories()` o.ä.):
@@ -123,10 +127,13 @@ Für Spiele **mit Spielverwaltung** (Spielcode vorhanden):
 ## Wichtige Regeln
 
 ### Spielverwaltung
-- `createNewGame` **muss** als `async function createNewGame()` deklariert werden (nicht `window.xxx = ...`)
+- Die Logik liegt im Kern (`gsCreateSelector` …); im Spiel bleiben nur dünne **Function Declarations**
+  (`async function createNewGame() { return selector.create(); }`, nicht `window.xxx = ...`)
   → Function Declarations werden gehoisted, Assignments nicht.
-- `_gsEnter` / `_gsDelete` als reguläre Declarations definieren, danach manuell exportieren:
+- `_gsEnter` / `_gsDelete` ebenso als Declarations, danach manuell exportieren:
   `window._gsEnter = _gsEnter;` (nach den Declarations, vor DOMContentLoaded)
+- Bekannte Fallen (Kern-Objekt als `storage`, `seat.join` zuerst, `check` zuerst, `resetCount`,
+  `withTakenTeams`, Viewer-Id `'*'`, neue Runden-`num`, `?v=`): Kopf von `game-session-setup.js`.
 - Bei Spielen mit lokalem State (Maze-Grid, SVG-Board): State in `_gsEnter()` aus Spielstand wiederherstellen.
 
 ### Kategorieauswahl
@@ -146,6 +153,6 @@ Für Spiele **mit Spielverwaltung** (Spielcode vorhanden):
   → Im Template mit `← DARK-FIRST` markierte Stellen tauschen
 
 ### copyCode
-- In `game-manager.js` enthalten, manuell auf window exportiert: `window.copyCode = copyCode`
+- In `game-session-setup.js` enthalten, manuell auf window exportiert: `window.copyCode = copyCode`
 - Verwendet `navigator.clipboard` (HTTPS / localhost) mit `execCommand`-Fallback
 - onclick-Verwendung: `onclick="copyCode(this)"` auf dem Element das den Code als Text enthält

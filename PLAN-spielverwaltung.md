@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-5.doc erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -2012,7 +2012,7 @@ Push, ZIP.
 
 ### AP-6.1: Vorlagen auf den Kern umstellen
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-5.doc
@@ -2026,14 +2026,18 @@ Neue Spiele sollen den Kern nutzen statt zu kopieren (E6).
 - `_templates/README.md` (Checkliste anpassen)
 
 **Akzeptanzkriterien:**
-- [ ] Vorlage ist mit `node --check` gültig und beschreibt alle Konfigurationsfelder aus 4.2–4.5.
-- [ ] Kein Verweis mehr auf `XxxStorage.js`/`game-manager.js` im Repo (Grep, außer in diesem Plan).
-- [ ] Datei-Map aktualisiert.
+- [x] Vorlage ist mit `node --check` gültig und beschreibt alle Konfigurationsfelder aus 4.2–4.5.
+- [x] Kein Verweis mehr auf `XxxStorage.js`/`game-manager.js` im Repo (Grep, außer in diesem Plan und `UEBERGABE-spielverwaltung.md`).
+- [x] Datei-Map aktualisiert.
 
 **Tests:**
 - `node --check`; Grep.
 
 **Übergabenotiz:**
+- **Neu:** `_templates/spielverwaltung/game-session-setup.js` (Abschnitte 1 Kern + Wrapper, 2 Spielwähler mit Hoisting/window-Exports, 3 Lobby-Hilfen `copyCode`/`showLobbyScreen`/`showCodeBannerInline` aus dem alten `game-manager.js`, 4A Team-Spiel Lehrkraft + Schüler, 4B Roster-Spiel Lehrkraft + Schüler). Kopfkommentar listet die bekannten Fallen. Optionen nach dem Kopfkommentar von `js/game-session.js` (cacheLoads, sseRetryMs 0, bannerId/bannerStyle/renderBanner, expiryHint, onJoin/onKick/turnOrder), nicht nach 4.2–4.5.
+- **Gelöscht:** `XxxStorage.js`, `game-manager.js`. **Angepasst:** `_templates/README.md` (Dateitabelle, Checkliste, Regeln), `lobby-screen.html` (Kommentarverweise), `CLAUDE.md` (nur die zwei Tabellenzeilen der Kopiervorlagen; der Abschnitt „Spielverwaltung" mit Copy-Paste-Code bleibt für AP-6.doc), `docs/entwicklung.md` (Schritt 4). Datei-Map ergänzt.
+- **Probelauf:** Vorlage mit `tests/helpers/fake-env.js` und simuliertem Server geladen (Temp-Skript, nicht im Repo): Spiel anlegen, Registry, Start, claim/Doppel-claim (false)/release, lost-seat, Reset mit `resetCount`, Roster join/Name klemmen/kick (+ `onKick`) liefen fehlerfrei.
+- **Tests:** `node --check` Vorlage; `node tests/run-tests.js` 169/169; Grep `XxxStorage.js|game-manager` ohne Treffer außerhalb Plan/Übergabe. Rest-Treffer `XxxStorage` (ohne `.js`) steckt im CLAUDE.md-Copy-Paste-Code → AP-6.doc.
 
 ---
 
@@ -2334,7 +2338,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.rev | Review Phase 5 | opus | ☑ | AP-5.1–5.4 | 0 kritisch, M1/M2/G1/G2/G4 → AP-5.fix1, N17/N18 |
 | AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ☑ | AP-5.rev | Commit 146f28b (rot: 3833ff3); M1, M2, G1, G2, G4; `game-session.js?v=5` |
 | AP-5.doc | Doku Phase 5 | sonnet | ☑ | AP-5.fix1 | Commit ec62054; Merge/ZIP folgen durch Orchestrator |
-| AP-6.1 | Vorlagen auf Kern | sonnet | ◐ | AP-5.doc | |
+| AP-6.1 | Vorlagen auf Kern | sonnet | ☑ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☐ | AP-6.rev | |
@@ -2388,6 +2392,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-5.rev | Review nur lesend; 164/164; Inline-Parse aller 25 geänderten Seiten; 15 Mutationsproben (14 erkannt); Browser Lehrkraft + zwei Geräte (Warten, belegt, Kick mitten in der Frage, Wiedereintritt, beide Resets); M1 und M2 reproduziert. Nicht geprüft: echtes `file://`, ungepuffertes SSE, Root-`admin.html` Speichern/Import (nur Codevergleich) | bestanden (0 kritisch, M1/M2 → AP-5.fix1) | Opus-Agent |
 | 2026-12-16 | AP-5.fix1 | `node --check` game-session.js, game.js, cache-Test ok; Inline-Skripte aller 25 geänderten HTML parsen; rot (3833ff3) 167/2, grün (146f28b) `node tests/run-tests.js` 169/169 (+5); Guard byte-gleich; `?v=5` auf allen 25 Seiten. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`), Spiel RALY: **M1** Cache `setup` → `running` per SSE → SSE-Fehler + `fetch`-Fehler (simuliert): Zuschauer 12,5 s und Teamwahl 3,5 s ohne Abmeldung, danach normal weiter; **Reset während des Aussetzers** → S1 (Teamwahl) und S2 (im Team) nach Wiederkehr auf der Code-Eingabe, `resetCount` 2; **M2** S1 Team 1 → Ende (Rangliste ok, Schlüssel weg) → „Nochmal spielen“ → S2 wählt Team 1 → S1 öffnet neu: Teamwahl, Team 1 „belegt“; **G2** Abfragen der Lehrkraft: im Spiel 9 in 4 s, nach Ende 0, nach Reset 0, nach Start und „Fortsetzen“ läuft der Poll, Belegung live; **G1** Screenshots dunkel/hell, Kontrast gemessen 4,6–7,2:1; Kick per ✕ und F5-Reconnect ok. QuizPfad (QBBX) und Just One (BDQP): Beitritt, F5, Kick ok. Testspiele gelöscht, Fragen-DB unverändert (Prüfsumme). Konsole ohne JS-Fehler | bestanden (`file://` und ungepuffertes SSE nicht getestet) | Opus-Agent |
 | 2026-12-16 | AP-5.doc | Doku-AP; `node tests/run-tests.js` 169/169; Relativlinks und Anker aller geänderten MD-Dateien per Wegwerf-Skript geprüft (nur drei Platzhalter-Treffer, schon vorher vorhanden); `git diff` nur MD; Aussagen der Notizen an `shared.js`, `admin.js`, `view.html`, `game.js`, `game-session.js` und den `?v=`-Ständen geprüft | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-6.1 | `node --check` `_templates/spielverwaltung/game-session-setup.js` ok; Probelauf mit `tests/helpers/fake-env.js` + simuliertem Server (Temp-Skript, nicht im Repo): Spiel anlegen, Registry, Start, claim/Doppel-claim/release/lost-seat, Reset (`resetCount`), Roster join/kick; `node tests/run-tests.js` 169/169; Grep `XxxStorage.js\|game-manager` ohne Treffer außer Plan/Übergabe | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 

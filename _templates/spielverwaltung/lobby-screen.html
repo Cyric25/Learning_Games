@@ -7,7 +7,7 @@
 
      VORAUSSETZUNGEN:
        setup-screen.css  → #lobby-screen Styles
-       game-manager.js   → showLobbyScreen(), copyCode(), startGame()
+       game-session-setup.js → showLobbyScreen(), copyCode(), startGame()
 
      ANPASSEN:
        startGame()        → spielspezifische Startfunktion
@@ -15,7 +15,7 @@
        #lobby-summary     → wird per showLobbyScreen(summaryText) befüllt
        #lobby-code-val    → wird per showLobbyScreen() mit dem Spielcode befüllt
 
-     BEFÜLLEN PER JS (in game-manager.js showLobbyScreen()):
+     BEFÜLLEN PER JS (in game-session-setup.js showLobbyScreen()):
        document.getElementById('lobby-code-val').textContent = code;
        document.getElementById('lobby-summary').textContent = '4 Teams · 3 Kategorien · 120 Fragen';
 
