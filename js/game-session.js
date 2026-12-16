@@ -69,11 +69,11 @@
  * Kopie von js/session-guard.js (Entscheidung E4) weiter unten — nur var + Function
  * Declarations, daher bricht auch eine versehentliche Doppeleinbindung beider Dateien
  * nichts. Guard-Code bis zur Löschung von session-guard.js (AP-6.2) NICHT ändern.
- * Team-Beitritt gsCreateTeamSeat(cfg): siehe Abschnittskopf am Dateiende.
+ * Team-Beitritt gsCreateTeamSeat(cfg) und offenes Spieler-Roster gsCreateRoster(cfg)
+ * (Just One, Insider, Hochstapler): siehe die Abschnittsköpfe am Dateiende.
  *
- * Folgt in späteren APs: gsCreateRoster (AP-4.1).
- * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2–4.4; Tests:
- * tests/game-session.storage.test.js, …selector…, …guard…, …teamseat… (node tests/run-tests.js).
+ * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2–4.5; Tests:
+ * tests/game-session.storage.test.js, …selector…, …guard…, …teamseat…, …roster… (node tests/run-tests.js).
  * ========================================================================== */
 
 /** Storage-Fabrik: Code, save/load, CAS-mutate, Registry, SSE/Polling, localStorage-Fallback. */
@@ -685,6 +685,144 @@ function gsCreateTeamSeat(cfg) {
       lsDel(norm(code) || curCode);
       mine = null;
       seatRev = null;
+    }
+  };
+  return api;
+}
+
+/* ============================================================================
+ * Offenes Spieler-Roster gsCreateRoster(cfg) — Just One, Insider, Hochstapler.
+ * Beitritt mit selbstgewähltem Namen (playerId pro Code in localStorage),
+ * Lehrkraft-Kick aus players[] (+ turnOrder[]), Kick-Erkennung, Reconnect.
+ * Ersetzt getOrCreatePlayerId/submitName/handleKicked/kickPlayer-Duplikate.
+ *
+ *   const roster = gsCreateRoster({
+ *     storage: _joCore,                        // Pflicht: gsCreateStorage-Objekt (viewerFilter:true)
+ *     idKey: c => 'jo_playerId_' + c,          // Pflicht: exakt heutiger Schlüssel
+ *     turnOrder: true,                         // false (Hochstapler) → kick lässt turnOrder unberührt
+ *     onJoin: (draft, id, name) => {…},        // optional, nur beim Neueintrag (Insider: turnOrder.push)
+ *     onKick: (draft, id) => {…}               // optional, nach dem Entfernen (currentRound aufräumen)
+ *   });
+ *   roster.playerId(code)      vorhandene oder neue Id ('p-<zeit36>-<zufall36>'), unter idKey gespeichert
+ *   roster.saved(code)         gespeicherte Id oder null (legt nichts an)
+ *   roster.join(code, name)    setViewerId(Id) VOR dem Laden; mutate → players += {id,name,joinedAt}
+ *                              (schon dabei → unverändert speichern) → Stand | null
+ *   roster.kick(code, id)      mutate → players -= id, turnOrder -= id (currentTurnIdx klemmen), onKick
+ *                              → Stand | null
+ *   roster.reconnect(code, gs) gespeicherte Id in gs.players → Id (setViewerId); sonst Schlüssel
+ *                              löschen, setViewerId(null) → null
+ *   roster.isKicked(gs, id?)   Array.isArray(gs.players) && Id fehlt (id Standard: eigene Id)
+ *   roster.me() · roster.forget(code)   (forget: Schlüssel löschen, setViewerId(null))
+ * Rev-Grenze (wie gsCreateTeamSeat, AP-3.fix1): join bzw. reconnect merken sich die _rev
+ * des Stands mit der eigenen Id. isKicked wertet für die EIGENE Id einen Stand mit
+ * kleinerer _rev (verspätet zugestellt) NICHT als Kick; Stände ohne _rev und mit
+ * _rev >= Grenze wie bisher. Der Viewer-Filter in api.php lässt _rev im Stand.
+ * Namen kürzt/klemmt das Spiel (trim/slice bzw. sanitize-Hook des Storage).
+ * ========================================================================== */
+function gsCreateRoster(cfg) {
+  cfg = cfg || {};
+  const storage = cfg.storage;
+  if (!storage || typeof storage.mutate !== 'function') throw new Error('gsCreateRoster: storage (gsCreateStorage-Objekt) fehlt');
+  if (typeof cfg.idKey !== 'function') throw new Error('gsCreateRoster: idKey (Funktion) fehlt');
+  const idKey = cfg.idKey;
+  const useTurnOrder = cfg.turnOrder !== false;
+  const onJoin = typeof cfg.onJoin === 'function' ? cfg.onJoin : null;
+  const onKick = typeof cfg.onKick === 'function' ? cfg.onKick : null;
+  const norm = c => (c ? String(c).toUpperCase() : null);
+  const revOf = gs => (gs && typeof gs._rev === 'number' && gs._rev > 0 ? gs._rev : null);
+  const setViewer = id => { if (typeof storage.setViewerId === 'function') storage.setViewerId(id); };
+
+  let curCode = null;   // Code des aktuellen Beitritts
+  let mine = null;      // eigene playerId (nach join/reconnect)
+  let joinRev = null;   // _rev des Stands mit der eigenen Id (Rev-Grenze)
+
+  const api = {
+    playerId(code) {
+      const c = norm(code);
+      let id = null;
+      try { id = localStorage.getItem(idKey(c)); } catch (e) {}
+      if (!id) {
+        id = 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 8);
+        try { localStorage.setItem(idKey(c), id); } catch (e) {}
+      }
+      return id;
+    },
+
+    saved(code) {
+      const c = norm(code) || curCode;
+      if (!c) return null;
+      try { return localStorage.getItem(idKey(c)) || null; } catch (e) { return null; }
+    },
+
+    me() { return mine; },
+
+    async join(code, name) {
+      const c = norm(code);
+      if (!c) return null;
+      if (c !== curCode) { curCode = c; mine = null; joinRev = null; }
+      const id = api.playerId(c);
+      setViewer(id);   // vor dem ersten Laden: schon die erste Antwort ist gefiltert
+      const res = await storage.mutate(draft => {
+        if (!Array.isArray(draft.players)) draft.players = [];
+        if (draft.players.some(p => p.id === id)) return; // schon dabei (Re-Join)
+        draft.players.push({ id, name, joinedAt: new Date().toISOString() });
+        if (onJoin) onJoin(draft, id, name);
+      }, { code: c });
+      if (!res) return null;
+      mine = id;
+      joinRev = revOf(res);
+      return res;
+    },
+
+    async kick(code, playerId) {
+      const c = norm(code) || curCode;
+      if (!c) return null;
+      const res = await storage.mutate(draft => {
+        draft.players = (draft.players || []).filter(p => p.id !== playerId);
+        if (useTurnOrder) {
+          draft.turnOrder = (draft.turnOrder || []).filter(id => id !== playerId);
+          if (draft.currentTurnIdx >= draft.turnOrder.length) draft.currentTurnIdx = 0;
+        }
+        if (onKick) onKick(draft, playerId);
+      }, { code: c });
+      return res || null;
+    },
+
+    reconnect(code, gs) {
+      const c = norm(code);
+      if (!c) return null;
+      if (c !== curCode) { curCode = c; mine = null; joinRev = null; }
+      const id = api.saved(c);
+      if (id && gs && Array.isArray(gs.players) && gs.players.some(p => p.id === id)) {
+        mine = id;
+        joinRev = revOf(gs);
+        setViewer(id);
+        return id;
+      }
+      setViewer(null);
+      if (id) { try { localStorage.removeItem(idKey(c)); } catch (e) {} }
+      mine = null;
+      joinRev = null;
+      return null;
+    },
+
+    isKicked(gs, id) {
+      const pid = id === undefined || id === null ? mine : id;
+      if (!pid || !gs || !Array.isArray(gs.players)) return false;
+      if (gs.players.some(p => p.id === pid)) return false;
+      if (pid === mine && joinRev !== null) {
+        const rev = revOf(gs);
+        if (rev !== null && rev < joinRev) return false; // verspäteter Altstand
+      }
+      return true;
+    },
+
+    forget(code) {
+      const c = norm(code) || curCode;
+      if (c) { try { localStorage.removeItem(idKey(c)); } catch (e) {} }
+      mine = null;
+      joinRev = null;
+      setViewer(null);
     }
   };
   return api;

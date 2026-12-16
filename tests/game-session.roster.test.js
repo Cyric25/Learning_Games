@@ -238,7 +238,7 @@ module.exports = {
     assert.deepStrictEqual(srv.state.turnOrder, ['p-a', 'p-b']);
     assert.strictEqual(srv.state.currentTurnIdx, 0, 'Index ausserhalb → 0 (wie kickPlayer)');
     assert.strictEqual(srv.state.currentRound, null, 'onKick-Aenderung gespeichert');
-    assert.deepStrictEqual(seen, [{ id: 'p-c', players: ['p-a', 'p-b'], turnOrder: ['p-a', 'p-b'] }], 'onKick nach dem Entfernen');
+    assert.deepStrictEqual(plain(seen), [{ id: 'p-c', players: ['p-a', 'p-b'], turnOrder: ['p-a', 'p-b'] }], 'onKick nach dem Entfernen');
     const p = posts(env);
     assert.strictEqual(p.length, 1);
     assert.strictEqual(body(p[0])._baseRev, 1, 'Kick per CAS');
