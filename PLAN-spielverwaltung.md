@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-4.fix1 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-4.doc erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1709,7 +1709,7 @@ Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (u
 
 ### AP-4.doc: Dokumentation Phase 4
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-4.rev
@@ -1720,12 +1720,19 @@ Kleine Client-Korrekturen aus AP-4.rev ohne sichtbare Verhaltensänderung: M1 (u
 `gsCreateRoster`); Datei-Map. Danach Merge, Push, ZIP.
 
 **Akzeptanzkriterien:**
-- [ ] Doku aktuell; Datei-Map aktuell.
+- [x] Doku aktuell; Datei-Map aktuell.
+
+- [ ] Orchestrator: Merge `sv-phase-4` → `main`, Push, ZIP.
 
 **Tests:**
 - entfällt; Links prüfen.
 
 **Übergabenotiz:**
+- Commit 1ca0af7. `docs/spiele/just-one.md`, `insider.md`, `hochstapler.md`: neuer Abschnitt „Aufbau über den gemeinsamen Kern (seit Phase 4)“ (Kern-Objekt `_joCore`/`_inCore`/`_hsCore` + Wrapper, `gsCreateSelector`, `gsCreateRoster` mit Optionen `onJoin`/`onKick`/`turnOrder:false`, Verhaltensdeltas: Polling-Dedup, Sortierung, Code groß, Rev-Grenze in `isKicked`, erster Load mit `playerId=*`, Schreibsperre nach Kick) und „Bekannte Einschränkungen“ (G1 nur Hochstapler, G3, G4, Schutzumfang des Viewer-Filters); Dateitabellen aktualisiert (kein „Duplikat“ mehr).
+- `docs/architektur.md` §7: Storage-Tabelle (drei Roster-Spiele Kern + Wrapper), Kern-Stand, „Fünf Bausteine“, neuer Abschnitt `gsCreateRoster` (Anker `#roster`: Optionen, Methoden, Rev-Grenze, Viewer-Filter: schützt nur vor ehrlichen Clients, `'*'` vor dem Beitritt), Cache-Bust (`game-session.js?v=3` auf den Roster-Seiten).
+- `CLAUDE.md`: Projektbaum `game-session.js`, Satz zum Schutzumfang + Viewer-Id vor jedem Laden, Just-One-Spielverwaltung (Roster über `gsCreateRoster`).
+- Datei-Map (außerhalb des Repos): Roster-Testzahl 38 (32 + 6 aus fix1), Abschnitt Viewer-gefilterter State um Schutzumfang erweitert; sonst schon aktuell.
+- `node tests/run-tests.js` 147/147; Relativlinks/Anker der geänderten Docs per Skript geprüft (keine fehlenden Ziele). Offen: Merge nach `main`, Push, ZIP (Orchestrator). Offene Befunde für Phase 6: G1 (Hochstapler-Geist, braucht `api.php`), G3 (`playerId` in `onclick`).
 
 ---
 
@@ -2060,7 +2067,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-4.4 | Hochstapler auf Kern | sonnet | ☑ | AP-4.3 | Commit 6b9630a; `HsStorage` 12 Z. Wrapper, `_hsCore` (`viewerFilter`, `sseRetryMs:0`), `selector` (`expiryHint:false`) + `roster` (`hs_playerId_`, `turnOrder:false`, `onKick`) |
 | AP-4.rev | Review Phase 4 | opus | ☑ | AP-4.1–4.4 | 0 kritisch, keine Regression; M1/G2/G5 → AP-4.fix1, G1/G3 offen |
 | AP-4.fix1 | Korrekturen aus Review Phase 4 | sonnet | ☑ | AP-4.rev | Commit a16895a; M1 (`'*'` vor erstem Load), G2 (`!myPlayerId` → return), +6 Roster-Tests (147/147) |
-| AP-4.doc | Doku Phase 4 | sonnet | ◐ | AP-4.fix1 | |
+| AP-4.doc | Doku Phase 4 | sonnet | ☑ | AP-4.fix1 | Commit 1ca0af7 |
 | AP-5.1 | Risiko `StorageManager` delegiert | opus | ☐ | AP-4.doc | |
 | AP-5.2 | Risiko Spielwähler | sonnet | ☐ | AP-5.1 | |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☐ | AP-5.2 | |
@@ -2106,6 +2113,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-4.4 | `node --check` shared/game/play ok; Inline-Skripte index 1/1, view 1/1, board 1/1 parsen; `node tests/run-tests.js` 141/141. Testserver (L=localhost, S1..S5=`127.0.0.1`, `s2/s3/s4/s5.localhost`, B=board.html), JS-Cache durch neue `?v=` umgangen. **T7** Altstand T7HS (VOR Sync mit altem Code per API: laufend, Runde `hinting`, 5 Spieler, Hochstapler Cara, `secretWord` gesetzt): nach Sync Lehrkraft sieht alles, S1 (`hs_playerId_T7HS`=Cara-Id) reconnectet direkt ins Spiel als Hochstapler ohne Wort, S2 (Ben) sieht das Wort ✓. **T1** neues Spiel (Karten-HTML/Status/Datum wie vorher, URL `?code=`, Inline-Banner), 5 Spieler:innen treten per Code bei (`hs_playerId_<CODE>`, `players[]` mit `id,name,joinedAt`, kein `turnOrder` im Stand) ✓. **T3** Kick im Warteraum: S5 zeigt `screen-kicked` → `screen-name` (27 s SSE-Puffer), Schlüssel weg, neuer Beitritt mit neuer Id ✓. **Viewer-Filter** (Netzwerkantwort `?f=hs-game&playerId=…`): Runde 1 (1 Hochstapler): Hochstapler ohne `secretWord`, `impostorIds` = nur eigene Id; 4 andere mit Wort und `impostorIds: []`; Tafel (`*`) ohne `secretWord` und ohne Ids; Lehrkraft alles. Runde 2 (2 Hochstapler, Ben+Cara): beide ohne Wort, jeder nur die eigene Id, übrige mit Wort. **Geheimfeld-Schutz:** nach 4 und nach allen Schüler-`mutate`-POSTs (Abstimmung, Stichwahl, Schließen) liefert der Server (Lehrkraft-GET) `secretWord`+`impostorIds` unverändert ✓. **Runde komplett:** Hinweisrunden 1/2, Abstimmung, Gleichstand → Stichwahl (`runoffIds` [Cara, Dora]), Stimmen schließen im selben mutate → `voteClosed` (`votedId`=Cara), `resolveVote` → `lastChance`, `lastChanceResolve(false)` → `honest`, Ergebnis/`roundHistory` ✓; Tafel in `lastChance` ohne Wort ✓. **T5** F5 von S3 (Cara, Hochstapler) in `lastChance`: gleiche Id, Spielansicht, `impostorIds` nur eigene, kein Wort ✓. **Hochstapler-Kick** (Runde 2, hinting): Ben (S2) → Meldung + Namensscreen, Schlüssel weg; `players`/`speakOrder` bereinigt, kein `turnOrder`-Feld angelegt; `impostorIds` bleibt wegen Server-`protectSecretRoundFields` auf 2 (vorbestehend, siehe Notiz) ✓/Befund. **T8** Spiele über den Spielwähler gelöscht (Karte weg, Registry-Eintrag weg, Datei weg, GET → `[]`). **T6** Node-Static-Server, der `api.php` abbricht (Port 8096): Spiel erstellen, Spielwähler zeigt es (localStorage-Registry), neu laden + Setup, Löschen ✓; nur erwartete `ERR_EMPTY_RESPONSE` in der Konsole; sonst keine Konsolenfehler (L, S1). **Phasen-Smoke:** Just One, Insider, QuizPfad (S1 `view.html` → „⏳ Warte auf den Spielstart…“), Schiffeversenken, Labyrinth, Leiterspiel: Spiel erstellen (Setup-Screen, Registry-Eintrag) und löschen ✓; T3/T5 der Team-Spiele nicht erneut (Dateien/Kern unverändert seit AP-3.rev) | bestanden (Befund: Kick eines von 2 Hochstaplern, vorbestehend) | Sonnet-Agent |
 | 2026-12-16 | AP-4.rev | Review nur lesend; 141/141; Inline-Parse 9 Seiten; Browser Just One/Insider/Hochstapler (Filter je Rolle inkl. Tafel, Geheimfeld-Schutz, Kick, F5, Löschen, parallele Beitritte) | bestanden (0 kritisch, M1 → AP-4.fix1) | Opus-Agent |
 | 2026-12-16 | AP-4.fix1 | `node --check` 3× play.js ok; Inline-Parse view.html 3× 1/1; `node tests/run-tests.js` 147/147 (+6). Testserver nach Sync, `?v=3`. Je Spiel (Hochstapler `YDPP`, Insider `4F53`, Just One `X29U`; Lehrkraft `localhost`, Schüler `127.0.0.1`, `s2/s3/s4/s5.localhost`): Runde gestartet, **neues Gerät (s4) ohne gespeicherte Id mitten in der Runde**: erster Netzwerk-Load `…-game&code=…&playerId=*`, Antwort/`remoteState` ohne `secretWord`/`insiderId` und mit leeren `impostorIds`; Beitritt (mitten in Runde, Nicht-Hochstapler/Nicht-Insider sieht Wort bzw. Spielansicht ✓); F5: erster Load mit eigener Id, direkt Spielansicht ✓; Kick durch Lehrkraft (SSE ~25 s): `screen-kicked`, Schlüssel + `myPlayerId` weg ✓; gekicktes Gerät ruft `submitVote`/`submitClue` manuell auf: 0 Schreib-Requests (fetch-Zähler) ✓. Konsole ohne Fehler. Testspiele gelöscht, localStorage aller Tabs geleert (Begriffe nur über `wordlistData` im Lehrkraft-Tab, nichts in `jo_wordlists`/Server geschrieben) | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-4.doc | Doku-AP; `node tests/run-tests.js` 147/147; Relativlinks und Anker der geänderten Docs per Skript geprüft | bestanden | Sonnet-Agent |
 
 ## 10. Dokumentation
 
