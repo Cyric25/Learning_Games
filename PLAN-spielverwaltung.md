@@ -1354,7 +1354,7 @@ aus CLAUDE.md), „belegt"-Darstellung in `view.html` (`.team-select-btn.taken`,
 
 ### AP-3.rev: Unabhängiges Review Phase 3
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-3.1 … AP-3.7
@@ -1368,10 +1368,61 @@ außerhalb von `js/game-session.js` → nur noch Fragen-Ladecode zulässig).
 Nur lesend.
 
 **Akzeptanzkriterien:**
-- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+- [x] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
 
 **Tests:**
 - entfällt.
+
+**Übergabenotiz:**
+(Orchestrator, aus dem Bericht des Opus-Review-Agenten, 2026-12-16; nur lesend, keine Repo-Datei geändert.)
+Statisch: 101/101, `node --check` aller fünf geänderten JS ok, Inline-Skripte aller geänderten HTML parsen; keine Storage-Kopien mehr in den drei Ordnern (nur `ls-boards`/`lab-mazes`-Bibliotheken); keine Seite bindet `session-guard.js` + `game-session.js` doppelt ein (`session-guard.js` nur noch `risiko-quiz/index.html`, `view.html`). resetCount bei Plain-Saves in allen vier Spielen ohne Verlust (Code + Browser); `takenTeams`-Reset-/Startpfade korrekt. Browser-Kurzmatrix QuizPfad/Labyrinth/Leiterspiel/Schiffeversenken bestanden bis auf M1. QuizPfad-T7-Flake aus AP-3.1 erklärt (damals fehlendes `resetCount` im Plain-Save, mit AP-3.2 behoben; zweite Ursache M1).
+- **Kritisch:** keine.
+- **M1 (mittel):** `gsCreateTeamSeat.check` meldet `'lost-seat'` auch bei einem verspätet zugestellten Stand von VOR dem eigenen `claim` (SSE-Puffer oder Poll, der vor dem `mutate` abgeschickt wurde). Folge: Schülergerät fällt kurz nach dem Beitritt in die Teamwahl zurück, Schlüssel gelöscht, Team bleibt als Geist belegt. Betroffen: Seiten, die schon in der Teamwahl abonnieren (Leiterspiel `view.html`, QuizPfad `view.html`, Labyrinth `play.js`); Schiffeversenken nicht. Im Leiterspiel reproduziert. → AP-3.fix1.
+- **G1:** `quizpfad/js/quizpfad.js` `gsCreateSelector({storage: QpStorage})` nutzt den Wrapper (funktional gleich; Schiffeversenken ebenso). → AP-3.fix1 (Einheitlichkeit).
+- **G2:** Cache-Bust uneinheitlich (`labyrinth.js?v=3` nicht erhöht, `play.js`/`quizpfad.js` ohne Version). → AP-3.fix1.
+- **G3:** Labyrinth `resetGameToSetup`-Rückfall (CAS gescheitert) per Plain-Save leert `takenTeams` nicht. → AP-3.fix1.
+- **G4:** Leiterspiel-Lehrkraft: Teamliste/Kick erst ab `playing`, nach „Spiel starten" Punkte erst nach erstem SSE-Stand. → AP-3.fix1.
+- **G5:** Leiterspiel: neues Spiel nach `confirmQuit` erbt `resetCount`/`createdAt` aus altem `gameState` (Bestand, unschädlich). Nur vermerkt.
+- **G6:** Bestand XSS: `team.position` ungeklemmt in innerHTML (Leiterspiel). Außerhalb des Scopes, späteres Sicherheits-AP.
+- **G7:** Kleine Textabweichungen (Labyrinth „Spiel nicht gefunden.", Banner-Klasse `code-val`, Leerlisten `<p class="gs-empty">`) – mit Regel 7 vertretbar, in AP-3.doc erwähnen.
+
+---
+
+### AP-3.fix1: Korrekturen aus Review Phase 3
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-3.rev
+
+**Ziel & Kontext:**
+Das Review (Übergabenotiz AP-3.rev) fand einen mittleren Befund M1: `gsCreateTeamSeat.check` in `js/game-session.js` meldet `'lost-seat'`, wenn nach dem eigenen erfolgreichen `claim` noch ein ÄLTERER Spielstand (von vor dem `mutate`) ankommt – etwa aus gepuffertem SSE oder einem Poll, der vor dem Claim abgeschickt wurde. Das Schülergerät fällt dann zurück in die Teamwahl, der gespeicherte Schlüssel wird gelöscht, das Team bleibt auf dem Server belegt. Der Server liefert in jedem Stand `_rev` (Zähler, steigt bei jedem Speichern). Dazu kleinere Befunde G1–G4.
+
+**Betroffene Dateien:**
+- `js/game-session.js` (ändern: `gsCreateTeamSeat`, optional `gsCreateStorage.subscribe`)
+- `tests/game-session.teamseat.test.js` (ergänzen), ggf. `tests/game-session.storage.test.js` (ergänzen)
+- `quizpfad/js/quizpfad.js`, `schiffeversenken/index.html` (G1: `storage` des Selectors auf `_qpCore` bzw. `_bsCore`)
+- `Labyrint-Quiz/js/labyrinth.js` (G3), `Labyrint-Quiz/index.html`, `Labyrint-Quiz/play.html`, `quizpfad/index.html`, `quizpfad/view.html` (G2: Cache-Bust `?v=` bei geänderten Skripten erhöhen/ergänzen)
+- `Leiterspiel-quiz/js/leiterspiel.js` (G4)
+- Plan, Datei-Map
+
+**Vorgehen:**
+1. TDD für M1: neue Tests in `tests/game-session.teamseat.test.js` (bestehende Tests nicht ändern): (a) nach erfolgreichem `claim` (Antwort mit `_rev: N`) liefert `check` für einen Stand mit `_rev < N`, der die eigene Id nicht in `takenTeams` hat, NICHT `'lost-seat'` (sondern den Zustand ohne Seat-Verlust, z. B. `'started'`); (b) ein Stand mit `_rev >= N` ohne eigene Id → `'lost-seat'` wie bisher; (c) Stand ohne `_rev` → Verhalten wie bisher (`'lost-seat'`); (d) `reconnect` setzt die Rev-Grenze nicht falsch (ein gespeicherter Platz aus einem älteren Laden wird weiter korrekt erkannt). Rot bestätigen, rot committen.
+2. Implementieren: `claim` merkt sich die `_rev` des erfolgreichen Mutate-Ergebnisses je Code; `check` ignoriert für die Seat-Prüfung Stände mit `_rev` kleiner als diese Grenze; `forget`/`join` eines anderen Codes setzt die Grenze zurück. Guard-Abschnitt (`sgCreateGuard`/`sgMarkReset`) bleibt byte-gleich zu `js/session-guard.js`. Optional: `subscribe` verwirft Stände mit `_rev` kleiner als den zuletzt gelieferten (nur mit eigenem Test, Standard-Verhalten für Stände ohne `_rev` unverändert).
+3. G1: Selector in QuizPfad und Schiffeversenken mit dem Kern-Objekt statt Wrapper.
+4. G3: Labyrinth-Rückfall in `resetGameToSetup` mit `_labCore.save(cur, {code, withTakenTeams: true})` (bzw. Wrapper-Äquivalent).
+5. G4: Leiterspiel-Lehrkraft: beim Wechsel zu `dice-order`/`playing` `takenTeams` einmal per `load` übernehmen und Teamliste (Punkt + ✕) bereits in `dice-order` anzeigen, falls die vorhandene Darstellung das ohne Umbau zulässt; sonst nur das Laden beim Wechsel.
+6. G2: Cache-Bust-Parameter der in Phase 3 geänderten Spielskripte erhöhen bzw. ergänzen.
+
+**Akzeptanzkriterien:**
+- [ ] Neue Tests zuerst rot committet, danach grün; bestehende Tests unverändert; `node tests/run-tests.js` grün.
+- [ ] Guard-Abschnitt byte-gleich zu `js/session-guard.js`.
+- [ ] Browser: Leiterspiel und QuizPfad – Beitritt in den ersten 30 s nach dem Laden der Schülerseite (Testserver mit SSE-Pufferung), Seat bleibt erhalten (≥ 60 s beobachtet); Kick und Reset funktionieren weiter.
+- [ ] G1–G4 umgesetzt oder begründet zurückgestellt; Datei-Map aktualisiert.
+
+**Tests:**
+- `node --check`, Inline-Skripte parsen, `node tests/run-tests.js`.
+- Testserver nach `tools/sync-testserver.ps1` (JS-Cache umgehen): Leiterspiel + QuizPfad T2/T3/T4/T5 + M1-Szenario; Labyrinth Reset; Schiffeversenken Spielwähler (G1).
 
 **Übergabenotiz:**
 
@@ -1881,8 +1932,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.5 | Leiterspiel Storage | sonnet | ☑ | AP-2.doc | Commit b4f7a3e; `LsStorage` 8/7 Z. Wrapper (+Hooks), `_lsCore`; `sseRetryMs:0` |
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☑ | AP-3.5 | Commit 9e6b646; `selector` (`storage: _lsCore`, `bannerId:'ls-code-banner'`) + `seat` (`exclusive:false`, `savedKey:null`) |
 | AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☑ | AP-3.6 | Commit b0a5f3e; `seat` exklusiv (`ls_myteam_<CODE>`), Kick + Verbindungspunkt, Reset/Start mit `withTakenTeams` |
-| AP-3.rev | Review Phase 3 | opus | ◐ | AP-3.1–3.7 | |
-| AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.rev | |
+| AP-3.rev | Review Phase 3 | opus | ☑ | AP-3.1–3.7 | 0 kritisch, M1 + G1–G7 → AP-3.fix1 |
+| AP-3.fix1 | Korrekturen aus Review Phase 3 | opus | ◐ | AP-3.rev | |
+| AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.fix1 | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
 | AP-4.3 | Insider auf Kern | sonnet | ☐ | AP-4.2 | |
@@ -1924,6 +1976,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-3.5 | `node --check` leiterspiel.js ok; Inline-Skripte index 2/2, view 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=zweiter 127.0.0.1-Tab), JS-Cache per `fetch(url,{cache:'reload'})` umgangen: **T7** VOR Sync Spiel B7TH mit altem Skript angelegt (Startreihenfolge, `LsStorage.mutate` undefined), nach Sync auf L und S1 unverändert geladen, Teamwahl zeigt Gruppe 1/2/Zuschauer; Start durch L, S2 wählt Gruppe 2 (kein „belegt“ bei S1/S2 für dasselbe Team, wie heute), **Würfeln + MC-Antwort vom Schülergerät** → Server `liveQuestion` null, `usedQuestionIds` [q-1], Lehrkraft empfängt Stand. **T5** F5 auf S1 → Teamwahl erneut (nicht exklusiv, kein `ls_myteam_`). **T4** `confirmQuit` → Server phase setup, teams [], `resetCount` 1, kein `takenTeams`; Plain-Save der Lehrkraft nach Neueintritt lässt `resetCount` 1 stehen; S1 und S2 landen auf Code-Eingabe. **T1** neues Spiel: Registry/Liste + `#ls-code-banner`; **T8** Löschen → Registry und localStorage ohne Eintrag. **T6** Node-Static-Server ohne PHP (danach gestoppt): Spiel erstellt, nach Reload in Spielwähler-Liste (Fallback), keine JS-Fehler (nur 404 auf `api.php`). T2/T3 entsprechen heutigem Verhalten (kein Belegt/Kick). | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-3.6 | `node --check leiterspiel.js` ok; Inline-Skripte index 2/2, view 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=zweiter 127.0.0.1-Tab), JS-Cache per `fetch(url,{cache:'reload'})` umgangen. **Vorher/Nachher** (Bestandsspiel ZEAE in Startreihe, VOR dem Sync mit altem Code angelegt): Karten-HTML (Status „🎲 Startreihe“, Datum, Ablaufhinweis) und Banner `#ls-code-banner` identisch bis auf `ls-code-val` → `code-val`; Screenshot Spielwähler (Code-Feld, „Beitreten“, Kartenliste, „+ Neues Spiel erstellen“, „Solo spielen“, „Brett-Designer“, Badge unten rechts) gleich; zweimaliges `_gsEnter` erzeugt ein Badge. **T7** ZEAE öffnet auf L unverändert (`dice-order-screen`), S1 sieht Teamwahl Gruppe 1/2/Zuschauer. **T1** RLZX erstellt (Liste, Registry `ls-games`, Badge, `?code=`), S1: „ab1“ → Fehlertext, „rlzx“ → `view.html?code=RLZX`, „⏳ Warte auf den Spielstart…“; nach Start (Teamwahl, Startreihe, „Spiel starten“) Teamwahl bei S1 und S2. **T2/T3 (nicht exklusiv):** S1 und S2 wählen beide Gruppe 1 (kein „belegt“, kein `takenTeams` auf dem Server, kein `ls_myteam_`-Schlüssel); Zuschauer-Option → Spielansicht ohne Würfel. **Würfeln + MC-Antwort vom Schülergerät** → Server `liveQuestion` null, `usedQuestionIds` [q-extra0], Position 5. **T5** F5 bei S1 → Teamwahl erneut (wie heute). **T4** `confirmQuit` → Server phase setup, teams [], `resetCount` 1, kein `takenTeams`, Badge/URL/Code der Lehrkraft zurückgesetzt (`resetToSelector`); S1 und S2 landen auf `view.html` ohne Code (~25 s, SSE-Pufferung). **T8** RLZX löschen → Liste/Registry/localStorage ohne Eintrag, nur `.json.lock` bleibt. **T6** Node-Static-Server 127.0.0.1:8098 ohne PHP (danach per Prozess-Id gestoppt): Spiel 4FTN erstellt, Seite neu → in Liste (`ls_gs_4FTN`), Löschen entfernt Eintrag + Schlüssel. Konsole: keine JS-Fehler (nur 404 für das fehlende `api.php` im Offline-Test) | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-3.7 | `node --check leiterspiel.js` ok; Inline-Skripte index 2/2, view 2/2 parsen; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=localhost-Tab), JS-Cache per `fetch(…,{cache:'reload'})` umgangen. **T7** Altstand OLD7 (laufend, ohne `takenTeams`, vor Sync angelegt): L öffnet unverändert, S1 Teamwahl ohne falschen Kick ✓; **T2** S1 wählt Gruppe 1 → Server `takenTeams` [0], S2 sieht „belegt“ (`.team-option.taken`, `.ts-taken`), L Punkt + ✕ (live, ~8 s) ✓; **T3** ✕ → Server [], S1 Meldung „Du wurdest vom Spielleiter getrennt…“ → Teamwahl, `ls_myteam_OLD7` weg ✓; **T5** Team wählen, Seite neu (`view.html?code=`) → direkt wieder Team im Spiel, Schlüssel `0` ✓; Würfeln + MC-Antwort vom Schülergerät → `takenTeams` [0] bleibt, `usedQuestionIds` [q-extra7], Zug weiter; Plain-Save der Lehrkraft lässt `takenTeams` stehen ✓; **T4** `confirmQuit`: Server `takenTeams` [], `resetCount` 1, phase setup; S1 und S2 landen auf der Code-Eingabe (`view.html` ohne Code), Schlüssel weg ✓; **T1** neues Spiel DDVJ (Liste, Registry, Badge), S1 „ab1“ → Fehlertext, „ddvj“ im Spielwähler → `view.html?code=`, „⏳ Warte auf den Spielstart…“ (S1 + S2); Start (dice-order) → Server `takenTeams` [] , Teamwahl live bei S1/S2 ✓; Teamwahl Gruppe 3: S1 gewinnt, S2 sieht „belegt“ (sequenziell); **Race** 3 parallele `claim` auf Team 4 (drei Sitze, ein Tab) → genau einer gewinnt, Server [2,3] ✓; **T8** DDVJ löschen → Registry/localStorage/Datei weg ✓; **T6** Node-Static-Server 127.0.0.1:8097 ohne PHP (danach per Port-Prozess gestoppt): Spiel erstellen → Seite neu → in Liste (`ls_gs_`), Löschen ✓. Phasen-Smoke: Spielwähler/Beitrittsseiten QuizPfad, Labyrinth, Schiffeversenken laden (Karten sichtbar, `gsCreateTeamSeat` vorhanden); Vollmatrix dort nicht wiederholt (Dateien unverändert). Konsole: keine JS-Fehler (nur 409-CAS, 404 `api.php` im Offline-Test) | bestanden (Phasen-Integration nur Smoke) | Sonnet-Agent |
+| 2026-12-16 | AP-3.rev | Review nur lesend; 101/101; `node --check` + Inline-Parse aller geänderten Dateien; Browser-Kurzmatrix QuizPfad/Labyrinth/Leiterspiel/Schiffeversenken (Beitritt, belegt, Kick, Reset, Zug danach rc stabil, Löschen) | bestanden (0 kritisch, M1 → AP-3.fix1) | Opus-Agent |
 
 ## 10. Dokumentation
 
