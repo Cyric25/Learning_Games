@@ -1656,7 +1656,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☑ | – | Commit 0a49752 |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☑ | AP-1.1 | Commit e146f1a |
 | AP-1.3 | `gsCreateStorage` | opus | ☑ | AP-1.2 | Commit 6a29b7d |
-| AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
+| AP-1.4 | `gsCreateSelector` | sonnet | ◐ | AP-1.3 | |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☐ | AP-1.4 | |
 | AP-1.rev | Review Phase 1 | opus | ☐ | AP-1.1–1.5 | |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.rev | |
