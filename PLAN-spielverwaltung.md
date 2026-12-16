@@ -1913,7 +1913,7 @@ auf der Lehrkraft-Seite in `risiko-quiz/js/game.js`/`index.html`,
 
 ### AP-5.rev: Unabhängiges Review Phase 5
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-5.1 … AP-5.4
@@ -1924,10 +1924,48 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 `categories`-Strip; Legacy-Pfad ohne Code. Nur lesend.
 
 **Akzeptanzkriterien:**
-- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+- [x] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
 
 **Tests:**
 - entfällt.
+
+**Übergabenotiz:**
+- **Urteil:** 0 kritisch, 2 mittel, 4 gering. Fragen-DB, `categories`-Strip, Legacy-Pfad, CAS, Kick, Reset in Ordnung; `cacheLoads` ist für die anderen sieben Spiele wirkungslos.
+- **M1 (Regression, reproduziert):** Der Cache-Rückfall im Poll (`js/game-session.js` ~Z. 298) meldet einen alten `setup`-Stand, weil SSE-Stände nicht gespiegelt werden (~Z. 277). Ein Aussetzer unter 1 s wirft Zuschauer und Geräte in der Teamwahl mit „Das Spiel wurde zurückgesetzt“ hinaus. → AP-5.fix1.
+- **M2 (Lücke der Exklusivität, reproduziert):** Nach Spielende bleibt `rq_myteam_<CODE>` gespeichert (`view.html`, Zweig `finished`). Nach „Nochmal spielen“ übernimmt `reconnect` ein inzwischen von einem anderen Gerät gewähltes Team. → AP-5.fix1. Restfall (Gerät war bei Kick/Reset geschlossen) betrifft alle Team-Spiele → N17.
+- **G1:** Kick-Knopf im Dunkelmodus kaum sichtbar (Kontrast ~1,5:1) → AP-5.fix1. **G2:** dritter Poll der Lehrkraft (1,5 s) läuft nach Spielende weiter → AP-5.fix1. **G3:** `file://` mit mehreren Fenstern, Beitritt kann durch Lehrkraft-Save verloren gehen → N18. **G4:** Testlücke HTTP-Fehler im Poll → AP-5.fix1.
+- **Offline über http ohne API:** `claim` liefert `null` (wie Labyrinth, anders als Spiele mit `serverCheck:'head'`); vertretbar, in AP-5.doc erwähnen. `file://` per Node-Attrappe nachgewiesen (Beitritt, belegt, Reconnect, Freigabe).
+
+---
+
+### AP-5.fix1: Korrekturen aus Review Phase 5
+
+**Status:** ◐ in Arbeit
+**Umfang:** S
+**Modell:** opus
+**Abhängigkeiten:** AP-5.rev
+
+**Ziel & Kontext:**
+1. **M1:** Bei `cacheLoads` auch per SSE empfangene Stände roh spiegeln
+   (`lsMirror` in `src.onmessage`). TDD: Test „setup im Cache, running per SSE,
+   SSE-Fehler + Poll-Fehler → kein `setup`-Callback“ zuerst rot committen.
+   `game-session.js?v=5` auf allen Einbindungsseiten.
+2. **M2:** Im Zweig `finished` von `risiko-quiz/view.html` `seat.forget()`.
+3. **G1:** Punkt und ✕ im Dunkel- und Hellmodus gut erkennbar (Kontrast mind. 3:1).
+4. **G2:** `takenTeams`-Poll bei Spielende und Reset stoppen, beim Start wieder starten.
+5. **G4:** Test für HTTP-Fehler (500) im Poll bei `cacheLoads`.
+
+**Betroffene Dateien:**
+- `js/game-session.js`, `tests/game-session.cache.test.js`, `risiko-quiz/view.html`, `risiko-quiz/js/game.js`, `risiko-quiz/css/game.css`, alle Einbindungsseiten (nur `?v=`)
+
+**Akzeptanzkriterien:**
+- [ ] M1: Zuschauer und Geräte in der Teamwahl überstehen einen kurzen Aussetzer (Node und Browser).
+- [ ] M2: Nach „Nochmal spielen“ landet ein altes Gerät in der Teamwahl, nie im belegten Team.
+- [ ] Reset und Kick melden weiterhin zuverlässig ab; andere Spiele unverändert.
+- [ ] Kern-Tests grün, Guard byte-gleich, `?v=` einheitlich.
+
+**Tests:**
+- Kern-Tests; Browser mit Lehrkraft + zwei Schülergeräten.
 
 **Übergabenotiz:**
 
@@ -1938,7 +1976,7 @@ Wie AP-2.rev für Diff `main..sv-phase-5`. Schwerpunkt: Fragen-DB-Pfade
 **Status:** ☐ offen
 **Umfang:** S
 **Modell:** sonnet
-**Abhängigkeiten:** AP-5.rev
+**Abhängigkeiten:** AP-5.fix1
 
 **Ziel & Kontext:**
 `docs/spiele/risiko-quiz.md`, `docs/api-referenz.md` (Client-Seite),
@@ -2279,8 +2317,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-5.2 | Risiko Spielwähler | sonnet | ☑ | AP-5.1 | Commit 4363068; nur `admin.js` delegiert (Liste/Löschen), `createNewGame`/`enterGame`/`game.js` bleiben; Registry-Code-Filter per Adapter |
 | AP-5.3 | Risiko Teamwahl | sonnet | ☑ | AP-5.2 | Commit fa4532e; nur `view.html`, `seat` mit `exclusive:false`, `_rqCore`, `teamIds` (Zeitstempel-Ids) |
 | AP-5.4 | Risiko exklusiver Beitritt | sonnet | ☑ | AP-5.3 | Commit 3d680bd; `view.html` exklusiv (`rq_myteam_<CODE>`), Kick/Verbindungspunkt in `game.js`, Start/Reset leeren `takenTeams`; Phasen-Integration bestanden |
-| AP-5.rev | Review Phase 5 | opus | ◐ | AP-5.1–5.4 | |
-| AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.rev | |
+| AP-5.rev | Review Phase 5 | opus | ☑ | AP-5.1–5.4 | 0 kritisch, M1/M2/G1/G2/G4 → AP-5.fix1, N17/N18 |
+| AP-5.fix1 | Korrekturen aus Review Phase 5 | opus | ◐ | AP-5.rev | M1, M2, G1, G2, G4 |
+| AP-5.doc | Doku Phase 5 | sonnet | ☐ | AP-5.fix1 | |
 | AP-6.1 | Vorlagen auf Kern | sonnet | ☐ | AP-5.doc | |
 | AP-6.2 | Duplikat-Prüfung + Aufräumen | sonnet | ☐ | AP-6.1 | |
 | AP-6.rev | Gesamtabnahme | opus | ☐ | AP-6.1, AP-6.2 | |
@@ -2332,6 +2371,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-5.3 | Inline-Skript `risiko-quiz/view.html` parst 1/1; `node tests/run-tests.js` 164/164. Testserver (127.0.0.1 = S1, `s2.localhost` = S2, `s3.localhost` = Tafel), Spiel B3NA über die Lehrkraft-Oberfläche: **T1** Warte-Text im Setup, nach Start Teamwahl; **T2** zwei Geräte wählen dasselbe Team (nicht exklusiv, wie heute); **T5** Neuladen → erneute Teamwahl; Feldwahl, offene Frage, „Weiß nicht“, „Ich weiß es!“, MC-Antwort, Wertung durch die Lehrkraft; Tafel `?tafel=1` zeigt `spectator`; **T4** Reset → `setup`, `resetCount` 1, S1/S2 auf Code-Eingabe, Tafel wartet; Zuschauer-Option (Tafelmodus) funktioniert; **T8** Spiel gelöscht. Konsole ohne Fehler. **Nicht getestet:** T3 (nicht exklusiv n. a.), T6 Offline, T7 streng (Spiel nach dem Sync angelegt), SSE (gepuffert, Poll), Menü-Reset (Passwort; `resetGame()` direkt). Fremde Spiele 3W4S/H5RX stehen gelassen, `questions.json` nicht angefasst | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-5.4 | `node --check` game.js ok; Inline-Skripte view/index parsen; `node tests/run-tests.js` 164/164. Testserver (L=localhost, S1=127.0.0.1, S2=`s2.localhost`): T7 (laufendes Altspiel ohne `takenTeams` vor dem Sync, kein falscher Kick), T1–T5, T8 exklusiv (Race über drei Sitze, Kick bleibt nach Lehrkraft-Plain-Save erhalten, F5-Reconnect, Teamwechsel gibt Platz frei, zwei Resets + `replayGame` leeren `takenTeams`), Zuschauer/Tafel belegen nichts, Spielzüge (Feldwahl, MC, offen, „Weiß nicht“, „Ich weiß es!“); T6 über Node-Static-Server (Spielliste offline ok, Beitritt bei toter API nicht möglich) | bestanden (T6 eingeschränkt, `file://` nicht getestet) | Sonnet-Agent |
 | 2026-12-16 | Phase 5 Integration | Kurzdurchlauf T1/T3/T5 für Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler auf dem Testserver (Beitritt über Spielwähler, Wartescreen im Setup bzw. Lobby, Teamwahl/Namen, F5-Reconnect, Kick mit Rückkehr zur Teamwahl/Namenseingabe); Risiko-Quiz komplett (siehe AP-5.4) | bestanden (Leiterspiel: Setup-Wartescreen nicht erneut geprüft) | Sonnet-Agent |
+| 2026-12-16 | AP-5.rev | Review nur lesend; 164/164; Inline-Parse aller 25 geänderten Seiten; 15 Mutationsproben (14 erkannt); Browser Lehrkraft + zwei Geräte (Warten, belegt, Kick mitten in der Frage, Wiedereintritt, beide Resets); M1 und M2 reproduziert. Nicht geprüft: echtes `file://`, ungepuffertes SSE, Root-`admin.html` Speichern/Import (nur Codevergleich) | bestanden (0 kritisch, M1/M2 → AP-5.fix1) | Opus-Agent |
 
 ## 10. Dokumentation
 
@@ -2369,3 +2409,5 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N14 | Nach „Spiel zurücksetzen“ sind im Teams-Screen alle Teams abgewählt (`activeTeamIds = []`); Starten ohne erneutes Ankreuzen meldet „Mindestens 2 Teams wählen.“ | `risiko-quiz/js/game.js` `resetGame` | AP-5.3 | offen |
 | N15 | Teamwechsel und „Spiel verlassen“ auf dem Schülergerät geben den Platz serverseitig nicht frei: `seat.forget()` ohne `release`, das Team bleibt als Geist belegt, bis die Lehrkraft kickt. Risiko-Quiz löst das in AP-5.4 selbst (`release` in `switchTeam`/`leaveGame`) | QuizPfad `view.html`, Leiterspiel `view.html` (`leaveGame`), Labyrinth `play.html`, Schiffeversenken `view.html` | AP-5.4 | offen |
 | N16 | Nach „Spiel zurücksetzen“ bleibt ein auf der Lehrkraftseite offenes Fragenmodal stehen (`currentQuestionId` wird nicht geleert); „Weiter“ schließt es, danach läuft alles normal. Nur einmal beobachtet | `risiko-quiz/js/game.js` `resetGame`/`replayGame` | AP-5.4 | offen |
+| N17 | War ein Gerät bei Kick oder Reset geschlossen, behält es seine gespeicherte Teamwahl und übernimmt später ein Team, das inzwischen ein anderes Gerät hat (`takenTeams` kennt nur Team-Ids). Idee: `resetCount` zur gespeicherten Wahl ablegen und beim Reconnect vergleichen | `js/game-session.js` `reconnect`, alle Team-Spiele | AP-5.rev M2 | offen |
+| N18 | `file://` mit mehreren Fenstern: Lehrkraft-Save schreibt bis zu 1,5 s altes `takenTeams`, ein Beitritt kurz davor kann verloren gehen | `js/game-session.js` `save` (offline) | AP-5.rev G3 | offen |
