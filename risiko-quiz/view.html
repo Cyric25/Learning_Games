@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Risiko-Quiz – Spieleransicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
-  <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/game.css?v=2">
   <style>
     .board-cell { cursor: default; pointer-events: none; }
     /* Wählbare Zellen für aktives Team */
@@ -168,6 +168,9 @@
     }
     .vq-team-option:hover { border-color: var(--accent); background: var(--bg-card-hover); }
     .vq-team-option.eliminated { opacity: 0.4; cursor: default; pointer-events: none; }
+    .vq-team-option.taken { opacity: 0.45; cursor: not-allowed; }
+    .vq-team-option.taken:hover { border-color: var(--border); background: var(--bg-card); }
+    .vq-team-option .ts-taken { font-size: 0.8rem; font-weight: 600; color: var(--danger); margin-left: 0.4rem; }
     .vq-team-color-bar { width: 8px; height: 42px; border-radius: 4px; flex-shrink: 0; }
     .vq-team-label { flex: 1; text-align: left; }
     .vq-team-btn-name { display: block; font-size: clamp(1.1rem,2.5vw,1.4rem); font-weight: 700; color: var(--text-primary); }
@@ -406,15 +409,18 @@ let endScreenShown = false;
 // Regel zentral in ../js/game-session.js (gilt für alle Team-Spiele).
 const isTafel = new URLSearchParams(window.location.search).get('tafel') === '1';
 // Team-Beitritt: Kern gsCreateTeamSeat (js/game-session.js). storage = Kern-Objekt _rqCore
-// (nicht StorageManager). Nicht exklusiv (Entscheidung E2: exklusiver Beitritt folgt in
-// AP-5.4) und ohne gespeicherte Teamwahl (savedKey:null) — Verhalten wie bisher; der Sitz
-// liefert hier den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
+// (nicht StorageManager). Exklusiv (Entscheidung E2, AP-5.4): ein Team = ein Gerät, die
+// Teamwahl liegt unter rq_myteam_<CODE> (Auto-Reconnect nach F5); der Sitz liefert zudem
+// den Guard (Beitritt erst nach Start, Reset → Abmeldung → Code-Eingabe).
 // Team-Ids sind bei Risiko-Quiz Zeitstempel (team.id), keine Array-Indizes → teamIds.
 let guardKicked = false;
+let reconnectTried = false;   // Auto-Reconnect nur einmal pro Seitenaufruf
+let claiming = false;         // Sperre gegen Doppelklick während seat.claim läuft
+let kickMsgUntil = 0;         // Kick-Meldung bis dahin anzeigen
 const seat = gsCreateTeamSeat({
   storage: _rqCore,
-  exclusive: false,
-  savedKey: null,
+  exclusive: true,
+  savedKey: c => 'rq_myteam_' + c,
   teamIds: gs => (gs.teams || []).map(t => t.id),
   guard: {
     isStarted: gs => gs.status !== 'setup',
@@ -467,8 +473,22 @@ function onGameStateUpdate(gs) {
       return;
     }
 
-    if (myTeamId === null) showTeamSelect(gs);
-    else                   showGame(gs);
+    // Kick durch die Lehrkraft (Team nicht mehr in takenTeams): Meldung, zurück zur Teamwahl
+    if (guardState === 'lost-seat') { handleKicked(gs); return; }
+
+    // Auto-Reconnect (F5 nach dem Start): gespeicherte Teamwahl rq_myteam_<CODE>, einmalig
+    if (myTeamId === null && !isTafel && !reconnectTried) {
+      reconnectTried = true;
+      const tid = seat.reconnect(StorageManager.getGameCode(), gs);
+      if (tid !== null) { myTeamId = tid; document.body.classList.remove('spectator-view'); }
+    }
+
+    if (myTeamId === null) {
+      // Kick-Meldung kurz stehen lassen, danach Teamwahl (bei jedem Update neu gezeichnet,
+      // damit „belegt“ live bleibt; nicht während eines laufenden claim)
+      if (Date.now() >= kickMsgUntil && !claiming) showTeamSelect(gs);
+    }
+    else showGame(gs);
 
     setStatus('Live · ' + new Date().toLocaleTimeString('de-AT'));
   } catch(e) {
@@ -509,19 +529,22 @@ function showTeamSelect(gs) {
   const list = document.getElementById('team-list');
   list.innerHTML = '';
 
+  const taken = Array.isArray(gs.takenTeams) ? gs.takenTeams : [];
   const teams = GameModel.getActiveTeams(gs);
   (teams.length ? teams : (gs.teams || [])).forEach(team => {
     const isElim = GameModel.isTeamEliminated(team) && (team.history?.length ?? 0) > 0;
+    const isTaken = !isElim && taken.indexOf(team.id) !== -1;
     const div = document.createElement('div');
-    div.className = 'vq-team-option' + (isElim ? ' eliminated' : '');
+    div.className = 'vq-team-option' + (isElim ? ' eliminated' : '') + (isTaken ? ' taken' : '');
+    if (isTaken) div.setAttribute('aria-disabled', 'true');
     div.innerHTML = `
       <div class="vq-team-color-bar" style="background:${team.color || '#888'}"></div>
       <div class="vq-team-label">
-        <span class="vq-team-btn-name">${esc(team.name)}</span>
-        <span class="vq-team-btn-sub">${isElim ? '❌ Ausgeschieden' : '✓ Beitreten'}</span>
+        <span class="vq-team-btn-name">${esc(team.name)}${isTaken ? '<span class="ts-taken">belegt</span>' : ''}</span>
+        <span class="vq-team-btn-sub">${isElim ? '❌ Ausgeschieden' : (isTaken ? 'Schon von einem Gerät gewählt' : '✓ Beitreten')}</span>
       </div>
-      <span class="vq-team-arrow">›</span>`;
-    if (!isElim) div.addEventListener('click', () => joinTeam(team, gs));
+      ${isTaken ? '' : '<span class="vq-team-arrow">›</span>'}`;
+    if (!isElim && !isTaken) div.addEventListener('click', () => joinTeam(team, gs));
     list.appendChild(div);
   });
 
@@ -539,12 +562,42 @@ function showTeamSelect(gs) {
   list.appendChild(spec);
 }
 
-function joinTeam(team, gs) {
-  seat.claim(StorageManager.getGameCode(), team.id);   // nicht exklusiv: nur im Sitz merken (kein Storage-Aufruf)
-  myTeamId = team.id;
+async function joinTeam(team, gs) {
+  if (claiming) return;
+  claiming = true;
+  try {
+    // Compare-and-Swap im Sitz: bei parallelem Beitritt gewinnt genau ein Gerät
+    const code = StorageManager.getGameCode();
+    const result = await seat.claim(code, team.id);
+    if (!result) {   // belegt (false) bzw. Fehler (null) → frisch laden, Liste neu zeichnen
+      const fresh = (await StorageManager.loadGameState()) || viewData || gs;
+      if (fresh.meta) { viewData = fresh; viewData.categories = questionsCache?.categories || []; }
+      showTeamSelect(fresh);
+      if (result === null) setStatus('Verbindungsfehler – Team konnte nicht gewählt werden, bitte erneut versuchen');
+      return;
+    }
+    gs = result;
+    myTeamId = team.id;
+    document.body.classList.remove('spectator-view');
+    viewData = gs; viewData.categories = questionsCache?.categories || [];
+    if (gs.status === 'running') showGame(gs);
+    else showNoGame(`✓ ${team.name} – Warte auf Spielstart…`);
+  } finally { claiming = false; }
+}
+
+// Kick durch die Lehrkraft ('lost-seat'): Overlay/Timer beenden, kurze Meldung, dann Teamwahl
+function handleKicked(gs) {
+  seat.forget();   // rq_myteam_<CODE> löschen (check hat das schon getan; idempotent)
+  myTeamId = null;
+  hasRaisedHand = false;
   document.body.classList.remove('spectator-view');
-  if (gs.status === 'running') showGame(gs);
-  else showNoGame(`✓ ${team.name} – Warte auf Spielstart…`);
+  hideSQ();
+  viewData = gs;
+  kickMsgUntil = Date.now() + 1500;
+  showNoGame('Du wurdest vom Spielleiter getrennt. Du kannst dein Team neu wählen …');
+  setTimeout(() => {
+    if (myTeamId === null && viewData && !guardKicked && !endScreenShown) showTeamSelect(viewData);
+  }, 1500);
 }
 
 function joinSpectator(gs) {
@@ -556,18 +609,37 @@ function joinSpectator(gs) {
 
 // Abmelden: Sync beenden und zurück zum Startbildschirm (Code-Eingabe).
 // Das Team bleibt im Spiel bestehen — nur dieses Gerät meldet sich ab.
-function leaveGame() {
+async function leaveGame() {
   if (!confirm('Spiel wirklich verlassen? Du kommst zurück zum Startbildschirm.')) return;
+  // Exklusiv: den eigenen Platz serverseitig freigeben, sonst bliebe das Team als Geist belegt
+  const ownId = (myTeamId !== null && myTeamId !== 'spectator') ? myTeamId : null;
+  const code = StorageManager.getGameCode();
   myTeamId = null;
   if (sseSubscription) { sseSubscription.unsubscribe(); sseSubscription = null; }
   if (offlinePollInterval) { clearInterval(offlinePollInterval); offlinePollInterval = null; }
+  seat.forget();   // vor der Freigabe: sonst würde check() das eigene Fehlen als Kick werten
+  if (ownId !== null) { try { await seat.release(code, ownId); } catch (e) {} }
   window.location.href = 'index.html';
 }
 
-function switchTeam() {
-  seat.forget();
+async function switchTeam() {
+  // Exklusiv: das alte Team serverseitig freigeben (sonst bliebe es als Geist belegt);
+  // erst danach Teamwahl zeigen, damit das eigene alte Team dort als frei erscheint
+  const ownId = (myTeamId !== null && myTeamId !== 'spectator') ? myTeamId : null;
+  const code = StorageManager.getGameCode();
   myTeamId = null;
+  hasRaisedHand = false;
   document.body.classList.remove('spectator-view');
+  hideSQ();
+  claiming = true;   // keine Teamwahl-Neuzeichnung durch SSE/Poll, bis die Freigabe durch ist
+  seat.forget();   // vor der Freigabe: sonst würde check() das eigene Fehlen als Kick werten
+  try {
+    if (ownId !== null) {
+      const res = await seat.release(code, ownId);
+      if (res && res.meta) { viewData = res; viewData.categories = questionsCache?.categories || []; }
+    }
+  } catch (e) {}
+  claiming = false;
   if (viewData) showTeamSelect(viewData);
   else showScreen('team-select');
 }

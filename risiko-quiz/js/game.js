@@ -629,8 +629,9 @@ function startGame() {
     gameData.liveQuestion = null; // Alte offene Frage aus vorheriger Sitzung löschen
     gameData.status = 'running';
     gameData.currentTeamIndex = 0;
+    gameData.takenTeams = []; // Spielstart: keine Altbelegung (E2); explizit leer, siehe autosave-Option
     preselectQuestions(); // Fragen mit ausgeglichener MC/Offen-Verteilung vorauswählen
-    autosave();
+    autosave({ withTakenTeams: true });
   }
 
   document.getElementById('setup-screen').classList.remove('open');
@@ -644,14 +645,71 @@ function startGame() {
   renderBoard();
   renderTeamBar();
   startCellActionPoll();
+  startTakenTeamsPoll();
 
   if (GameModel.isGameFinished(gameData)) {
     showEndScreen();
   }
 }
 
-function autosave() {
-  if (gameData) StorageManager.saveGameState(gameData); // async, fire-and-forget
+// opts: {withTakenTeams:true} nur bei Start/Reset — sonst sendet der Plain-Save kein
+// takenTeams und der Server merged die Belegung (Kicks/Beitritte bleiben erhalten).
+function autosave(opts) {
+  if (gameData) StorageManager.saveGameState(gameData, opts); // async, fire-and-forget
+}
+
+// ── Exklusiver Team-Beitritt (E2): Belegung, Verbindungspunkt, Kick ──────────
+// Sitz im Kern (js/game-session.js). storage = Kern-Objekt _rqCore (mutate(fn,{code})),
+// NICHT der StorageManager. Die Lehrkraft nutzt nur release().
+const seat = gsCreateTeamSeat({
+  storage: _rqCore,
+  exclusive: true,
+  savedKey: c => 'rq_myteam_' + c,
+  teamIds: gs => (gs.teams || []).map(t => t.id)
+});
+
+function isTeamTaken(teamId) {
+  return Array.isArray(gameData?.takenTeams) && gameData.takenTeams.indexOf(teamId) !== -1;
+}
+
+// Punkt/✕ je belegtem Team in der Teamleiste ein-/ausblenden (ohne Neuaufbau der Karten)
+function refreshTeamConn() {
+  document.querySelectorAll('#team-bar .team-card').forEach(card => {
+    const id = Number(card.dataset.teamId);
+    card.classList.toggle('conn', !Number.isNaN(id) && isTeamTaken(id));
+  });
+}
+
+// Team-Ids sind Zeitstempel (Zahlen); aus dem Dataset kommt ein String → Number(),
+// sonst greift der strikte Vergleich in release() nicht.
+async function kickTeam(teamId) {
+  const code = StorageManager.getGameCode();
+  if (!gameData || !code || typeof teamId !== 'number' || Number.isNaN(teamId)) return;
+  const res = await seat.release(code, teamId);
+  gameData.takenTeams = res && Array.isArray(res.takenTeams)
+    ? res.takenTeams.slice()
+    : (gameData.takenTeams || []).filter(id => id !== teamId);
+  refreshTeamConn();
+}
+
+// Belegung (takenTeams) laufend vom Server holen: die Lehrkraft lädt gameData nur einmal,
+// Beitritte/Kicks der Schüler kämen sonst nie an. Nur takenTeams wird übernommen.
+let takenTeamsPollInterval = null;
+function startTakenTeamsPoll() {
+  clearInterval(takenTeamsPollInterval);
+  const run = async () => {
+    const code = StorageManager.getGameCode();
+    if (!code || !gameData) return;
+    try {
+      const gs = await StorageManager.loadGameState();
+      if (!gs || !gameData || StorageManager.getGameCode() !== code || !Array.isArray(gs.takenTeams)) return;
+      if (JSON.stringify(gameData.takenTeams || []) === JSON.stringify(gs.takenTeams)) return;
+      gameData.takenTeams = gs.takenTeams.slice();
+      refreshTeamConn();
+    } catch { }
+  };
+  run();
+  takenTeamsPollInterval = setInterval(run, 1500);
 }
 
 // ── Board ────────────────────────────────────────────────────
@@ -832,6 +890,7 @@ function renderTeamBar() {
       + (isActive ? ' active' : '')
       + (isEliminated ? ' eliminated' : '');
     card.dataset.teamId = team.id;
+    if (isTeamTaken(team.id)) card.classList.add('conn');
 
     const recentHistory = [...team.history].reverse().slice(0, 5);
     const historyHtml = recentHistory.length
@@ -854,6 +913,18 @@ function renderTeamBar() {
         ${historyHtml}
       </div>
     `;
+    // Exklusiver Beitritt: Verbindungspunkt + Kick (nur sichtbar, solange das Team belegt ist)
+    const dot = document.createElement('span');
+    dot.className = 'team-conn-dot';
+    dot.title = 'Ein Gerät ist in diesem Team';
+    dot.textContent = '●';
+    const kick = document.createElement('button');
+    kick.className = 'team-kick-btn';
+    kick.title = 'Gerät aus dem Team entfernen';
+    kick.textContent = '✕';
+    kick.addEventListener('click', e => { e.stopPropagation(); kickTeam(Number(card.dataset.teamId)); });
+    card.appendChild(dot);
+    card.appendChild(kick);
     bar.appendChild(card);
   });
 }
@@ -1666,9 +1737,10 @@ function replayGame() {
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
   // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
   sgMarkReset(gameData);
+  gameData.takenTeams = [];   // sgMarkReset leert nur ein vorhandenes Array → explizit
   gameData.liveQuestion = null;
   document.getElementById('end-screen').classList.remove('open');
-  autosave();
+  autosave({ withTakenTeams: true });
   showSlotScreen();
 }
 
@@ -1725,8 +1797,9 @@ function resetGame() {
   gameData.teams.forEach(t => { t.score = 0; t.history = []; });
   // Schülergeräte erkennen den Reset daran und kehren zur Code-Eingabe zurück
   sgMarkReset(gameData);
+  gameData.takenTeams = [];   // sgMarkReset leert nur ein vorhandenes Array → explizit
   gameData.liveQuestion = null;
-  autosave();
+  autosave({ withTakenTeams: true });
   closeMenu();
   showSlotScreen();
 }

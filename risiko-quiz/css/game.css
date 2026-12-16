@@ -303,6 +303,17 @@ body.light .board-cell.cell-empty { background: rgba(0,0,0,0.06) !important; }
   position: relative;
 }
 
+/* Exklusiver Team-Beitritt (E2): Verbindungspunkt + Kick-Button, nur bei belegtem Team */
+.team-card .team-conn-dot,
+.team-card .team-kick-btn { display: none; }
+.team-card.conn .team-conn-dot { display: inline; color: #4ade80; font-size: 0.55rem; vertical-align: middle; }
+.team-card.conn .team-kick-btn {
+  display: inline-block; background: none; border: 1px solid rgba(220,38,38,0.35);
+  color: rgba(220,38,38,0.6); border-radius: 4px; width: 20px; height: 20px; padding: 0;
+  cursor: pointer; font-size: 0.65rem; flex-shrink: 0;
+}
+.team-card.conn .team-kick-btn:hover { background: rgba(220,38,38,0.15); border-color: #dc2626; color: #dc2626; }
+
 .team-card.active {
   border-color: white;
   box-shadow: 0 0 20px rgba(255,255,255,0.2);
