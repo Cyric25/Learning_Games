@@ -2206,7 +2206,7 @@ Branch `sv-phase-7`; Merge und Push wie in den anderen Phasen. Das ZIP (einmalig
 
 ### AP-7.1: Sammelliste bestätigen und zuschneiden
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-6.doc
@@ -2407,7 +2407,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
 | AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☑ | AP-6.fix1 | CLAUDE.md ohne Copy-Paste-Code, neue Kern-Regel; Merge folgt durch Orchestrator |
-| AP-7.1 | Sammelliste bestätigen | opus | ☐ | AP-6.doc | Abschnitt 11 |
+| AP-7.1 | Sammelliste bestätigen | opus | ◐ | AP-6.doc | Abschnitt 11 |
 | AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
 | AP-7.4 | Übrige Spiele Altfehler | sonnet | ☐ | AP-7.2 | N1, N8–N10 |
@@ -2501,3 +2501,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N17 | War ein Gerät bei Kick oder Reset geschlossen, behält es seine gespeicherte Teamwahl und übernimmt später ein Team, das inzwischen ein anderes Gerät hat (`takenTeams` kennt nur Team-Ids). Idee: `resetCount` zur gespeicherten Wahl ablegen und beim Reconnect vergleichen | `js/game-session.js` `reconnect`, alle Team-Spiele | AP-5.rev M2 | offen |
 | N18 | `file://` mit mehreren Fenstern: Lehrkraft-Save schreibt bis zu 1,5 s altes `takenTeams`, ein Beitritt kurz davor kann verloren gehen | `js/game-session.js` `save` (offline) | AP-5.rev G3 | offen |
 | N19 | Einzelspiel-ZIPs (`dist/<Spiel>.zip`) sind allein nicht lauffähig: Der gemeinsame Ordner `js/` (und `css/`, `lib/`) fehlt darin; Just One, Insider und Hochstapler fehlen in `$gameMap`. `backups/Spiele.zip` ist nicht betroffen | `create-zip.ps1` | AP-6.rev G3 | offen |
+| N20 | Kopiervorlage `index-selector.html` hat noch das alte Markup ohne `gs-screen` und widerspricht dem verbindlichen Spielwähler-Look | `_templates/spielverwaltung/index-selector.html` | AP-6.doc | offen |
