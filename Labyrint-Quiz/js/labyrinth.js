@@ -136,104 +136,93 @@ function escapeHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function showGameSelector() {
-  showScreen('game-selector');
-  const list = document.getElementById('gs-game-list');
-  list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
-  GameSync.loadGamesRegistry().then(registry => {
-    const entries = Object.entries(registry);
-    if (entries.length === 0) { list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>'; return; }
-    entries.sort((a, b) => (b[1].updatedAt || b[1].createdAt || '').localeCompare(a[1].updatedAt || a[1].createdAt || ''));
-    list.innerHTML = entries.map(([code, info]) => {
-      const statusLabel = { playing: '🟢 Läuft', rolling: '🟢 Läuft', finished: '🏁 Beendet' }[info.status] || '⚙ Setup';
-      const date = info.updatedAt ? new Date(info.updatedAt).toLocaleDateString('de-AT', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
-      const ts = info.updatedAt || info.createdAt;
-      let expiryHint = '';
-      if (ts) { const rem = 24*3600000 - (Date.now() - new Date(ts).getTime()); if (rem > 0) { const h = Math.floor(rem/3600000), m = Math.floor((rem%3600000)/60000); expiryHint = ` · ${h}h ${m}m übrig`; } }
-      return `<div class="gs-game-card" onclick="window._gsEnter('${code}')">
-        <div class="gs-game-code">${code}</div>
-        <div class="gs-game-info">
-          <div class="gs-game-title">${escapeHtml(info.title || 'Labyrinth-Quiz')}</div>
-          <div class="gs-game-meta">${statusLabel} · ${date}${expiryHint}</div>
-        </div>
-        <div class="gs-game-actions">
-          <button class="gs-btn-delete" onclick="event.stopPropagation();window._gsDelete('${code}')">✕</button>
-        </div>
-      </div>`;
-    }).join('');
-  });
-}
-
-function joinAsStudent() {
-  const input = document.getElementById('gs-code-input');
-  const errEl = document.getElementById('gs-join-error');
-  const code = (input ? input.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (errEl) errEl.textContent = '';
-  if (!code || code.length < 4) { if (errEl) errEl.textContent = 'Bitte 4-stelligen Code eingeben.'; return; }
-  window.location.href = 'play.html?code=' + code;
-}
-
-async function createNewGame() {
-  const code = GameSync.generateCode();
-  gameCode = code;
-  window.gameCode = code;
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  const skeleton = {
-    meta: { gameCode: code, title: 'Labyrinth-Quiz', createdAt: new Date().toISOString() },
-    phase: 'setup', teams: [], seed: 0, config: {}, symbols: [], doors: [], usedQuestionIds: [], activeQuestion: null
-  };
-  await GameSync.save(code, skeleton);
-  showScreen('setup-screen');
-  buildSetupUI();
-  const t = document.getElementById('setup-game-title'); if (t) t.value = '';
-  showCodeBanner();
-}
-
-async function _gsEnter(code) {
-  const state = await GameSync.load(code);
-  if (!state?.meta) { alert('Spiel "' + code + '" nicht gefunden.'); showGameSelector(); return; }
-  gameCode = code;
-  window.gameCode = code;
-  window.history.replaceState({}, '', 'index.html?code=' + code);
-  gameState = state;
-  if ((state.phase === 'playing' || state.phase === 'rolling' || state.phase === 'direction' || state.phase === 'question') && state.config?.teamCount) {
-    activeCategories = new Set(state.config.kategorien || []);
-    let mazeResult;
-    if (state.mazeData) {
-      localGrid = JSON.parse(JSON.stringify(state.mazeData.grid));
-      mazeResult = { grid: localGrid, startPositions: state.mazeData.startPositions };
-    } else {
-      const _sz = state.config?.mazeSize || 16;
-      const gen = new MazeGenerator(_sz, _sz, state.seed);
-      mazeResult = gen.generate({ doorCount: getDoorCount(state.config.doorPreset, _sz), teamCount: state.config.teamCount });
-      localGrid = mazeResult.grid;
-    }
-    applyStateToGrid(localGrid, state.symbols || []);
-    showScreen('game-screen');
-    showGameCode();
-    const canvas = document.getElementById('maze-canvas');
-    if (renderer) renderer.destroy();
-    renderer = new MazeRenderer(canvas);
-    renderer.setMaze(mazeResult);
-    renderBoard();
-    if (state.activeQuestion?.questionResult === null) updateTeacherQuestionPanel(state.activeQuestion, state);
-    GameSync.subscribe(code, applyRemoteState);
-  } else {
-    // Bereits gestartetes/beendetes Spiel zurück ins Setup = Zurücksetzen:
-    // Schülergeräte werden per session-guard abgemeldet (→ Code-Eingabe),
-    // takenTeams wird geleert (via mutate, da save() das Feld nicht sendet).
-    if (state.phase && state.phase !== 'setup') {
-      if (!confirm('Spiel ' + code + ' ist beendet. Mit demselben Code neu einrichten?\n\nAlle Schülergeräte werden abgemeldet und müssen den Code neu eingeben.')) {
-        resetToSelector(); return;
-      }
-      gameState = await resetGameToSetup(code) || gameState;
-    }
+// Spielwähler: Kern gsCreateSelector (../js/game-session.js). storage = Kern-Objekt
+// _labCore (nicht der code-first-Wrapper GameSync). Die öffentlichen Namen bleiben
+// Function Declarations (Hoisting-Regel, CLAUDE.md); die Logik liegt im Kern.
+// Spielspezifisch: Skeleton, onCreated, onEnter, onReset, Code-Badge.
+const selector = gsCreateSelector({
+  storage: _labCore,
+  defaultTitle: 'Labyrinth-Quiz',
+  statusLabels: { playing: '🟢 Läuft', rolling: '🟢 Läuft', finished: '🏁 Beendet' },
+  viewUrl: code => 'play.html?code=' + code,
+  createSkeleton: code => {
+    gameCode = code;
+    window.gameCode = code;
+    return {
+      meta: { gameCode: code, title: 'Labyrinth-Quiz', createdAt: new Date().toISOString() },
+      phase: 'setup', teams: [], seed: 0, config: {}, symbols: [], doors: [], usedQuestionIds: [], activeQuestion: null
+    };
+  },
+  onCreated: async () => {
     showScreen('setup-screen');
     buildSetupUI();
-    const t = document.getElementById('setup-game-title'); if (t) t.value = state.meta.title || '';
+    const t = document.getElementById('setup-game-title'); if (t) t.value = '';
     showCodeBanner();
-  }
-}
+  },
+  onEnter: async (code, state) => {
+    gameCode = code;
+    window.gameCode = code;
+    gameState = state;
+    if ((state.phase === 'playing' || state.phase === 'rolling' || state.phase === 'direction' || state.phase === 'question') && state.config?.teamCount) {
+      activeCategories = new Set(state.config.kategorien || []);
+      let mazeResult;
+      if (state.mazeData) {
+        localGrid = JSON.parse(JSON.stringify(state.mazeData.grid));
+        mazeResult = { grid: localGrid, startPositions: state.mazeData.startPositions };
+      } else {
+        const _sz = state.config?.mazeSize || 16;
+        const gen = new MazeGenerator(_sz, _sz, state.seed);
+        mazeResult = gen.generate({ doorCount: getDoorCount(state.config.doorPreset, _sz), teamCount: state.config.teamCount });
+        localGrid = mazeResult.grid;
+      }
+      applyStateToGrid(localGrid, state.symbols || []);
+      showScreen('game-screen');
+      showGameCode();
+      const canvas = document.getElementById('maze-canvas');
+      if (renderer) renderer.destroy();
+      renderer = new MazeRenderer(canvas);
+      renderer.setMaze(mazeResult);
+      renderBoard();
+      if (state.activeQuestion?.questionResult === null) updateTeacherQuestionPanel(state.activeQuestion, state);
+      GameSync.subscribe(code, applyRemoteState);
+    } else {
+      // Bereits gestartetes/beendetes Spiel zurück ins Setup = Zurücksetzen:
+      // Schülergeräte werden per session-guard abgemeldet (→ Code-Eingabe),
+      // takenTeams wird geleert (via mutate, da save() das Feld nicht sendet).
+      if (state.phase && state.phase !== 'setup') {
+        if (!confirm('Spiel ' + code + ' ist beendet. Mit demselben Code neu einrichten?\n\nAlle Schülergeräte werden abgemeldet und müssen den Code neu eingeben.')) {
+          resetToSelector(); return;
+        }
+        gameState = await resetGameToSetup(code) || gameState;
+      }
+      showScreen('setup-screen');
+      buildSetupUI();
+      const t = document.getElementById('setup-game-title'); if (t) t.value = state.meta.title || '';
+      showCodeBanner();
+    }
+  },
+  onReset: () => {
+    GameSync.unsubscribe();
+    gameCode = null; window.gameCode = null;
+    gameState = null; localGrid = null; renderer = null;
+  },
+  // Code-Badge wie bisher (Labyrinth-Stil, Spieler- und Tafel-Link)
+  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1e1b4b);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;border:1px solid var(--border-card,rgba(255,255,255,0.15));',
+  renderBanner: code =>
+    '<span>📱 Code:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>'
+    + '<a href="play.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Spieler ↗</a>'
+    + '<a href="board.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Tafel ↗</a>'
+});
+
+function showGameSelector() { return selector.show(); }
+function joinAsStudent() { selector.joinAsStudent(); }
+async function createNewGame() { return selector.create(); }
+async function _gsEnter(code) { return selector.enter(code); }
+async function _gsDelete(code) { return selector.remove(code); }
+window._gsEnter = _gsEnter;
+window._gsDelete = _gsDelete;
+function showCodeBanner() { selector.showCodeBanner(); }
+function resetToSelector() { return selector.resetToSelector(); }
 
 // Setzt ein Spiel (gleicher Code) auf den Setup-Stand zurück und markiert den
 // Reset für die Schülergeräte (sgMarkReset aus ../js/game-session.js).
@@ -259,37 +248,6 @@ async function resetGameToSetup(code) {
   delete cur._rev;
   await GameSync.save(code, cur);
   return cur;
-}
-
-async function _gsDelete(code) {
-  if (!confirm('Spiel ' + code + ' wirklich löschen?')) return;
-  await GameSync.deleteGame(code);
-  showGameSelector();
-}
-
-window._gsEnter = _gsEnter;
-window._gsDelete = _gsDelete;
-
-function showCodeBanner() {
-  if (!gameCode) return;
-  const existing = document.getElementById('code-banner');
-  if (existing) { existing.querySelector('.code-val').textContent = gameCode; return; }
-  const b = document.createElement('div');
-  b.id = 'code-banner';
-  b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1e1b4b);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;border:1px solid var(--border-card,rgba(255,255,255,0.15));';
-  b.innerHTML = '<span>📱 Code:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + gameCode + '</strong>'
-    + '<a href="play.html?code=' + gameCode + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Spieler ↗</a>'
-    + '<a href="board.html?code=' + gameCode + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Tafel ↗</a>';
-  document.body.appendChild(b);
-}
-
-function resetToSelector() {
-  GameSync.unsubscribe();
-  gameCode = null; window.gameCode = null;
-  gameState = null; localGrid = null; renderer = null;
-  window.history.replaceState({}, '', 'index.html');
-  const banner = document.getElementById('code-banner'); if (banner) banner.remove();
-  showGameSelector();
 }
 
 // ── Setup UI ──────────────────────────────────────────────────────
@@ -1020,13 +978,15 @@ function renderTeamList() {
   });
 }
 
+// Team-Sitz (Kern gsCreateTeamSeat): release = Lehrkraft-Kick per Compare-and-Swap.
+// storage = Kern-Objekt _labCore (Signatur mutate(fn,{code})), NICHT der Wrapper GameSync.
+const seat = gsCreateTeamSeat({ storage: _labCore, exclusive: true, savedKey: c => 'lab_myteam_' + c });
+
 async function kickTeam(teamId) {
   if (!gameState || !gameCode) return;
   // Compare-and-Swap statt Ganzstand-Save: revertiert keine parallel
   // laufenden Züge, weil der Server bei Konflikt neu mergt und retryt
-  const result = await GameSync.mutate(gameCode, (draft) => {
-    draft.takenTeams = (draft.takenTeams || []).filter(id => id !== teamId);
-  });
+  const result = await seat.release(gameCode, teamId);
   if (result) gameState = result;
   renderTeamList();
 }

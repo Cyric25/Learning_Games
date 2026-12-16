@@ -60,22 +60,28 @@ let _lastStateRev = 0;     // Monoton steigender Zähler des letzten eigenen Sav
                            // fremde Updates dauerhaft als "veraltet" verwerfen.
 let _waitingForTeacher = false;  // Student wartet auf Lehrkraft-Bewertung (offene Frage)
 let renderer = null;
-let sessionGuard = null;   // sgCreateGuard aus ../js/game-session.js — Beitritt erst nach Start, Reset → Code-Eingabe
+let guardKicked = false;   // Guard hat abgemeldet (Reset → Code-Eingabe): nicht neu abonnieren
 
-// ── Session-Guard (Beitritt erst nach Spielstart / Reset-Abmeldung) ──
+// ── Team-Beitritt (Kern: ../js/game-session.js, gsCreateTeamSeat) ──
+// Exklusive Teamwahl (takenTeams, CAS), Kick-Erkennung, Auto-Reconnect
+// (lab_myteam_<CODE>) und Session-Guard (Beitritt erst nach Spielstart,
+// Reset → Code-Eingabe). storage = Kern-Objekt _labCore (mutate(fn,{code})),
+// NICHT der code-first-Wrapper GameSync.
 // Gestartet = Lehrkraft hat startGame() ausgeführt (phase ≠ 'setup' und Teams
 // vorhanden). 'finished' zählt als gestartet (Ergebnisanzeige).
 function labIsStarted(s) {
   return !!s && s.phase !== 'setup' && Array.isArray(s.teams) && s.teams.length > 0;
 }
 
-function createSessionGuard() {
-  if (typeof sgCreateGuard !== 'function') return null;
-  return sgCreateGuard({
+const seat = gsCreateTeamSeat({
+  storage: _labCore,
+  exclusive: true,
+  savedKey: c => 'lab_myteam_' + c,
+  guard: {
     isStarted: labIsStarted,
     loginUrl: 'play.html',                        // Join-Screen mit Code-Eingabe
-    storageKeys: () => gameCode ? ['lab_myteam_' + gameCode] : [],
     onKick: () => {
+      guardKicked = true;
       GameSync.unsubscribe();
       clearTimer();
       if (diceAnimId) { clearInterval(diceAnimId); diceAnimId = null; }
@@ -85,12 +91,8 @@ function createSessionGuard() {
     },
     showMessage: msg => showWaitStart(msg),
     exempt: false                                 // Tafel ist eigene Seite (board.html)
-  });
-}
-
-function guardCheck(state) {
-  return sessionGuard ? sessionGuard.check(state) : (labIsStarted(state) ? 'started' : 'waiting');
-}
+  }
+});
 
 function showWaitStart(msg) {
   const el = document.getElementById('wait-start-text');
@@ -101,14 +103,15 @@ function showWaitStart(msg) {
 // Updates, solange (noch) kein Team gewählt ist: Warte-Screen ↔ Teamwahl
 function onLobbyUpdate(data) {
   if (myTeamId !== null) return; // startPlayView übernimmt ab Teamwahl
-  const r = guardCheck(data);
+  const r = seat.check(data);
   if (r === 'kicked') return;
   remoteState = data;
   if (r === 'waiting') {
-    try { localStorage.removeItem('lab_myteam_' + gameCode); } catch {}
+    seat.forget(gameCode);
     showWaitStart();
     return;
   }
+  // Teamwahl live neu zeichnen („belegt“ ohne Reload); Warte-Screen → Teamwahl
   const onTs   = document.getElementById('team-select-screen')?.classList.contains('active');
   const onWait = document.getElementById('wait-start-screen')?.classList.contains('active');
   if (onTs || onWait) showTeamSelect(data);
@@ -177,23 +180,21 @@ async function joinGame() {
 
   gameCode = code;
   remoteState = state;
-  sessionGuard = createSessionGuard();
+  guardKicked = false;
+  seat.join(code); // pro Beitritt frisch (Code-Wechsel)
 
   // Vor dem Spielstart: nur Warte-Screen — keine Teamwahl und auch KEIN
   // Auto-Reconnect aus localStorage (Teams des Setups existieren noch nicht)
-  if (guardCheck(state) !== 'started') {
-    try { localStorage.removeItem('lab_myteam_' + code); } catch {}
+  if (seat.check(state) !== 'started') {
+    seat.forget(code);
     showWaitStart();
     GameSync.subscribe(gameCode, onLobbyUpdate);
     return;
   }
 
   // Team aus localStorage (falls schon gewählt)
-  const saved = localStorage.getItem('lab_myteam_' + code);
-  if (saved !== null) {
-    const tid = parseInt(saved, 10);
-    if (state.teams[tid]) { myTeamId = tid; startPlayView(); return; }
-  }
+  const tid = seat.reconnect(code, state);
+  if (tid !== null) { myTeamId = tid; startPlayView(); return; }
 
   showTeamSelect(state);
   // Subscription schon in der Teamauswahl: sonst sieht ein früh beigetretener
@@ -229,27 +230,16 @@ function showTeamSelect(state) {
 }
 
 async function selectTeam(id) {
-  // Compare-and-Swap: bei parallelem Beitritt retryt der Server-Konflikt
+  // Compare-and-Swap im Kern: bei parallelem Beitritt retryt der Server-Konflikt
   // automatisch, statt den fremden Eintrag zu überschreiben
-  let teamStillFree = true;
-  const result = await GameSync.mutate(gameCode, (draft) => {
-    const t = new Set(draft.takenTeams || []);
-    if (t.has(id)) { teamStillFree = false; return; }
-    t.add(id);
-    draft.takenTeams = [...t];
-  });
-  if (!result) { // Netzwerkfehler / zu viele Konflikte → Liste neu laden
+  const result = await seat.claim(gameCode, id);
+  if (!result) { // false = Team belegt, null = Netzwerkfehler → Liste frisch laden
     const check = await GameSync.load(gameCode);
     if (check) { remoteState = check; showTeamSelect(check); }
     return;
   }
   remoteState = result;
-  if (!teamStillFree || !(result.takenTeams||[]).includes(id)) {
-    showTeamSelect(result); // Team wurde zwischenzeitlich belegt
-    return;
-  }
-  myTeamId = id;
-  localStorage.setItem('lab_myteam_' + gameCode, id);
+  myTeamId = id;               // savedKey (lab_myteam_<CODE>) hat claim gesetzt
   startPlayView();
 }
 
@@ -355,13 +345,13 @@ function applyStateToGrid(grid, symbols) {
 function onRemoteUpdate(data) {
   // Reset durch die Lehrkraft (session-guard) VOR der takenTeams-Kick-Prüfung:
   // sgMarkReset leert takenTeams — sonst landete man in der Teamwahl-Schleife
-  const g = guardCheck(data);
+  const g = seat.check(data);
   if (g === 'kicked') return;
   if (g === 'waiting') return; // ohne Guard nicht erreichbar; nichts rendern
 
-  // Kick-Erkennung (Lehrkraft hat Team freigegeben)
-  if (myTeamId !== null && Array.isArray(data.takenTeams) &&
-      !data.takenTeams.includes(myTeamId)) {
+  // Kick-Erkennung (Lehrkraft hat Team freigegeben): 'lost-seat' – nur bei
+  // Array.isArray(takenTeams), alte Stände ohne das Feld lösen keinen Kick aus
+  if (g === 'lost-seat') {
     handleKicked();
     return;
   }
@@ -396,7 +386,7 @@ function handleKicked() {
   if (diceAnimId) { clearInterval(diceAnimId); diceAnimId = null; }
   document.getElementById('question-modal')?.classList.remove('active');
   GameSync.unsubscribe();
-  localStorage.removeItem('lab_myteam_' + gameCode);
+  seat.forget(gameCode);   // lab_myteam_<CODE> löschen (check() hat es bei 'lost-seat' schon getan)
   myTeamId = null;
 
   // Kurze Meldung, dann zurück zur Teamwahl
@@ -409,10 +399,10 @@ function handleKicked() {
     '</div>';
 
   setTimeout(async () => {
-    if (sessionGuard && sessionGuard.isKicked()) return; // Reset-Abmeldung läuft bereits
+    if (guardKicked) return; // Reset-Abmeldung läuft bereits
     const state = await GameSync.load(gameCode);
     if (state?.meta) {
-      const r = guardCheck(state);
+      const r = seat.check(state);
       if (r === 'kicked') return;
       remoteState = state;
       if (r === 'waiting') showWaitStart();
