@@ -1881,7 +1881,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-3.5 | Leiterspiel Storage | sonnet | ☑ | AP-2.doc | Commit b4f7a3e; `LsStorage` 8/7 Z. Wrapper (+Hooks), `_lsCore`; `sseRetryMs:0` |
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☑ | AP-3.5 | Commit 9e6b646; `selector` (`storage: _lsCore`, `bannerId:'ls-code-banner'`) + `seat` (`exclusive:false`, `savedKey:null`) |
 | AP-3.7 | Leiterspiel exklusiver Beitritt | sonnet | ☑ | AP-3.6 | Commit b0a5f3e; `seat` exklusiv (`ls_myteam_<CODE>`), Kick + Verbindungspunkt, Reset/Start mit `withTakenTeams` |
-| AP-3.rev | Review Phase 3 | opus | ☐ | AP-3.1–3.7 | |
+| AP-3.rev | Review Phase 3 | opus | ◐ | AP-3.1–3.7 | |
 | AP-3.doc | Doku Phase 3 | sonnet | ☐ | AP-3.rev | |
 | AP-4.1 | `gsCreateRoster` | opus | ☐ | AP-3.doc | |
 | AP-4.2 | Just One auf Kern | sonnet | ☐ | AP-4.1 | |
