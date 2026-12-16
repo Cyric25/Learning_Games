@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.5 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-1.fix1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -498,11 +498,11 @@ wird die Infrastruktur angelegt. Noch kein Produktivcode.
    in die vorhandene Ausschlussliste (dort steht z. B. `'\.claude\'`) ergänzen.
 
 **Akzeptanzkriterien:**
-- [ ] `node tests/run-tests.js` läuft, zeigt den Selbsttest grün, Exit-Code 0.
-- [ ] Ein absichtlich falscher Test (lokal, nicht committen) führt zu Exit-Code 1.
-- [ ] `tools/sync-testserver.ps1` spiegelt das Repo; `http://localhost:8080/spiele-test/spiele.html` lädt (HTTP 200).
-- [ ] `create-zip.ps1` schließt `tests\` und `tools\` aus (Zeilen im Diff sichtbar).
-- [ ] Datei-Map aktualisiert (neue Dateien eingetragen).
+- [x] `node tests/run-tests.js` läuft, zeigt den Selbsttest grün, Exit-Code 0.
+- [x] Ein absichtlich falscher Test (lokal, nicht committen) führt zu Exit-Code 1.
+- [x] `tools/sync-testserver.ps1` spiegelt das Repo; `http://localhost:8080/spiele-test/spiele.html` lädt (HTTP 200).
+- [x] `create-zip.ps1` schließt `tests\` und `tools\` aus (Zeilen im Diff sichtbar).
+- [x] Datei-Map aktualisiert (neue Dateien eingetragen).
 
 **Tests:**
 - `node --check` für alle neuen `.js`-Dateien; `node tests/run-tests.js`.
@@ -812,7 +812,7 @@ Implementierung beteiligt war. Nur lesend arbeiten – KEINE Datei verändern.
 
 ### AP-1.fix1: Korrekturen aus Review Phase 1
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-1.rev
@@ -839,18 +839,27 @@ Das Review (Übergabenotiz AP-1.rev) fand keine kritischen, aber mittlere Befund
 9. Plan: Kästchen der Akzeptanzkriterien von AP-1.1 abhaken (G12).
 
 **Akzeptanzkriterien:**
-- [ ] `node tests/run-tests.js` grün; Selbsttests belegen Timeout, fehlende Summenzeile und 0 Tests → Exit 1.
-- [ ] Neue Tests für `sseRetryMs:0`, `bannerId`/`bannerStyle`/`renderBanner`, `expiryHint`, 15-s-Regel, `dateOptions`, `stopped`, `pending()` nach `unsubscribe`.
-- [ ] Ohne neue Optionen ist das Verhalten des Kerns unverändert (alle bisherigen Tests grün, nur G8/G11-Erweiterungen).
-- [ ] Sync: `curl -sI http://localhost:8080/spiele-test/spiele.html` ohne `Content-Security-Policy`; `/spiele-test/.git` → 403/404; zweiter Sync hängt den Block nicht doppelt an.
-- [ ] `git diff --stat main` ohne Spieldateien, `api.php`, `js/session-guard.js`.
-- [ ] Datei-Map aktualisiert.
+- [x] `node tests/run-tests.js` grün; Selbsttests belegen Timeout, fehlende Summenzeile und 0 Tests → Exit 1.
+- [x] Neue Tests für `sseRetryMs:0`, `bannerId`/`bannerStyle`/`renderBanner`, `expiryHint`, 15-s-Regel, `dateOptions`, `stopped`, `pending()` nach `unsubscribe`.
+- [x] Ohne neue Optionen ist das Verhalten des Kerns unverändert (alle bisherigen Tests grün, nur G8/G11-Erweiterungen).
+- [x] Sync: `curl -sI http://localhost:8080/spiele-test/spiele.html` ohne `Content-Security-Policy`; `/spiele-test/.git` → 403/404; zweiter Sync hängt den Block nicht doppelt an.
+- [x] `git diff --stat main` ohne Spieldateien, `api.php`, `js/session-guard.js`.
+- [x] Datei-Map aktualisiert.
 
 **Tests:**
 - TDD: neue Tests zuerst, rot committen (`AP-1.fix1: Tests (rot)`), dann implementieren.
 - Testserver-Nachweis wie oben.
 
 **Übergabenotiz:**
+- Rote Tests: Commit 64eca47 (91 bestanden, 10 fehlgeschlagen). Implementierung: Commit d85f73b, 101 bestanden, 0 fehlgeschlagen. Bestehende Tests nur erweitert: `pending()===0` direkt nach `unsubscribe()` an zwei Stellen im Subscribe-Test (G8), `\r` vor dem Guard-Quelltextvergleich entfernt (G11). `js/session-guard.js`, `api.php`, Spieldateien unverändert; Guard-Abschnitt in `js/game-session.js` weiterhin byte-gleich (geprüft per `includes`).
+- **M1 `tests/run-tests.js`:** Zeitlimit pro Test per `Promise.race` (`TEST_TIMEOUT_MS`, Standard 5000, `0` = kein Limit, Meldung „Zeitüberschreitung nach … ms“, nächster Test läuft weiter); Wächter `beforeExit`/`exit`: Prozessende ohne Summenzeile → Meldung „Testlauf endete ohne Summenzeile“ + Exit 1 (auch bei vorzeitigem `process.exit(0)` eines Tests); 0 ausgeführte Tests → „Keine Tests ausgeführt“ + Exit 1. Neu: `TEST_DIR` (anderer Testordner, nur für die Selbsttests). Selbsttests (`tests/selftest.test.js`, +4): Kontrolle Exit 0, Timeout, fehlende Summenzeile (hängende Promise ohne Limit + `process.exit(0)`), 0 Tests (Filter ohne Treffer + leerer Ordner) – über Kindprozess mit Wegwerf-Ordner in `os.tmpdir()`, danach gelöscht; Rekursionsschutz `GS_RUNNER_CHILD`.
+- **Neue Optionen (Standardwerte = bisheriges Verhalten):**
+  - `gsCreateStorage`: `sseRetryMs: 0` = nach SSE-Fehler nie wieder SSE, dauerhaft Polling (kein Retry-Timer). Standard bleibt 10000; fehlend/ungültig/negativ → 10000. **Werte je Spiel (Migrations-APs setzen):** QuizPfad (AP-3.1), Just One (AP-4.2), Insider (AP-4.3), Hochstapler (AP-4.4), Leiterspiel (AP-3.5) → `0`; Schiffeversenken (AP-2.1) → Standard 10000; Labyrinth (AP-3.3) → `2000`; Risiko-Quiz → Entscheidung in AP-5.1 (M3).
+  - `gsCreateSelector`: `expiryHint` (Standard `true`; **`false` für Just One, Insider, Hochstapler**); `bannerId` (Standard `'code-banner'`, gilt für Erzeugen, Aktualisieren und `resetToSelector`; **Leiterspiel: `'ls-code-banner'`**); `bannerStyle` (Standard: bisheriger Inline-Stil; eigener String ersetzt nur den Container-Stil; **`null` = kein Inline-Stil an Container, `.code-val` und Links → Spiel-CSS gilt; für Schiffeversenken (`css/game.css`), QuizPfad und Labyrinth mit eigenen Banner-Stilen** – im jeweiligen AP-2.2/3.2/3.4 gegen das heutige Markup prüfen); `renderBanner(code)` (liefert das innere HTML, ersetzt das Standard-Markup, wird nur beim Erzeugen aufgerufen; **muss `.code-val` enthalten**, sonst entsteht beim nächsten Aufruf ein zweites Banner; für Spiele, deren Banner-Inhalt vom Standard abweicht, z. B. Labyrinth/Schiffeversenken). `dateOptions` war schon vorhanden, jetzt getestet (Just One: ohne Jahr).
+- **G8:** neue Tests 15-s-Regel `checkServer` (Date.now im vm-Kontext gesteuert), `stopped`-Prüfung in `emit` (Body trifft erst nach `unsubscribe` ein), `sseRetryMs` ungültig → 10000, `dateOptions`; Kern-Fehler dadurch keine gefunden. Mutationsprobe: `emit` ohne `stopped`, `retryTimer` nicht gelöscht, 15-s-Regel entfernt, eigener `bannerStyle` ignoriert, `dateOptions` ignoriert → je mindestens ein Test rot.
+- **G5:** Kopfkommentar `gsCreateTeamSeat` um „IMMER zuerst `seat.join(code)`“ ergänzt. **G12:** AP-1.1-Kästchen abgehakt (die „48/48“ in der AP-1.4-Notiz stimmten zum damaligen Stand und bleiben).
+- **G9 + CSP `tools/sync-testserver.ps1`:** robocopy zusätzlich `/XF .git`; eine früher kopierte `.git`-Datei im Ziel wird gelöscht (ausgeschlossene Dateien entfernt `/MIR` nicht). Danach hängt das Skript an `spiele-test/.htaccess` des ZIELS einen Block zwischen `# BEGIN/END sync-testserver: CSP-Override` an (`Header always unset Content-Security-Policy` in `<IfModule mod_headers.c>`), nur wenn der Marker fehlt; da robocopy die geänderte Ziel-`.htaccess` bei jedem Lauf mit der Repo-Fassung überschreibt, steht der Block danach immer genau einmal drin. Repo-`.htaccess` unverändert. Skript rein ASCII (0 Nicht-ASCII-Bytes). Die manuelle Ergänzung des Orchestrators in der Ziel-`.htaccess` ist dadurch ersetzt.
+- Für AP-1.doc: `TEST_TIMEOUT_MS`/`TEST_DIR` und den CSP-Override in `docs/entwicklung.md` beschreiben. Offene Punkte: keine.
 
 ---
 
@@ -1755,7 +1764,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-1.4 | `gsCreateSelector` | sonnet | ☑ | AP-1.3 | Commit 38684e7 |
 | AP-1.5 | `gsCreateTeamSeat` | opus | ☑ | AP-1.4 | Commit f139bc3 (rot: 6f5e22d) |
 | AP-1.rev | Review Phase 1 | opus | ☑ | AP-1.1–1.5 | 0 kritisch, 6 mittel, 12 gering |
-| AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ◐ | AP-1.rev | M1, M2, M4, M5, G5, G8, G9, G11, Testserver-CSP |
+| AP-1.fix1 | Korrekturen aus Review Phase 1 | opus | ☑ | AP-1.rev | Commit d85f73b (rot: 64eca47); M1, M2, M4, M5, G5, G8, G9, G11, G12, Testserver-CSP |
 | AP-1.doc | Doku Phase 1 | sonnet | ☐ | AP-1.fix1 | |
 | AP-2.1 | Schiffeversenken Storage | sonnet | ☐ | AP-1.doc | |
 | AP-2.2 | Schiffeversenken Spielwähler | sonnet | ☐ | AP-2.1 | |
@@ -1798,6 +1807,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-1.4 | `node --check js/game-session.js`, `tests/game-session.selector.test.js`, `tests/helpers/fake-env.js` ok; rot (Commit 632ea1a): 19 bestanden, 29 fehlgeschlagen; grün (38684e7): `node tests/run-tests.js` → 48 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 5 Selbsttests); Grep: keine Seite außerhalb `tests/` bindet `game-session.js` ein; `git diff --name-only main` nur `js/`, `tests/`, `tools/`, Plan (+ `.zip-baseline`/`create-zip.ps1` aus AP-1.1); Datei-Map ergänzt | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-1.5 | `node --check` js/game-session.js + beide neuen Testdateien ok; rot (6f5e22d): 49 bestanden, 37 fehlgeschlagen; Guard-Tests vorab gegen `session-guard.js` validiert; grün (f139bc3): `node tests/run-tests.js` → 86 bestanden, 0 fehlgeschlagen, Exit 0 (14 Storage + 29 Selector + 11 Guard + 27 TeamSeat + 5 Selbsttests); `git diff main -- js/session-guard.js` leer; Grep: keine Seite bindet `game-session.js` ein; `git diff --stat main` ohne Spieldateien; Smoke Testserver: `spiele.html`, `Labyrint-Quiz/index.html` → 200 | bestanden | Opus-Agent |
 | 2026-12-16 | AP-1.rev | Review nur lesend, `node tests/run-tests.js` 86/86 grün, 26 Mutationen (21 erkannt, 5 Lücken → AP-1.fix1) | bestanden (0 kritisch) | Opus-Agent |
+| 2026-12-16 | AP-1.fix1 | `node --check` js/game-session.js, tests/run-tests.js, alle tests/*.test.js ok; rot (64eca47): 91 bestanden, 10 fehlgeschlagen; grün (d85f73b): `node tests/run-tests.js` → 101 bestanden, 0 fehlgeschlagen, Exit 0 (18 Storage + 36 Selector + 11 Guard + 27 TeamSeat + 9 Selbsttests); Filter ohne Treffer → Exit 1; 5 Mutationen erkannt; Guard-Abschnitt byte-gleich zu `js/session-guard.js`; `git diff --stat main` ohne Spieldateien/`api.php`/`js/session-guard.js`; Sync zweimal: `curl -sI …/spiele-test/spiele.html` 200 ohne `Content-Security-Policy`, `…/spiele-test/.git` → 404, Override-Block in Ziel-`.htaccess` genau einmal | bestanden | Opus-Agent |
 | 2026-12-16 | Phase 1 Integration | Testserver: alle 8 Spiele Spielwähler → „+ Neues Spiel erstellen“ → Setup + Registry-Eintrag, keine Skriptfehler (CSP der Testserver-Webroot dafür in `spiele-test/.htaccess` aufgehoben) | bestanden | Orchestrator |
 
 ## 10. Dokumentation
