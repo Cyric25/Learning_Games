@@ -1628,7 +1628,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 
 | AP | Titel | Modell | Status | Abhängig von | Notiz |
 |---|---|---|---|---|---|
-| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ☐ | – | |
+| AP-1.1 | Test- und Sync-Infrastruktur | sonnet | ◐ | – | |
 | AP-1.2 | Kern-Tests Storage (rot) | opus | ☐ | AP-1.1 | |
 | AP-1.3 | `gsCreateStorage` | opus | ☐ | AP-1.2 | |
 | AP-1.4 | `gsCreateSelector` | sonnet | ☐ | AP-1.3 | |
