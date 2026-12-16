@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.2 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-3.3 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -1155,7 +1155,7 @@ Wie AP-2.2 + AP-2.3 für QuizPfad: Spielwähler in `quizpfad/js/quizpfad.js`
 
 ### AP-3.3: Labyrinth – Storage (`GameSync` ×2, `BoardSync`) auf den Kern
 
-**Status:** ☐ offen
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-2.doc
@@ -1178,14 +1178,27 @@ SSE-Retry heute 2 s → `sseRetryMs:2000` übernehmen.
 **Hinweis aus AP-1.rev:** Labyrinth: `sseRetryMs: 2000`; Abweichungen Reconnect 500 statt 200 ms, Offline-Poll 500 statt 1000 ms, sofortiger Poll nach SSE-Fehler dokumentieren, ggf. `reconnectMs`/`lsPollMs` ergänzen; Polling-Fallback im Browser prüfen (Review G1, M6).
 
 **Akzeptanzkriterien:**
-- [ ] T1–T8 bestanden (L, S1, S2, Tafel).
-- [ ] Reset (Grep `sgMarkReset` in `labyrinth.js` ~Z. 349) leert `takenTeams` auf dem Server (T4 Serverprüfung).
-- [ ] Kern-Tests grün; Datei-Map aktualisiert.
+- [x] T1–T8 bestanden (L, S1, S2, Tafel).
+- [x] Reset (Grep `sgMarkReset` in `labyrinth.js` ~Z. 349) leert `takenTeams` auf dem Server (T4 Serverprüfung).
+- [x] Kern-Tests grün; Datei-Map aktualisiert.
 
 **Tests:**
 - `node --check`, Inline-Skripte parsen, Testmatrix.
 
 **Übergabenotiz:**
+- Commit 58282b6. Geändert: `Labyrint-Quiz/js/labyrinth.js` (Objekt ~130 → Wrapper Z. 30–42, Hook `_labSan` Z. 13–22, `_labCore` Z. 25–28), `Labyrint-Quiz/js/play.js` (Wrapper Z. 35–44, `_labSan` Z. 18, `_labCore` Z. 30), `Labyrint-Quiz/board.html` (Inline-Skript: `_labSan` Z. 205, `_labCore` Z. 217, `BoardSync` Z. 222–229), `index.html`/`play.html`: `session-guard.js` → `game-session.js`; `board.html`: `game-session.js` neu (nach `renderer.js`). Keine fetch-/EventSource-Logik mehr in den drei Dateien (außer `loadMazeLibrary`/`loadQuestions`, nicht Spielstand). Zwei Kommentare auf `game-session.js` umgestellt. Kern, Tests, `api.php` unverändert.
+- **Kern-Variable `_labCore`** (in allen drei Dateien gleich, play.js zusätzlich `pollMs: 500`): `gsCreateStorage({ apiPrefix:'labyrinth-', lsKey:c=>'lab_'+c, lsScanPrefix:'lab_', apiBase:() => (location.pathname.includes('/Labyrint-Quiz/') ? '../api.php' : './api.php'), serverCheck:'protocol', sanitize:_labSan, sseRetryMs:2000, defaultTitle:'Labyrinth-Quiz' })`. **Für AP-3.4: `gsCreateTeamSeat({storage: _labCore, …})` und `gsCreateSelector({storage: _labCore, …})` – NICHT den Wrapper** (code-first `mutate(code,fn)` ≠ Kern `mutate(fn,{code})`, AP-2.rev G1).
+- **Wrapper:** `GameSync` (labyrinth.js) = `hasServer()` (Protokoll, synchron wie bisher), `generateCode`, `load(code)`, `save(code, state)` → `_labCore.save(state,{code})` (`{ok,rev}|null`, ohne `takenTeams` – wie bisher), `mutate(code, fn, tries)` → `_labCore.mutate(fn,{code,tries})`, `loadGamesRegistry`, `deleteGame`, `subscribe(code, cb)` / `unsubscribe()` (Objekt merkt sich das Handle in `_sub`; `subscribe` beendet die vorherige Subscription wie bisher über `_session`). `GameSync` (play.js) = dieselben ohne `generateCode`/`loadGamesRegistry`/`deleteGame` (gab es dort nie). `BoardSync` = `hasServer`, `load`, `subscribe`, `unsubscribe`. Interne Felder `_es`, `_poll`, `_session`, `_url`, `_san`, `_startPoll` entfallen (Grep: nirgends von außen benutzt). Alle `mutate`-Callbacks (`toSetup`, `kickTeam`, `selectTeam`) liefern `undefined` (G2 ok).
+- **Abweichungen alt → Kern (AP-1.rev G1/M6) – Entscheidung: keine neue Kern-Option, nur dokumentiert, da keine spürbar ist:**
+  - Reconnect nach SSE-Event `reconnect` 500 statt 200 ms: tritt alle 30 s auf; der Server schickt beim Neuaufbau sofort den aktuellen Stand (`sseStream`, erster Durchlauf) → nur ≤ 300 ms spätere Zustellung, kein Verlust.
+  - Offline-localStorage-Poll 500 statt 1000 ms (Lehrkraft, Tafel; play.js war schon 500): schneller, sonst gleich.
+  - Sofortiger Poll nach SSE-Fehler (vorher erst nach dem ersten Intervall): schneller. Server-Poll-Intervall unverändert (Lehrkraft/Tafel 1000, Schülergerät 500 per `pollMs`), SSE-Neuversuch nach 2000 ms unverändert (Browser: 7 EventSource-Versuche in ~12 s bei ausgefallenem SSE).
+  - Dedup jetzt über alle Kanäle (M6), vorher nur im Polling: im Browser geprüft (Polling-Fallback mit EventSource-Attrappe auf S2: Beitritt von S1 kam in < 1 s an; Tafel 6 Callbacks über Kick/Züge/Reset, keine fehlenden Updates). Doppelte Server-Sendungen desselben Stands (nach `reconnect`) rendern nicht mehr neu – unsichtbar.
+  - Polling nach SSE-Fehler fiel früher bei Netzfehler auf den eigenen localStorage-Stand zurück (`load()`), der Kern pollt nur den Server. Sichtbar nur bei http ohne PHP (kein Einsatzszenario); `file://` nutzt weiterhin den localStorage-Poll.
+  - Kern normalisiert Codes auf Großbuchstaben (localStorage `lab_<CODE>`) und lässt `encodeURIComponent` weg – alle Aufrufer übergeben bereits große, alphanumerische Codes. 409-Stand wird sanitized (unschädlich).
+- **resetCount-Befund (Auftrag Punkt 3): kein Fehler in Labyrinth.** Reset läuft per `mutate` (`resetGameToSetup` → `sgMarkReset`, `takenTeams: []` mit CAS) und behält `resetCount`; `startGame` übernimmt `resetCount` aus `gameState`; die übrigen Plain-Saves (`resolveOpenQuestion`, play.js `postState`) speichern Kopien des geladenen/abonnierten Stands inkl. `resetCount`. Nachweis: Reset rc 1, Neustart + Plain-Save → Server rc 1, Lehrkraft-Seite neu geladen, Reset → rc 2, `takenTeams` [] auf dem Server. Bestehende Lücke unverändert: der Plain-Save-Rückfall in `resetGameToSetup` (nur wenn CAS scheitert) leert `takenTeams` auf dem Server nicht (im Code kommentiert).
+- **Bestandsfehler gefunden (nicht im Scope, für AP-3.4 / Orchestrator):** In `Labyrint-Quiz/play.html` fehlt seit Commit f8e41f7 (Session-Guard-Einbau, vor diesem Plan) die Zeile `<div class="play-screen" id="team-select-screen">` (Z. ~262, die schließende `</div>` steht noch). Folgen: `showScreen('team-select-screen')` aktiviert keinen Screen; die Teamliste steht ungestylt oben links und bleibt auch auf dem Spielbildschirm sichtbar (nach Teamwahl 4 Buttons unter dem Spiel); `onLobbyUpdate` zeichnet die Teamliste nie live neu (`onTs` immer `false`) → „belegt“ erscheint bei S2 erst nach Reload/erneutem `showTeamSelect`. Vor und nach der Migration identisch. Empfehlung: in AP-3.4 (Teamwahl) `play.html` in die betroffenen Dateien aufnehmen und die Zeile wiederherstellen.
+- **Testumgebung:** Browser-Pane war verborgen → `requestAnimationFrame` feuert nicht; `board.html` abonniert erst im rAF-Callback, daher im Test den Callback-Rumpf (`buildBoardGrid`/`applyBoardState`/`BoardSync.subscribe`) per Hand ausgeführt. SSE-Pufferung des Testservers wie bekannt (Kick/Reset-Erkennung ~31 s). Testserver hat 14 Fragen → Spiele mit 2 Teams × 3 Symbolen (`_cfg` per Konsole). Testspiele: U53E (Altstand, T7), LBR3 (nach Reset im Setup, rc 2) bleiben stehen (24-h-Cleanup); KZ2D gelöscht (T8).
 
 ---
 
@@ -1832,7 +1845,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-2.doc | Doku Phase 2 | sonnet | ☑ | AP-2.rev | Commit 5ea78b6 |
 | AP-3.1 | QuizPfad Storage | sonnet | ☑ | AP-2.doc | Commit 3e14220; `QpStorage` 10/9/6 Z. Wrapper, `_qpCore` |
 | AP-3.2 | QuizPfad Spielwähler + Beitritt | sonnet | ☑ | AP-3.1 | Commit fceaf2f; `selector` + `seat` (`storage: _qpCore`); Fehlerbehebung `resetCount` |
-| AP-3.3 | Labyrinth Storage | opus | ◐ | AP-2.doc | |
+| AP-3.3 | Labyrinth Storage | opus | ☑ | AP-2.doc | Commit 58282b6; `GameSync` 13/10 Z., `BoardSync` 8 Z. Wrapper, `_labCore`; keine Kern-Änderung |
 | AP-3.4 | Labyrinth Spielwähler + Beitritt | sonnet | ☐ | AP-3.3 | |
 | AP-3.5 | Leiterspiel Storage | sonnet | ☐ | AP-2.doc | |
 | AP-3.6 | Leiterspiel Spielwähler + Teamwahl | sonnet | ☐ | AP-3.5 | |
@@ -1875,6 +1888,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-2.rev | Review nur lesend; 101/101; Browser T1/T3/T4/T5 + Teamwahl Schiffeversenken | bestanden (0 kritisch) | Opus-Agent |
 | 2026-12-16 | AP-3.1 | `node --check quizpfad/js/quizpfad.js` ok; Inline-Skripte index 3/3, view 2/2, board 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2/Tafel=zweiter Tab): **T7** (VOR Sync mit altem Stand: VLDB angelegt+gestartet, S1 Team 1 gewählt) nach Sync: lädt unverändert, Reload S1 → direkt wieder Team 1 (erster Reload nach Sync verlor den Schlüssel, nicht reproduzierbar, siehe Übergabenotiz), L zeigt Spiel/Punkt; **T1** TMEF erstellt (Liste, Registry, Banner), S1 gibt Code im Selector ein → `view.html?code=TMEF`, „⏳ Warte auf den Spielstart…“, nach Start Teamwahl; **T2** Team 1 belegt (disabled) bei S2, L grüner Punkt + Kick-Button; **T3** ✕ → `takenTeams` [1], S1 zurück in Teamwahl, `qp_myteam_TMEF` weg; **T4** Reset: Server `takenTeams` [], S1 abgemeldet (Teamwahl; resetCount bleibt 1 – Bestandsfund, siehe Übergabenotiz); **T5** F5 → S1 wieder Team 1; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, `qp_gs_` gesetzt, Löschen ✓, nur Netzwerkfehler der Attrappe; **T8** F6JA löschen → Registry/Datei weg; Tafel `board.html`: lädt, Update Runde 7 nach Mutate (~18 s, SSE-Pufferung), keine JS-Fehler; `saveAnswer` (Plain-Save) erhält `takenTeams` | bestanden | Sonnet-Agent |
 | 2026-12-16 | AP-3.2 | `node --check quizpfad/js/quizpfad.js` ok; Inline-Skripte index 3/3, view 2/2, board 2/2 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=zweiter Tab, B=board.html), Vorher/Nachher Karten-HTML + Banner identisch: **T1** Spiel erstellt (Liste, Banner, URL `?code=`), S1 „ab1“ → Fehlertext, „h9nv“ → `view.html`, „⏳ Warte auf den Spielstart…“, nach Start Teamwahl live ✓; **Race** beide Geräte klicken Team 1 im selben Millisekunden-Takt → Server [0], ein Gewinner, Verlierer sieht „belegt“ ✓; **T2** Punkt + ✕ bei beiden Teams, „belegt“ bei Zweitgerät ✓; **T3** ✕ → Server [0], S1 Meldung + Teamwahl, Schlüssel weg, Team wieder frei ✓; **T4** Reset 1 (rc 1→2) und nach Neuladen der Lehrkraft-Seite Reset 2 (rc 2→3): Server `takenTeams` [], beide Schüler landen jedes Mal auf der Code-Eingabe (`view.html`), Schlüssel weg; Plain-Save der Lehrkraft lässt `resetCount` stehen ✓; Tafel lädt und wartet ✓; **T5** F5 → direkt wieder Team ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Reload → in Liste, `qp_gs_` gesetzt, Löschen entfernt Eintrag + Schlüssel ✓; **T7** Altstände VLDB (rc 1) und TMEF (ohne `resetCount`): Lehrkraft öffnet unverändert (Banner, Board), S1 mit gesetztem `qp_myteam_*` → direkt Team 1 ✓; **T8** Löschen → Registry/Datei weg ✓. Konsole ohne JS-Fehler | bestanden | Sonnet-Agent |
+| 2026-12-16 | AP-3.3 | `node --check` labyrinth.js/play.js ok; Inline-Skripte index 2/2, play 0/0, board 1/1 parsen ok; `node tests/run-tests.js` 101/101. Testserver (L=localhost, S1=127.0.0.1, S2=zweiter localhost-Tab, B=board.html), JS-Cache nach Sync per `fetch(…,{cache:'reload'})` + Reload umgangen: **T7** (VOR dem Sync mit altem Stand: U53E angelegt + gestartet, S1 Team Ritter, `lab_myteam_U53E=0`) nach Sync: L öffnet unverändert (Spielbrett, Punkt + ✕ bei Ritter), S1-Reload → direkt wieder Ritter im Spielbildschirm ✓; **T1** LBR3 erstellt (Liste, Registry, Banner „📱 Code: LBR3 Spieler ↗ Tafel ↗“, `?code=`), S1 tippt „lbr3“ im Spielwähler → `play.html?code=LBR3`, „⏳ Warte auf den Spielstart…“, nach Start Teamwahl (SSE ~31 s) ✓; **T2** S1 wählt Ritter, L Punkt + ✕, S2 (nach Reload) „Ritter belegt“ deaktiviert ✓ – live ohne Reload nicht, Bestandsfehler `play.html` (fehlendes `#team-select-screen`, siehe Übergabenotiz); **Polling-Fallback (M6)** S2 mit EventSource-Attrappe: Update in < 1 s, SSE-Neuversuch alle 2 s ✓; **T3** ✕ bei Ritter → Server `takenTeams` [], S1 „Vom Spielleiter getrennt…“ → Teamwahl, `lab_myteam_LBR3` weg, Ritter frei ✓; **T5** S1 wählt Ritter, F5 → direkt Ritter ✓; Zug S1 (`rollDice`) → `save` liefert `{ok:true,rev:7}`, L sieht Phase `direction`, Server `takenTeams` [0,1] bleibt ✓; **T4** Reset (`resetGameToSetup`): Server `phase` setup, `takenTeams` [], `resetCount` 1; S1 und S2 → `play.html` (Code-Eingabe), Schlüssel weg; Tafel zeigt „⏳ Warte auf den Spielstart…“ ✓; Neustart + Plain-Save → Server rc 1; L neu geladen, Reset → rc 2 ✓; **T6** Node-Static-Server ohne PHP (gestoppt): Spiel erstellen → Seite neu → in Liste (`lab_myteam_*` ignoriert), Löschen entfernt Eintrag + `lab_<CODE>` ✓; **T8** KZ2D löschen → Liste/Registry ohne Eintrag, nur `KZ2D.json.lock` bleibt ✓. Konsole: keine JS-Fehler (nur 409-CAS, Netzwerkfehler der Offline-Attrappe) | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
