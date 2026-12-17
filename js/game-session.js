@@ -108,7 +108,8 @@ function gsCreateStorage(cfg) {
   // apiBase bei JEDER Anfrage neu auswerten (Labyrinth: aus location.pathname)
   const base = () => (typeof cfg.apiBase === 'function' ? cfg.apiBase() : (cfg.apiBase || '../api.php'));
   const url  = (f, c) => base() + '?f=' + prefix + f + (c !== undefined ? '&code=' + c : '');
-  const vp   = () => (viewerFilter && viewerId ? '&playerId=' + encodeURIComponent(viewerId) : '');
+  const vpOf = id => (viewerFilter && id ? '&playerId=' + encodeURIComponent(id) : '');
+  const vp   = () => vpOf(viewerId);
   const norm = c => (c ? String(c).toUpperCase() : null);
   const isFile = () => typeof location !== 'undefined' && location.protocol === 'file:';
   const inState = d => sanitize(deserialize(d));
@@ -117,6 +118,25 @@ function gsCreateStorage(cfg) {
   const postJson = (u, payload) => fetch(u, {
     method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' }
   });
+
+  // Stand laden; viewer() liefert den playerId-Anhang (load: aktuelle Id, mutate: feste Id)
+  async function loadAs(c, viewer) {
+    c = norm(c) || code;
+    if (!c) return null;
+    if (await api.checkServer()) {
+      try {
+        const r = await fetch(url('game', c) + viewer());
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.meta) { if (cacheLoads) lsMirror(c, d); return inState(d); }
+          if (cacheLoads) return null;   // Spiel gelöscht – nicht aus dem Cache wiederbeleben
+        }
+      } catch (e) {}
+    }
+    const s = localStorage.getItem(lsKey(c));
+    if (s) { try { return inState(JSON.parse(s)); } catch (e) {} }
+    return null;
+  }
 
   const api = {
     setCode(c) { code = norm(c); },
@@ -171,32 +191,20 @@ function gsCreateStorage(cfg) {
       } catch (e) { return null; }
     },
 
-    async load(c) {
-      c = norm(c) || code;
-      if (!c) return null;
-      if (await api.checkServer()) {
-        try {
-          const r = await fetch(url('game', c) + vp());
-          if (r.ok) {
-            const d = await r.json();
-            if (d && d.meta) { if (cacheLoads) lsMirror(c, d); return inState(d); }
-            if (cacheLoads) return null;   // Spiel gelöscht – nicht aus dem Cache wiederbeleben
-          }
-        } catch (e) {}
-      }
-      const s = localStorage.getItem(lsKey(c));
-      if (s) { try { return inState(JSON.parse(s)); } catch (e) {} }
-      return null;
-    },
+    async load(c) { return loadAs(c, vp); },
 
     // Compare-and-Swap: fn(draft) ändert den Entwurf (return false = Abbruch);
-    // bei 409 liefert der Server den aktuellen Stand → fn erneut darauf anwenden
+    // bei 409 liefert der Server den aktuellen Stand → fn erneut darauf anwenden.
+    // Die Viewer-Id gilt ab Beginn für den ganzen Aufruf (GET und alle POSTs): wird sie
+    // zwischendurch gelöscht (Kick, forget), darf kein gefilterter Stand ohne playerId
+    // beim Server ankommen – der hielte ihn für einen Lehrkraft-Save.
     async mutate(fn, opts) {
       opts = opts || {};
       const c = opts.code ? norm(opts.code) : code;
       if (!c) return null;
       const tries = opts.tries > 0 ? opts.tries : 6;
-      let state = await api.load(c);
+      const viewer = vp();
+      let state = await loadAs(c, () => viewer);
       if (!state) return null;
       for (let i = 0; i < tries; i++) {
         const draft = deserialize(JSON.parse(JSON.stringify(serialize(state))));
@@ -204,7 +212,7 @@ function gsCreateStorage(cfg) {
         if (!(await api.checkServer())) { lsWrite(c, draft); return draft; }
         const payload = Object.assign({}, serialize(draft), { _baseRev: state._rev || 0 });
         try {
-          const r = await postJson(url('game', c) + vp(), payload);
+          const r = await postJson(url('game', c) + viewer, payload);
           if (r.status === 409) {
             const cur = await r.json();
             if (cur && cur.meta) { state = inState(cur); continue; }
