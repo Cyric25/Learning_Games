@@ -19,7 +19,7 @@ dem Designer werden unterstützt.
 
 Das Leiterspiel läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
-`view.html` binden `../js/game-session.js?v=6` ein.
+`view.html` binden `../js/game-session.js?v=8` ein (`leiterspiel.js?v=11`).
 
 - **Storage:** `leiterspiel.js` und `view.html` definieren je
   `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,
@@ -51,17 +51,32 @@ Das Leiterspiel läuft über `js/game-session.js`
   `code-val` statt `ls-code-val`; Leerlisten im Spielwähler als
   `<p class="gs-empty">` statt Inline-Stil; Offline-Poll 500 statt 300 ms.
 
-### Bekannte Einschränkungen
+### Verhalten und Grenzen (Stand nach Phase 7)
 
+- **Verlassen gibt den Platz frei:** `leaveGame` (`view.html`) ruft `seat.forget`
+  und danach `seat.release` (nicht abgewartet; nur mit eigener Team-Id, nach einem
+  Kick ist sie `null`). Schlägt `release` fehl, bleibt der Platz belegt und die
+  Lehrkraft kann trennen. Rest (akzeptiert, N15): `takenTeams` kennt keinen
+  Besitzer; drückt ein gekicktes Gerät „Verlassen“, bevor es den Kick gesehen hat,
+  und hat ein anderes Gerät das Team schon genommen, wird dessen Platz frei.
+- **`kickTeam`:** Liefert `seat.release` `null` (Speichern scheiterte, z. B. HTTP
+  500), lädt die Lehrkraft den Serverstand neu, zeigt das Team nicht lokal als frei
+  und meldet „Das Gerät konnte nicht getrennt werden …“.
+- **Neues Spiel:** `initialGameState()` liefert immer ein neues Objekt; Anlegen und
+  „Zurück zum Spielwähler“ setzen `gameState` darauf zurück, ein neues Spiel erbt
+  weder `createdAt` noch `resetCount`. `initDiceOrder` setzt den Würfelknopf auf
+  `rollForOrder` zurück (zweites Spiel ohne Neuladen: Reihenfolge wird ausgewürfelt).
+  `confirmQuit`/`resetToSetup` beenden still Fragen-Timer, Würfelanimation, Frage- und
+  Bonusmodal (`discardQuestion`); verzögerte Schritte laufen über `later()` und
+  verfallen bei neuem `gameState`.
+- **Zahlen geklemmt:** Der `sanitize`-Hook (`leiterspiel.js`, `view.html`) klemmt
+  `position`, `score`, `correctCount`, `wrongCount`, `diceRollForOrder`,
+  `pendingDice` und `liveQuestion.teamIdx/diceResult` mit `gsSafeNum`.
+- **F5 bei offener Frage (Schülergerät):** Die gewertete Frage zeigt das Ergebnis, sonst
+  läuft der Timer mit Restzeit (`gsElapsedSec('ls_qstart_' + code, frageId)`).
 - Teamliste mit Punkt und ✕ erscheint erst ab `playing`, nicht schon in der
-  Startreihenfolge (`dice-order`; eigenes Markup, Umbau zurückgestellt).
-- Ein neues Spiel nach `confirmQuit` erbt `resetCount`/`createdAt` aus dem
-  alten `gameState` (unschädlich).
-- **N15:** Teamwechsel und „Verlassen" (`leaveGame`) rufen nur `seat.forget`
-  auf, geben den Platz aber serverseitig nicht frei: Die Gruppe bleibt bis zum
-  Kick durch die Lehrkraft belegt.
-- Bestand: `team.position` wird ungeklemmt in `innerHTML` geschrieben (XSS-Risiko,
-  Härtung einem späteren Sicherheits-AP vorbehalten).
+  Startreihenfolge (`dice-order`; N9, akzeptiert: Beitritte dort werden mit dem
+  Wechsel auf `playing` per `refreshTakenTeams` nachgeladen).
 
 ## Standard-Brett
 

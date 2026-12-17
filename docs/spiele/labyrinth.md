@@ -24,7 +24,8 @@ das Ziel erreichen.
 
 Labyrinth läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html`,
-`play.html` und `board.html` binden `../js/game-session.js?v=6` ein.
+`play.html` und `board.html` binden `../js/game-session.js?v=8` ein
+(`labyrinth.js?v=6`, `play.js?v=5`).
 
 - **Storage:** `labyrinth.js`, `play.js` und `board.html` definieren je
   `_labCore = gsCreateStorage({apiPrefix:'labyrinth-', lsKey:c=>'lab_'+c,
@@ -59,6 +60,19 @@ Labyrinth läuft über `js/game-session.js`
   sortiert nach `updatedAt||createdAt`.
 - **Bekannte Einschränkung:** Das Code-Badge erscheint wie bisher nur im
   Setup, nicht beim Wiedereintritt in ein laufendes Spiel (dort `showGameCode`).
+- **`sanitize`-Hook (`_labSan`, seit Phase 7):** klemmt Zahlen mit `gsSafeNum`
+  (`teams[].score/symbolsFound`, `currentTeamIdx`, `diceValue`, `stepsRemaining`,
+  `diceValues[]`, `config.teamCount/symbolsPerTeam/timerSeconds/mazeSize`,
+  `activeQuestion.teamIdx`); `board.html` escaped den Teamnamen (`_bEsc`).
+  **N23:** PHP liefert ein leeres `config` (im Setup) als `[]`; der Hook macht
+  daraus wieder `{}`.
+- **F5 bei offener Frage (N30):** Vorher blieb das aktive Team danach dauerhaft
+  blockiert. `restoreQuestion` (beim Start der Spielansicht) zeigt dieselbe Frage
+  (bzw. das Ergebnis mit „Weiter“, bzw. „Warten auf die Lehrkraft“), ohne neu zu
+  wählen oder zu speichern; die Restzeit kommt aus `gsElapsedSec('lab_qstart_' +
+  code, frageId)`. Ist die Frage nicht auffindbar, erscheint der Knopf „Zug beenden“.
+- **`kickTeam`:** Bei `null` zeigt die Lehrkraft das Team nicht als frei (unverändert,
+  ohne Meldung).
 
 ## Besonderheit: Labyrinth wird nicht gespeichert, sondern rekonstruiert
 

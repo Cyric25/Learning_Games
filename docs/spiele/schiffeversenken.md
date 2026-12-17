@@ -23,7 +23,7 @@ gemeinsam genutzt — im Gegensatz zu den anderen Spielen keine Duplikate.
 
 Schiffeversenken ist das Pilotspiel für `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)). Alle drei Seiten
-binden `<script src="../js/game-session.js">` vor `js/shared.js` ein; das
+binden `<script src="../js/game-session.js?v=8">` vor `js/shared.js?v=3` ein; das
 frühere `js/session-guard.js` wurde in Phase 6 gelöscht (der Guard steckt im Kern).
 
 - **Storage:** `shared.js` konfiguriert `_bsCore = gsCreateStorage({apiPrefix:'bs-',
@@ -66,9 +66,22 @@ Für Spieler unsichtbar, im Code aber unterscheidbar:
 - `mutate`: `fn` darf `false` zurückgeben (= Abbruch); `save` liefert
   `{ok,rev}|null` statt `undefined` (Aufrufer ignorieren das).
 
-Bekannte Restschwäche (schon vor der Migration): Der Reset leert `takenTeams`
-per `mutate` und speichert danach per Plain-Save; ein `claim` dazwischen bliebe
-stehen. Mögliche Abhilfe später: `save(gs,{withTakenTeams:true})`.
+**Reset (N8, behoben):** `startGame` speichert mit **einem**
+`BsStorage.save(gameState, {withTakenTeams:true})` (Reset-Zähler aus dem geladenen
+Stand fortgeführt); ein Beitritt während des Neustarts hinterlässt so kein belegtes
+Team mehr.
+
+**`sanitize`-Hook (seit Phase 7):** klemmt `team.id`, `ship.size`, `winner`,
+`currentTurnIndex`, `liveQuestion.teamIdx` mit `gsSafeNum`; `liveQuestion.coordinate`
+nur im Format `A1` bis `J10`, sonst `''`. **N23:** PHP liefert leere Objekte als `[]`
+(`grid` im Setup, `questionPlayCounts` und `questionCycleState.subByTop` vor der ersten
+Frage; nur `view.html` schreibt sie). Der Hook macht aus leerem `[]` wieder `{}`, sonst
+gingen Zähler und Zyklusstand verloren und die Fragenwiederholung wäre nicht mehr
+ausgeschlossen.
+
+**F5 bei offener MC-Frage (N30):** Der MC-Timer läuft mit Restzeit weiter
+(`gsElapsedSec('bs_qstart_' + code, frageId)`); ist sie abgelaufen, gilt wie bisher
+die Timeout-Wertung.
 
 ## Schnelles Client-Sync-Muster
 

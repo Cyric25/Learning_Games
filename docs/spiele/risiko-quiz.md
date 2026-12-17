@@ -26,12 +26,15 @@ Das Risiko-Quiz läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)). Die frühere `js/session-guard.js`
 wurde in Phase 6 gelöscht (der Guard steckt im Kern). `shared.js` wird von genau
 fünf Seiten geladen (`risiko-quiz/{index,view,admin,practice}.html` und
-Root-`admin.html`); alle binden `../js/game-session.js?v=6` davor ein,
-`shared.js?v=2`.
+Root-`admin.html`); alle binden `../js/game-session.js?v=8` davor ein,
+`shared.js?v=5` (übrige Stände: `game.js?v=6`, `admin.js?v=4`, `game.css?v=3`,
+`admin.css?v=2`).
 
 - **Kern-Objekt `_rqCore`** (direkt nach `StorageManager` in `shared.js`):
   `gsCreateStorage({apiPrefix:'', lsKey:c=>'rq_gamestate_'+c, serverCheck:'protocol',
-  serialize (ohne categories, tiefe Kopie), sanitize (Teamfarben klemmen),
+  serialize (ohne categories, tiefe Kopie, schreibt `phase = status`), sanitize
+  (`_sanitizeState`: Teamfarben, `team.id/score`, `history[].difficulty/scoreChange`
+  klemmen, leere `[]` aus PHP wieder zu Objekten),
   cacheLoads:true, sseRetryMs:10000, defaultTitle:'Spiel'})`. `apiBase` wird aus
   `StorageManager._apiUrl` abgeleitet, damit die Überschreibung in der
   Root-`admin.html` (`./api.php`) auch für den Kern gilt.
@@ -50,7 +53,7 @@ Root-`admin.html`); alle binden `../js/game-session.js?v=6` davor ein,
   Spiegelung per SSE meldete der Poll-Rückfall nach einem kurzen Aussetzer einen
   alten `setup`-Stand (Review M1, in AP-5.fix1 behoben).
 - **Spielwähler nur in `admin.js`:** `const selector = gsCreateSelector({storage:
-  _rqSelectorStorage, …})` liefert Spielliste und Löschen
+  _rqCore, …})` liefert Spielliste und Löschen
   (`showGameSelector`/`deleteGameFromSelector` delegieren;
   `window._gsEnter = enterGame`). **`index.html`/`game.js` (`#join-screen`)
   bleiben bewusst unverändert:** Sie haben kein `#game-selector`/`#gs-code-input`
@@ -59,10 +62,61 @@ Root-`admin.html`); alle binden `../js/game-session.js?v=6` davor ein,
   und `createNewGame` baut Fragen und Slot-Screen auf. `createNewGame`
   (Code über `GameModel.generateUniqueGameCode()` mit Registry-Abgleich, weil
   `_rqCore.generateCode()` keine Kollision prüft) und `enterGame` bleiben im Spiel.
-- **Registry-Codefilter:** `_rqSelectorStorage` ist ein Adapter um `_rqCore`, der
-  `loadGamesRegistry` auf Codes `/^[A-Z0-9]{4,6}$/` filtert, bevor der Kern
-  rendert (der Kern-`esc` maskiert kein `'`; sonst könnte ein präparierter
-  Registry-Eintrag Code in `onclick` einschleusen). Nicht entfernen.
+- **Registry-Codefilter:** Seit Phase 7 (N3) filtert der Kern selbst
+  (`gsCreateSelector.show()` zeigt nur Codes `/^[A-Z0-9]{4,6}$/`); der frühere
+  Adapter `_rqSelectorStorage` ist entfallen und `_rqCore` wird direkt übergeben.
+- **Spielliste/Registry:** Weil `_rqCore.serialize` `phase = status` mitschreibt,
+  zeigt die Spielliste „🟢 Läuft“/„🏁 Beendet“ statt immer „⚙ Setup“ (alte Spiele nach
+  dem nächsten Speichern). Das tote Label „Pausiert“ wurde entfernt.
+
+### Speichern der Lehrkraft (seit Phase 7)
+
+Die Lehrkraft-Seite speichert **nicht** mehr per Plain-Save, sondern über
+`StorageManager.saveTeacherState(gameData, {withTakenTeams, handledCell})`
+(`autosave()` und „Menü → Speichern“ gehen nur darüber). Sonst überschrieb ihr
+älterer `liveQuestion`-Stand eine gleichzeitige „Ich weiß es!“-Meldung (N7).
+
+- **Warteschlange:** Alle Saves laufen durch **eine** Reihe, damit die Reihenfolge
+  stimmt; Start/Reset (`withTakenTeams`) sind Plain-Saves an ihrer Stelle der Reihe.
+  Ein **wartender** Autosave wird durch den neueren ersetzt (kein Rückstau bei
+  langsamem Netz). Ein hängender Save hält die Reihe höchstens 10 s auf
+  (`_SAVE_LIMIT_MS`). Nicht in der Reihe: das Anlegen in `createNewGame` und
+  `kickTeam` (eigenes CAS über `seat.release`).
+- **Zusammenführung:** Autosave = `mutate` mit `rqMergeTeacherState(snap, srv,
+  handledCell)` (rein, in `shared.js`) auf einem tief kopierten Schnappschuss. Das
+  Schülergerät schreibt nur die Felder der ersten fünf Zeilen; Punkte, `history`,
+  `session` und Teamwechsel schreibt es nie (gewertet wird einmal auf der Lehrkraft-Seite).
+
+| Feld | Regel |
+|------|-------|
+| `liveQuestion.stealCandidates` | gleiche Frage (`id` **und** `openedAt`): Vereinigung nach `teamId`, Eintrag der Lehrkraft hat Vorrang |
+| `liveQuestion.teamPassedQuestion` | vom Server, solange die Lehrkraft die Frage nicht gewertet hat |
+| `liveQuestion.autoResolved`, `autoCorrect`, `selectedMcIndex`, `selectedMcIndices` | vom Server, wenn `autoResolved` gesetzt und noch nicht gewertet; sonst Lehrkraft |
+| `pendingCellAction` | vom Server; entfällt, wenn sie die zuletzt verarbeitete ist (`handledCellAction`), eine Frage offen ist oder das Spiel nicht läuft |
+| `takenTeams`, `_rev` | vom Server (Beitritt/Kick sind eigene CAS-Schreibzugriffe); `takenTeams` nur dann aus dem Schnappschuss, wenn der Server den Reset der Lehrkraft noch nicht kennt |
+| `resetCount` | **Übernahme mit Hinweis:** Ist der Serverwert höher (fremder Reset, zweiter Lehrkraft-Tab), wird nichts gespeichert; `saveTeacherState` ruft `onTeacherStateOutdated`, `game.js` übernimmt den Serverstand (`adoptServerState` → `loadGame(code, stand)`) und zeigt das Band `#rq-sync-notice`; danach speichern ihre Aktionen wieder |
+| übrige Felder (`teams`, `session`, `status`/`phase`, `currentTeamIndex`, `activeTeamIds`, `boardSlots`, `meta`, andere `liveQuestion`-Felder) | Lehrkraft |
+
+  „Gewertet“ heißt `resolved` **oder** Eintrag in `session.playedQuestions` („Weiß
+  nicht“ setzt `resolved` nie). Ergebnis `null` → Plain-Save als Rückfall, außer
+  der Server hat einen höheren `resetCount` (dann nie). „Menü → Speichern“
+  (`saveFromMenu`) meldet einen Fehlschlag als Fehler; beim fremden Reset erscheint
+  nur der Hinweis. Ohne Server meldet das Speichern den lokal geschriebenen
+  Schnappschuss als Erfolg.
+- **Schülergerät (`view.html`):** `selectMcOption`, „Ich weiß es!“ und „Weiß nicht“
+  schreiben per `mutate`. Eine Meldung gilt nur für die gezeigte Frage
+  (`questionKey` = `id|openedAt`, `mutateShownQuestion`); bei einer neueren Frage
+  wird der neue Stand gezeigt statt zu schreiben. Schlägt das Speichern fehl,
+  bleibt die Antwort wählbar. Der Knopf „Gemeldet“ kommt aus `teamPassedQuestion`
+  im Stand (auch nach F5). `handleTeamAction` übernimmt eine MC-Auswahl ohne
+  `autoResolved` nicht (nur Echo) und übernimmt gemeldete `stealCandidates` vor dem
+  Zweig „Weiß nicht“.
+- **Akzeptierte Reste:** Der Rückfall-Plain-Save kann eine gleichzeitige Meldung
+  überschreiben (nur nach Fehler oder sechs Konflikten) und überschreibt, wenn er
+  selbst über 10 s hängt, einen neueren Stand; eine noch gecachte alte `view.html`
+  schreibt weiter per Plain-Save. Zwei Lehrkraft-Tabs mit **gleichem** `resetCount`
+  überschreiben sich gegenseitig; öffnet ein zweiter Tab ein laufendes Spiel,
+  verwirft `loadGame` wie bei F5 die offene Frage.
 
 ### Exklusiver Beitritt (Entscheidung E2, seit Phase 5)
 
@@ -77,19 +131,25 @@ gewählt werden, wie in den anderen Team-Spielen
   `teamIds` explizit; `takenTeams` und Aufrufe aus `onclick`/Dataset müssen
   Zahlen enthalten (Kick-Knopf: `Number(card.dataset.teamId)`).
   Belegte Teams erscheinen als „belegt" (`.vq-team-option.taken`) und sind nicht
-  klickbar; `joinTeam` ist `async`, bei `false`/`null` wird frisch geladen und
-  die Liste neu gezeichnet (bei `null` zusätzlich „Verbindungsfehler …").
+  klickbar; `joinTeam` ist `async`: bei `false` (belegt **oder** ungesehener
+  Reset) wird der frisch geladene Stand durch den normalen Update-Handler
+  gegeben (Guard meldet ab bzw. Teamliste neu), bei `null` die Teamliste neu
+  gezeichnet plus „Verbindungsfehler …".
   Zuschauer-Option und Tafelmodus (`?tafel=1`) rufen nie `claim` auf.
 - **Reconnect:** Nach einem Neuladen übernimmt das Gerät seine gespeicherte Wahl
-  (`rq_myteam_<CODE>`), einmalig pro Seitenaufruf, nicht für die Tafel.
+  (`rq_myteam_<CODE>`, daneben `rq_myteam_<CODE>_rc` mit dem `resetCount`; nach einem
+  Reset bei geschlossenem Gerät wird sie verworfen), einmalig pro Seitenaufruf,
+  nicht für die Tafel.
 - **Kick (Lehrkraft, `game.js`):** In der Teamleiste zeigt jede Karte einen
-  grünen Punkt (belegt) und einen ✕-Knopf; `kickTeam` ruft `seat.release`. Das
+  grünen Punkt (belegt) und einen ✕-Knopf; `kickTeam` ruft `seat.release`; bei
+  `null` (z. B. HTTP 500 beim Speichern) wird der Serverstand geladen und das
+  Team nur bei Erfolg als frei gezeigt, sonst erscheint eine Meldung. Das
   gekickte Gerät sieht „Du wurdest vom Spielleiter getrennt…" und landet in der
   Teamwahl (`handleKicked`, `'lost-seat'`).
 - **Platz wird freigegeben** bei Teamwechsel (`switchTeam`) und „Spiel
   verlassen" (`leaveGame`): erst `seat.forget()`, dann `seat.release`, sonst
-  würde `check()` das eigene Fehlen als Kick werten. (QuizPfad und Leiterspiel
-  geben den Platz so nicht frei, siehe deren Doku, N15.)
+  würde `check()` das eigene Fehlen als Kick werten. (QuizPfad `backToJoin` und
+  Leiterspiel `leaveGame` machen das seit Phase 7 ebenso.)
 - **Teamwahl endet mit dem Spielende:** Im Zweig `finished` ruft `view.html`
   `seat.forget()`; sonst würde ein Gerät nach „Nochmal spielen" ein Team
   übernehmen, das inzwischen ein anderes Gerät belegt.
@@ -97,6 +157,10 @@ gewählt werden, wie in den anderen Team-Spielen
   Beitritte/Kicks sonst nie mit. `startTakenTeamsPoll()` (alle 1,5 s, übernimmt
   nur `takenTeams`) läuft nur **während des Spiels**: gestartet in `startGame()`
   (auch „Fortsetzen"), gestoppt in `showEndScreen`, `replayGame`, `resetGame`.
+- **Reset/Neustart:** `resetGame`/`replayGame` beenden zuerst still Modal,
+  Fragen-Timer, Team-/Zellen-Abfragen und den verzögerten Endbildschirm
+  (`discardQuestion`, ohne zu werten oder zu speichern), behalten `activeTeamIds`
+  (eine leere Liste gilt im Teams-Screen als „alle“) und setzen die Klau-Phase zurück.
 - **Start/Reset:** `startGame`, `resetGame` und `replayGame` setzen
   `gameData.takenTeams = []` ausdrücklich (`sgMarkReset` leert nur ein schon
   vorhandenes Array) und speichern mit `autosave({withTakenTeams:true})`; alle
@@ -122,8 +186,8 @@ gewählt werden, wie in den anderen Team-Spielen
   nachgewiesen).
 - **Kleinigkeiten:** Beim Laden steht „Lade Spiele…" kursiv; das Löschen-Symbol
   der Spielkarte nutzt `.gs-game-actions .gs-btn-delete` (gleiche Werte wie
-  vorher). Cache-Bust: `risiko-quiz/js/game.js?v=3`, `css/game.css?v=3`,
-  `admin.js?v=2`, `admin.css?v=2`.
+  vorher). Cache-Bust-Stände: siehe oben (`shared.js?v=5`, `game.js?v=6`, `admin.js?v=4`,
+  `game.css?v=3`, `admin.css?v=2`).
 
 ## Ablauf
 
@@ -182,29 +246,14 @@ per Grep auf Funktionsnamen suchen).
 
 ## Bekannte Einschränkungen
 
-Nummern verweisen auf die Sammelliste Altbestandsfehler (Plan-Abschnitt 11,
-Behebung in Phase 7):
+Die frühere Liste (N5–N7, N14, N16–N18) ist in Phase 7 behoben (Plan-Abschnitt 11).
+Geblieben sind:
 
-- **N5:** Die Spielliste zeigt immer „⚙ Setup": Die Registry liest `phase`,
-  Risiko-Quiz schreibt `status`. Die Statuslabels sind trotzdem auf
-  `running`/`paused`/`finished` gesetzt, damit sich nichts ändert, falls das
-  behoben wird.
-- **N6:** Der erste Klick auf eine eingeklappte Kategorie in „Spielfeld
-  konfigurieren" bewirkt nichts (`!undefined` in `slotSourceCollapsed`).
-- **N7:** `stealCandidates` bzw. eine gleichzeitige „Ich weiß es!"-Meldung kann
-  von einem Lehrer-Plain-Save überschrieben werden (Fenster durch Schüler-CAS +
-  SSE minimal, einmal beobachtet, Ursache nicht belegt). Vollständiges
-  Server-Merging wäre semantisch heikel, weil die Lehrkraft die Liste legitim
-  leert.
-- **N14:** Nach „Spiel zurücksetzen" sind im Teams-Screen alle Teams abgewählt
-  (`activeTeamIds = []`); Starten ohne erneutes Ankreuzen meldet „Mindestens 2
-  Teams wählen."
-- **N16:** Nach „Spiel zurücksetzen" kann ein auf der Lehrkraftseite offenes
-  Fragenmodal stehen bleiben; „Weiter" schließt es.
-- **N17:** War ein Gerät bei Kick oder Reset geschlossen, behält es seine
-  gespeicherte Teamwahl und übernimmt später ein Team, das inzwischen ein anderes
-  Gerät hat (`takenTeams` kennt nur Team-Ids). Betrifft alle Team-Spiele.
-- **N18:** Unter `file://` mit mehreren Fenstern kann ein Lehrkraft-Save bis zu
-  1,5 s altes `takenTeams` schreiben; ein Beitritt kurz davor geht dann verloren.
+- **N17 (Rest, akzeptiert):** Wird ein einzelnes Gerät bei geschlossenem Gerät gekickt
+  und nimmt danach ein anderes Gerät dasselbe Team, kennt `takenTeams` keinen Besitzer;
+  die Lehrkraft kann erneut trennen.
+- **N15 (Rest, akzeptiert):** Drückt ein gekicktes Gerät „Verlassen“, bevor es den Kick
+  gesehen hat, und hat inzwischen ein anderes Gerät das Team genommen, wird dessen Platz frei.
+- **Speichern:** akzeptierte Reste siehe „Speichern der Lehrkraft“.
 - Während ein Gerät den Stand per SSE bekommt, verzögern sich Teamwahl-Liste,
   Punkt und ✕ bei gepuffertem SSE (z. B. Testserver, ca. 30 s) entsprechend.

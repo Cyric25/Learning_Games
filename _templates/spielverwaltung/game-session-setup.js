@@ -42,8 +42,14 @@
 //   • Eigener localStorage-Präfix (lsKey/lsScanPrefix) pro Spiel, nie wiederverwenden.
 //   • api.php: neuen Prefix in $gameDirs eintragen (Verzeichnis + Titel), bei
 //     geheimen Feldern zusätzlich $gameFilters/$gameProtectedFields.
+//   • seat.claim liefert false auch bei ungesehenem Reset oder nicht gestartetem Spiel (nur mit
+//     guard): dann den frisch geladenen Stand durch den normalen Update-Handler geben
+//     (guard.check/seat.check meldet das Gerät ab), nicht nur die Teamliste neu zeichnen.
+//   • sanitize klemmt Werte fremder Geräte (gsSafeId, gsSafeNum, gsDropBadIds): null und fehlende
+//     Felder NICHT anlegen (gefilterte Stände enthalten sie regulär nicht). PHP macht aus einem
+//     leeren {} ein [] — leere Objekt-Felder im Hook wieder zum Objekt machen.
 //   • Cache-Bust: bei jeder Änderung an game-session.js `?v=` auf ALLEN
-//     einbindenden Seiten erhöhen.
+//     einbindenden Seiten erhöhen (aktuell ?v=8).
 
 // ══ 1. Kern + dünner Wrapper ═══════════════════════════════════════════════
 // Spielspezifische Hooks: serialize (Set → Array), deserialize (Array → Set),

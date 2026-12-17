@@ -31,6 +31,18 @@ Geheimfelder (`secretWord`, `insiderId` bzw. `impostorIds`; Zuordnung in
 gefilterten Clients die Geheimnisse der laufenden Runde löschen (analog zum
 `takenTeams`-Merge, s. u.).
 
+**Ausnahme Hochstapler-Kick (`isImpostorKick()`):** Kickt die Lehrkraft einen
+von zwei Hochstaplern, soll die Runde mit dem anderen weiterlaufen. Nur bei
+`hs-` und nur bei einem POST **ohne** `playerId` wird dann die neue
+`impostorIds` nicht wiederhergestellt, wenn **alle** Bedingungen gelten: gleiche
+`currentRound.num`; `secretWord` vorhanden und gleich dem gespeicherten; neue
+Liste nicht leer und kürzer als die gespeicherte; sie entspricht genau der
+gespeicherten Liste ohne die Ids, die in den gesendeten `players` fehlen
+(gleiche Reihenfolge, keine Duplikate; jeder `players`-Eintrag hat eine `id`).
+Das Geheimwort bleibt immer geschützt. Gefilterte Viewer (POST mit `playerId`,
+auch Tafel `'*'` und die gekickte Person) und gecachte Altgeräte erfüllen die
+Bedingungen nie; Insider kennt keine Ausnahme.
+
 ### Pro-Spiel-Endpunkte
 
 | Endpunkt | Methode | Zweck | Admin-Token? |

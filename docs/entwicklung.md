@@ -137,11 +137,21 @@ node tests/run-tests.js teamseat   # nur Tests, deren "Datei Testname" den Filte
   (`localStorage`, `fetch`, `EventSource`, Timer, `location`, `document`):
   `createEnv({protocol})`, `env.load('js/game-session.js')`, globale
   Funktionen unter `env.ctx`.
-- Die Testdateien (`game-session.storage/cache/selector/guard/teamseat/roster.test.js`,
-  derzeit **168 Tests**; `cache` sichert die Kern-Option `cacheLoads` des
+- Die Kern-Testdateien (`game-session.storage/cache/selector/guard/teamseat/roster.test.js`,
+  zusammen 166 Tests; `cache` sichert die Kern-Option `cacheLoads` des
   Risiko-Quiz ab, einschließlich SSE-Spiegelung und HTTP-Fehler im Poll)
   sind der Vertrag des Kerns und werden nicht angepasst, um Fehler zu
-  „reparieren“.
+  „reparieren“ (Ausnahme in Phase 7: der Re-Join-Test des Rosters, weil Re-Join
+  jetzt nichts mehr speichert).
+- **Seit Phase 7 zusätzlich** (alle laden die echten Spieldateien; Seiten-Skripte
+  laufen über `tests/helpers/fake-page.js`): `zahlen-sanitize` (Hooks der
+  sieben Spiele klemmen Zahlen/Ids, PHP-Rundlauf `[]`↔`{}`), `roster-sanitize`
+  (`gsDropBadIds` in Just One/Insider/Hochstapler), `team-spiele-altfehler`
+  (N8, N10, N15), `hochstapler-kick` (N1, Kick-Fälle), `risiko-storage`
+  (`saveTeacherState`, Zusammenführung, fremder Reset), `nebenfunde` und
+  `nebenfunde-beitritt` (N24–N30, `claim`-Reset-Grenze, `gsElapsedSec`).
+  Stand nach Phase 7: **396 Tests**. Neue Fehlerbehebungen immer zuerst als roten
+  Test festhalten.
 
 **Testserver (`tools/sync-testserver.ps1`):**
 `powershell -ExecutionPolicy Bypass -File tools\sync-testserver.ps1 [-Target <Pfad>]`
@@ -221,7 +231,10 @@ Wenn der Fragebogen (§0) „Multi-Device + zentrale DB" ergibt:
    (verbindliche Regel, `CLAUDE.md → Spielverwaltung`). Bekannte Fallen stehen
    im Kopf von `game-session-setup.js` (Kern-Objekt statt Wrapper als
    `storage`, `seat.join`/`check` zuerst, `resetCount` bei jedem Plain-Save,
-   Viewer-Id bei Roster-Spielen, `?v=`-Bump).
+   Viewer-Id bei Roster-Spielen, `sanitize` klemmt Werte fremder Geräte und legt
+   fehlende Felder nicht an, PHP macht aus leerem `{}` ein `[]`, `claim` → `false`
+   heißt „frischen Stand durch den Update-Handler geben“, `?v=`-Bump auf allen
+   Seiten, aktuell `game-session.js?v=8`).
 5. `index.html` (Spielwähler + Setup + Board), `view.html`, optional
    `board.html`/`solo.html`. `admin.html` als Verweis auf `../admin.html`.
    **Der Spielwähler nutzt den einheitlichen Look:** `css/spielwaehler.css`
@@ -275,8 +288,15 @@ Bewusst offen gelassen (Schulkontext-Abwägung):
 - **Admin-Token** `LP-Spiele-2026` ist kein Geheimnis (steht im Client-Quelltext),
   nur eine Vandalismus-Hürde. Bei Bedarf ändern (siehe
   [api-referenz.md → Admin-Token](api-referenz.md#3-admin-token)).
-- **Risiko-Quiz `stealCandidates`:** theoretisch durch einen Lehrer-Plain-Save
-  überschreibbar (Fenster durch Schüler-CAS + SSE minimal).
+- **Risiko-Quiz Speichern:** Der Rückfall-Plain-Save der Lehrkraft (nur nach Fehler
+  oder sechs Konflikten) kann eine gleichzeitige Schüler-Meldung überschreiben; zwei
+  Lehrkraft-Tabs mit gleichem `resetCount` überschreiben sich gegenseitig
+  (→ [risiko-quiz.md](spiele/risiko-quiz.md)).
+- **Offene Posten der Sammelliste (Plan-Abschnitt 11), bewusst akzeptiert:** N9
+  (Leiterspiel: Teamliste/Kick erst ab `playing`), N12 (Löschen und Neuanlegen unter
+  demselben Code: verspätete Kick-Erkennung auf altem Gerät), N13 (ohne `playerId`
+  liefert der Server den vollen Stand), Rest von N17/N15 (`takenTeams` kennt keinen
+  Besitzer).
 - **Memory-Paare / Settings** haben keinen Token-Schutz (nicht Teil der
   Härtungsrunde).
 - **SSE bei sehr großen Klassen** hält je Verbindung einen PHP-Worker (bis 30 s).

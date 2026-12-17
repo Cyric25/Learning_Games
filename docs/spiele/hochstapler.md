@@ -90,7 +90,7 @@ taktet die Lehrkraft).
 
 Hochstapler läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
-binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
+binden `../js/game-session.js?v=8` **vor** `js/shared.js` ein.
 
 - **Storage:** `js/shared.js` definiert `_hsCore = gsCreateStorage({apiPrefix:'hs-',
   lsKey:c=>'hs_gs_'+c, lsScanPrefix:'hs_gs_', sanitize:…, viewerFilter:true,
@@ -117,20 +117,31 @@ binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
   Schüler-Schreibaktionen).
 - **Hochstapler-Besonderheit:** `turnOrder:false` (das Spiel führt `speakOrder` je Runde statt einer Master-Rotation), kein `onJoin`; `onKick` bereinigt `impostorIds`/`speakOrder`/`votes`/`runoffIds`, ohne verbleibenden Hochstapler wird die Runde `null`.
 
-### Bekannte Einschränkungen (Review Phase 4)
+### Kick, Härtung und Grenzen (Stand nach Phase 7)
 
-- **G1 (offen):** Wird bei **2 Hochstaplern** einer per `kickPlayer` entfernt, filtert `onKick`
-  ihn zwar aus `impostorIds`, `protectSecretRoundFields` (`api.php`, gleiche `currentRound.num`)
-  stellt die Liste beim POST aber wieder her. Der Gekickte bleibt als „Geist“ in `impostorIds`
-  (kosmetisch, z. B. „(entfernt) & Dora“ im Ergebnis); `speakOrder`, `votes`, `players` sind
-  bereinigt, die Runde läuft weiter. Vorbestehend (vor der Migration identisch). Wird der
-  **einzige** Hochstapler gekickt, wird `currentRound=null` gesetzt (Schutz greift nicht).
-  Lösung braucht `api.php` (Schutz nur für gefilterte Viewer) oder eine Spielentscheidung.
-- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
-  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
-  Gerät könnte aber eine andere Id speichern.
-- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
-  UI nicht erreichbar, bei Hochstapler durch `protectSecretRoundFields` abgefedert.
+- **Kick bei 2 Hochstaplern:** Die Runde läuft mit dem anderen weiter, im Ergebnis
+  steht kein „(entfernt)“ mehr. `onKick` kürzt `impostorIds`; der Server übernimmt
+  die verkürzte Liste nur über die enge Ausnahme `isImpostorKick()` in `api.php`
+  (Lehrkraft-POST ohne `playerId`, siehe [api-referenz.md](../api-referenz.md));
+  das Geheimwort bleibt geschützt. Wird der **einzige** Hochstapler gekickt, wird
+  `currentRound=null` gesetzt (Runde abgebrochen, wie vorher). Ist die gekickte Person
+  der gewählte Hochstapler (`votedId`) und die Phase `voteClosed` oder `lastChance`,
+  öffnet `onKick` die Abstimmung neu (`phase='voting'`, `votes={}`, `votedId=null`,
+  `runoffIds=null`); bleiben in `runoffIds` weniger als zwei, wird sie `null` (und die
+  Stimmen geleert). Fehlt nur noch die Stimme des Gekickten, lässt sich die
+  Abstimmung über „Abstimmung jetzt schließen“ schließen. `finishRound` merkt sich
+  `currentRound.votedImpostor` (nicht aus `impostorIds` ableiten: nach einem Kick
+  fehlt die gewählte Person dort).
+- **Gekicktes Gerät stimmt nicht mehr ab:** `submitVote` bricht im `mutate` ab, wenn
+  die eigene Id nicht (mehr) in `players` steht (`roster.isKicked`), schreibt nichts
+  und zeigt danach den regulären Kick-Bildschirm.
+- **Ids und Zahlen geklemmt:** Der `sanitize`-Hook (`js/shared.js`, `?v=4`) verwirft
+  Einträge mit ungültiger Id (`gsDropBadIds`: `players`, `speakOrder`, `votes`,
+  `runoffIds`, `votedId`, `impostorIds`) und klemmt Zahlen (`roundsPlayed`,
+  `settings.hintRounds`, `currentRound.num/hintRound`, `roundHistory[].num`, `results.*`) mit `gsSafeNum`; `null`
+  und fehlende Felder bleiben. Ein erneuter `join` speichert nichts (Stand wird nur
+  zurückgegeben); `mutate` hält die Viewer-Id fest, ein Kick während des Schreibens
+  schickt keinen gefilterten Stand ohne `playerId` mehr.
 - **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
   liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
   [architektur.md §8](../architektur.md#sicherheit)).

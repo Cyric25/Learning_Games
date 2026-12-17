@@ -191,7 +191,7 @@ action-basiert (Server ist voll autoritativ) und pollt alle 1,5 s.
 
 #### Gemeinsamer Kern `js/game-session.js`
 
-**Stand (nach Phase 6): alle acht Spiele laufen über den Kern** (Schiffeversenken
+**Stand (nach Phase 7, Plan abgeschlossen): alle acht Spiele laufen über den Kern** (Schiffeversenken
 Phase 2; QuizPfad, Labyrinth, Leiterspiel Phase 3; Just One, Insider,
 Hochstapler Phase 4; Risiko-Quiz Phase 5). Ihre Seiten binden
 `js/game-session.js` ein; Storage, Spielwähler, Team-Beitritt/Kick und
@@ -267,6 +267,64 @@ Stand mit `_rev >=` Grenze (echter Kick) oder ohne `_rev` löst es weiter aus.
 Der Schutz wirkt nur, wenn die Stände `_rev` enthalten – Serialisierung und
 Hooks dürfen `_rev` nicht entfernen.
 
+**Reset-Grenze von `claim` (seit `?v=8`, nur mit Guard):** `check` merkt sich
+`resetCount` und `_rev` des zuletzt gesehenen **gestarteten** Standes. `claim`
+liefert `false` (wie „belegt“), wenn das Spiel nicht gestartet ist oder einen
+anderen `resetCount` hat als dieser gesehene Stand; eine ältere `_rev` als
+gesehen gilt als Cache, dann entscheidet der Server. Grund: Der Guard würde das
+Gerät gleich abmelden, der Platz bliebe aber belegt. Die Spielseiten geben bei
+`false` den **frisch geladenen Stand durch ihren normalen Update-Handler**
+(`check`/Guard meldet ab → Code-Eingabe, sonst Teamwahl) und zeichnen nicht nur
+die Teamliste neu; bei `null` (Fehler) wie bisher die Teamwahl.
+
+**Gespeicherte Teamwahl mit `_rc`-Zusatz (seit `?v=7`):** `claim` schreibt neben
+`savedKey` (`xx_myteam_<CODE>`, bleibt eine reine Zahl) den Schlüssel
+`savedKey + '_rc'` mit `"<teamId>|<resetCount>"` des Standes nach dem `claim`.
+`reconnect` verwirft die Wahl, wenn der Zusatz zu einem anderen Team gehört
+(wird ignoriert) oder sein `resetCount` nicht zu `gs.resetCount` (fehlend = 0)
+passt: Ein Gerät, das beim Reset geschlossen war, übernimmt dann kein Team mehr,
+das inzwischen ein anderes Gerät hat. Alte reine Zahlen ohne Zusatz gelten wie
+früher. `forget`, `lost-seat`, Guard-Kick und eine verworfene Wahl löschen beide
+Schlüssel. Rest (akzeptiert, N17): Wird ein einzelnes Gerät bei geschlossenem
+Gerät gekickt und danach nimmt ein anderes dasselbe Team, kennt `takenTeams`
+keinen Besitzer; die Lehrkraft kann erneut trennen.
+
+**`mutate` mit fester Viewer-Id (seit `?v=7`):** `mutate` bildet den
+`playerId`-Anhang einmal vor dem ersten `await`; Laden, jeder POST und jede
+409-Wiederholung desselben Aufrufs nutzen ihn. Löscht ein Kick oder `forget`
+während des Schreibens die Viewer-Id, geht kein gefilterter Stand mehr ohne
+`playerId` an den Server (Fall des Hochstapler-„Geists“). `load`, `subscribe` und
+Poll nehmen weiter die jeweils aktuelle Id.
+
+**Offline-`save` und `takenTeams`:** Ohne Server (`file://`, mehrere Fenster)
+übernimmt ein Save ohne `withTakenTeams` `takenTeams` aus dem gespeicherten
+localStorage-Stand, wie der Server es mergt; ein Beitritt aus einem anderen
+Fenster geht nicht verloren. `stripTakenTeams:false` ist ausgenommen.
+
+**Helfer für Werte fremder Geräte** (global, in `sanitize`-Hooks benutzen):
+
+| Helfer | Wirkung |
+|--------|---------|
+| `gsSafeId(v)` | Text oder endliche Zahl, der zu `[A-Za-z0-9_-]{1,64}` passt, sonst `''`; Pflicht für Ids, die in `onclick`/HTML landen |
+| `gsSafeNum(v, fallback)` | endliche Zahl (auch als Text `'42'`), sonst Ersatzwert (ohne Angabe 0); `null` bleibt `null`, **`undefined` wird zum Ersatzwert** (fehlende Felder vorher prüfen, sonst legt der Hook sie neu an) |
+| `gsDropBadIds(gs, round)` | Roster-Spiele: verwirft Einträge mit ungültiger Id in `players`, `turnOrder` und den in `round` genannten Feldern von `currentRound` (`ids`, `lists`, `maps`, `votes`); `null`/fehlende Felder bleiben |
+| `gsElapsedSec(key, id)` | Sekunden seit der ersten Anzeige der Frage `id` auf diesem Tab (sessionStorage unter `key`, übersteht F5): Fragen-Timer startet nach dem Neuladen nicht wieder bei voller Zeit |
+
+Regeln: Werte im `sanitize`-Hook klemmen, nicht an jeder Anzeigestelle; alle
+Kopien des Hooks (Lehrkraft, Schüler, Tafel) ändern. **`null` und fehlende Felder
+nicht anlegen** (gefilterte Stände enthalten sie regulär nicht). **PHP macht aus
+einem leeren `{}` ein `[]`** (Dekodierung mit `assoc`): leere Objekt-Felder
+(Labyrinth `config`, Schiffeversenken `grid`/`questionPlayCounts`/
+`questionCycleState.subByTop`, Risiko `session`) stellt der Hook bei
+`Array.isArray(x) && x.length === 0` wieder als `{}` her, sonst gehen Einträge
+beim nächsten Speichern verloren. Die Tests laden die echten Hooks
+(`tests/zahlen-sanitize.test.js`, `tests/roster-sanitize.test.js`).
+
+**Spielcodes im Spielwähler:** `gsCreateSelector.show()` zeigt nur Codes, die zu
+`/^[A-Z0-9]{4,6}$/` passen (wie `requireValidCode` in `api.php`); der frühere
+Adapter `_rqSelectorStorage` im Risiko-Quiz entfiel, `_rqCore` wird direkt
+übergeben.
+
 **resetCount-Falle:** `api.php` mergt serverseitig nur `takenTeams`. Jeder
 Plain-Save der Lehrkraft muss `resetCount` aus dem Stand mitschicken (das
 Spiel hält ihn im lokalen State), sonst fällt er auf dem Server weg und der
@@ -276,7 +334,7 @@ leeren, müssen `mutate` oder `save(gs, {withTakenTeams:true})` nutzen.
 
 **Cache-Bust:** Der Webserver liefert JS ohne Cache-Control. Bei jeder
 Änderung an `js/game-session.js` die Version in `?v=` auf **allen**
-Einbindungsseiten erhöhen (aktuell `game-session.js?v=6` auf allen 25 Einbindungsseiten); ebenso bei
+Einbindungsseiten erhöhen (aktuell `game-session.js?v=8` auf allen 25 Einbindungsseiten); ebenso bei
 geänderten Spielskripten (`?v=`). Neu eingebundene Seiten bekommen gleich
 `?v=`.
 
@@ -300,7 +358,7 @@ const roster = gsCreateRoster({
 | Methode | Zweck |
 |---------|-------|
 | `playerId(code)` / `saved(code)` / `me()` | Id holen bzw. anlegen (`'p-<zeit36>-<zufall36>'`) / nur lesen / eigene Id |
-| `join(code, name)` | setzt die Viewer-Id **vor** dem Laden, `mutate`: `players += {id,name,joinedAt}` (Re-Join ohne Duplikat) → Stand oder `null` |
+| `join(code, name)` | setzt die Viewer-Id **vor** dem Laden, `mutate`: `players += {id,name,joinedAt}`; ist die Id schon in `players` (Re-Join), wird **nichts gespeichert** und der geladene Stand zurückgegeben → Stand oder `null` |
 | `kick(code, id)` | `mutate`: aus `players[]` und `turnOrder[]` (`currentTurnIdx` klemmen), dann `onKick` → Stand oder `null` |
 | `reconnect(code, gs)` | gespeicherte Id in `gs.players` → Id; sonst Schlüssel löschen, Viewer-Id `null` |
 | `isKicked(gs, id?)` | nur bei vorhandenem `players`-Array: eigene Id fehlt |
@@ -317,6 +375,8 @@ Kick), den Sentinel `'*'`; die Tafel sendet immer `'*'`. Der Filter schützt
 **nur vor ehrlichen Clients**: ohne `playerId` liefert der Server den vollen
 Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
 [§8](#sicherheit)). Ein Schüler, der die Konsole benutzt, kommt an die Geheimfelder.
+Einzige Serverausnahme beim Geheimfeld-Schutz: der Lehrkraft-Kick eines von zwei
+Hochstaplern (`isImpostorKick()`, siehe [api-referenz.md](api-referenz.md)).
 
 Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
 `pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,
@@ -331,10 +391,12 @@ Team-Spielen** (Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel seit AP-3.7,
 Risiko-Quiz seit AP-5.4; Schlüssel `bs_/qp_/lab_/ls_/rq_myteam_<CODE>`).
 `teamIds` ist nur nötig, wenn die Team-Ids keine Array-Indizes sind
 (Risiko-Quiz: Zeitstempel-Ids, `teamIds: gs => gs.teams.map(t => t.id)`).
-Bekannte Lücke: Teamwechsel und „Verlassen" geben den Platz nur im Risiko-Quiz
-serverseitig frei (`release`); in QuizPfad und Leiterspiel (dort gibt es Zurück/Verlassen
-zur Code-Eingabe) bleibt das Team bis zum Kick belegt (Sammelliste N15;
-Schiffeversenken und Labyrinth haben keinen freiwilligen Teamwechsel). Vollständige Referenz: Kopfkommentare in
+Teamwechsel und „Verlassen" geben den Platz serverseitig frei (`seat.forget`,
+danach `seat.release`; nur mit eigener Team-Id, nach einem Kick ist sie `null`):
+Risiko-Quiz (`switchTeam`/`leaveGame`), QuizPfad (`backToJoin`) und Leiterspiel
+(`leaveGame`); Schiffeversenken und Labyrinth haben keinen freiwilligen
+Teamwechsel. Schlägt `release` fehl, bleibt der Platz belegt und die Lehrkraft
+kann trennen (Rest, akzeptiert: `takenTeams` kennt keinen Besitzer). Vollständige Referenz: Kopfkommentare in
 [`js/game-session.js`](../js/game-session.js), Spezifikation Plan 4.2–4.4.
 
 **Einbindung:** klassisches Skript, keine ES-Module, vor dem Spielskript:

@@ -136,7 +136,7 @@ selbstgewähltem Namen bei.
 
 Just One läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
-binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
+binden `../js/game-session.js?v=8` **vor** `js/shared.js` ein.
 
 - **Storage:** `js/shared.js` definiert `_joCore = gsCreateStorage({apiPrefix:'jo-',
   lsKey:c=>'jo_gs_'+c, lsScanPrefix:'jo_gs_', sanitize:…, viewerFilter:true,
@@ -162,13 +162,17 @@ binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
   ein gekicktes Gerät schreibt nichts mehr (`if (!myPlayerId) return;` in den
   Schüler-Schreibaktionen).
 
-### Bekannte Einschränkungen (Review Phase 4)
+### Härtung und Grenzen (Stand nach Phase 7)
 
-- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
-  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
-  Gerät könnte aber eine andere Id speichern.
-- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
-  UI nicht erreichbar, bei Just One ohne Geheimfeld-Schutz beim POST (anders als Insider/Hochstapler) möglich, deshalb bewusst vermerkt.
+- **Ids und Zahlen geklemmt:** Der `sanitize`-Hook (`_joSanitizeState` in `js/shared.js`,
+  `?v=4`) verwirft Einträge mit ungültiger Id (`gsDropBadIds`: `players`, `turnOrder`,
+  `clues`, `struckIds`, `guesserId`) und klemmt Zahlen (`roundsPlayed`, `correctCount`,
+  `settings.targetRounds`, `roundHistory[].num`, `results.*`) mit `gsSafeNum`; `null` und
+  fehlende Felder bleiben.
+- **Re-Join:** Ein erneuter `join` speichert nichts (Stand wird nur zurückgegeben). Das
+  war wichtig, weil Just One beim POST keinen Geheimfeld-Schutz hat: ein gespeicherter
+  gefilterter Stand hätte `secretWord` gelöscht. `submitClue` bricht im `mutate` ab,
+  wenn die eigene Id nicht in `players` steht (gekicktes Gerät).
 - **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
   liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
   [architektur.md §8](../architektur.md#sicherheit)).

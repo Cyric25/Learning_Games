@@ -48,7 +48,7 @@ und enthält die Styling-Paletten und Copy-Paste-Muster im Detail.
 | `js/game-session.js` | **Gemeinsamer Kern** der Multi-Device-Spiele: Storage (CAS, SSE/Polling), Spielwähler, Team-Beitritt, Roster, Session-Guard. Neue Spiele müssen ihn nutzen → [architektur.md § 7](architektur.md#schreibmodell) |
 | `css/spielwaehler.css` | Einheitlicher Look des Spielwähler-Startscreens |
 | `_templates/spielverwaltung/` | Vorlagen für neue Spiele; Einstieg `game-session-setup.js` und `_templates/README.md` |
-| `tests/`, `tools/` | Node-Tests des Kerns (`node tests/run-tests.js`, 168 Tests) bzw. Testserver-Sync und Dashboard-Export; nicht im Deploy-ZIP |
+| `tests/`, `tools/` | Node-Tests des Kerns (`node tests/run-tests.js`, 396 Tests) bzw. Testserver-Sync und Dashboard-Export; nicht im Deploy-ZIP |
 | `codenames/api.php` | Eigene action-basierte API für Codenames |
 | `.htaccess` | Apache: SSE-Buffering aus, Direktzugriff auf Spielstände gesperrt |
 | `create-zip.ps1` | Erstellt Upload-ZIPs (Delta + Full-Archiv), schließt Spieldaten aus |

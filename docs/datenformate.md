@@ -118,6 +118,7 @@ Gemeinsame Pflichtfelder aller server-synchronisierten Spiele:
 {
   meta: { gameCode: "A3K7", title: "…", createdAt: "ISO-8601" },
   phase: "setup",              // "setup" | "playing"/"running" | "finished" | spielspezifisch
+                               // (Risiko-Quiz: Spiegel von `status`, vom Kern beim Speichern gesetzt – für die Spielliste)
   teams: [ { id, name, color, emoji, score, … } ],
   activeCategoryIds: [ … ],    // gewählte Blatt-Kategorie-IDs (für Resume)
   usedQuestionIds: [ … ],      // als Array serialisiert, im Client Set (_ser/_deser)

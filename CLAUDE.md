@@ -33,7 +33,7 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
-    game-session.js             ← Gemeinsamer Kern aller Multi-Device-Spiele: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Session-Guard (sgCreateGuard / sgMarkReset: Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz (alle Seiten, `?v=6`); die frühere js/session-guard.js ist gelöscht
+    game-session.js             ← Gemeinsamer Kern aller Multi-Device-Spiele: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Session-Guard (sgCreateGuard / sgMarkReset: Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz (alle Seiten, `?v=8`); Helfer für Werte fremder Geräte: `gsSafeId` / `gsSafeNum` / `gsDropBadIds`, Frage-Restzeit nach F5: `gsElapsedSec`; die frühere js/session-guard.js ist gelöscht
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP
   lib/
@@ -514,6 +514,8 @@ Single-file SPA, alle Styles und JS inline.
 
 ### StorageManager-Endpunkte
 > Seit Phase 5 delegieren die **Spielstand-Methoden** (alle außer `loadQuestions`/`saveQuestions`, Legacy-Zweig ohne Code unverändert) als Einzeiler an das Kern-Objekt `_rqCore` (`gsCreateStorage`, `js/game-session.js`); `gsCreateSelector`/`gsCreateTeamSeat` bekommen `_rqCore`, nie den `StorageManager`. Siehe `docs/spiele/risiko-quiz.md`.
+>
+> **Die Lehrkraft-Seite speichert über `StorageManager.saveTeacherState`** (nicht über `saveGameState`): Zusammenführung mit dem Serverstand (`rqMergeTeacherState`, Meldungen und Antworten von Schülergeräten bleiben erhalten), alle Saves in einer Warteschlange, ein wartender Autosave wird durch den neueren ersetzt. Hat der Server einen höheren `resetCount` (fremder Reset, zweiter Lehrkraft-Tab), wird nichts überschrieben: `game.js` übernimmt den Serverstand mit Hinweisband (`onTeacherStateOutdated` → `adoptServerState`); „Menü → Speichern“ meldet Fehlschläge.
 
 | Methode | Endpoint | Zweck |
 |---------|----------|-------|
@@ -881,7 +883,8 @@ await seat.release(code, teamId);            // Kick
 
 - `check` zuerst in jedem State-Update aufrufen; bei `'lost-seat'` → `handleKicked()` (Meldung, Timer/Modal beenden, `seat.forget()`, danach Teamwahl).
 - **Rev-Grenze:** Stände mit `_rev` kleiner als die `_rev` des eigenen `claim` lösen kein `'lost-seat'` aus (verspätete SSE/Poll-Stände); Stände brauchen dafür `_rev`.
-- Bei `claim` = `false`/`null` frisch laden und die Teamwahl neu zeichnen („belegt").
+- Bei `claim` = `false`/`null` frisch laden und die Teamwahl neu zeichnen („belegt"). **`claim` → `false` auch bei ungesehenem Reset** (mit Guard: Spiel nicht gestartet oder anderer `resetCount` als zuletzt per `check` gesehen): den frischen Stand dann durch den normalen Update-Handler geben (`check`/Guard meldet das Gerät ab → Code-Eingabe), nicht nur die Teamliste neu zeichnen.
+- **Gespeicherte Teamwahl mit `_rc`-Zusatz:** `xx_myteam_<CODE>` bleibt eine reine Zahl; daneben liegt `xx_myteam_<CODE>_rc` = `"<teamId>|<resetCount>"` (von `claim` geschrieben). `reconnect` verwirft die Wahl, wenn der Reset-Zähler nicht mehr passt (Gerät war bei Reset geschlossen). Nur der Kern liest/schreibt diese Schlüssel.
 - Rendering (`showTeamSelect`, `renderTeamList` mit `.team-conn-dot` und `.team-kick-btn`) bleibt spielspezifisch; es liest nur `takenTeams`.
 
 ---
@@ -1045,6 +1048,13 @@ gespeicherten Stand wieder her, solange `currentRound.num` übereinstimmt —
 analog zum `takenTeams`-Merge. Neue Runden brauchen deshalb zwingend eine
 neue `num`.
 
+**Ausnahme Hochstapler-Kick (`isImpostorKick()` in `api.php`):** Kickt die
+Lehrkraft einen von zwei Hochstaplern, übernimmt der Server die verkürzte
+`impostorIds` — nur bei POST **ohne** `playerId`, gleicher `num`, unverändertem
+`secretWord`, nicht leerer Liste, die genau der gespeicherten ohne die aus
+`players` entfernten Ids entspricht. Das Geheimwort bleibt immer geschützt;
+Insider kennt keine Ausnahme.
+
 ### Spielverwaltung + Schüleransicht
 Nutzt das **Spielverwaltungs-Muster** (`jo-` Prefix) mit einer Abweichung:
 **offenes Spieler-Roster** statt fixer Teamliste (`takenTeams`) — beliebig
@@ -1118,7 +1128,10 @@ Das Spiel behält ein dünnes Wrapper-Objekt mit den Methodennamen (`QpStorage`,
 - `storage` für Selector/Seat/Roster ist immer das **Kern-Objekt**, nie der Wrapper (`mutate(code, fn, tries)` passt nicht).
 - `seat.join(code)` zuerst, `seat.check(state)` / `guard.check(state)` zuerst in jedem State-Update.
 - `resetCount` bei jedem Plain-Save der Lehrkraft mitschicken (`api.php` mergt nur `takenTeams`); Start/Reset mit `save(gs, { withTakenTeams: true })` und `sgMarkReset(state)`.
-- Roster-Spiele: Schülergerät lädt/abonniert nie ohne Viewer-Id (gespeicherte `playerId` oder `'*'`); neue Runden brauchen eine neue `num`.
+- Roster-Spiele: Schülergerät lädt/abonniert nie ohne Viewer-Id (gespeicherte `playerId` oder `'*'`); neue Runden brauchen eine neue `num`. `mutate` hält die Viewer-Id zu Beginn fest (Kick/`forget` während des Schreibens ändert sie nicht mehr).
+- **Werte fremder Geräte im `sanitize`-Hook klemmen** (`gsSafeId` für Ids, die in `onclick`/HTML landen, `gsSafeNum(v, Ersatz)` für Zahlen, `gsDropBadIds` für Roster-Listen); `null` und **fehlende Felder nicht anlegen** (gefilterte Stände enthalten sie regulär nicht, `undefined` wird bei `gsSafeNum` zum Ersatzwert). **PHP macht aus einem leeren `{}` ein `[]`:** leere Objekt-Felder im Hook wieder zum Objekt machen (Muster `_sanitizeState` in `risiko-quiz/js/shared.js`).
+- `seat.claim` → `false` (u. a. ungesehener Reset): frischen Stand durch den Update-Handler geben, siehe „Exklusiver Team-Beitritt“.
+- Offene Frage nach F5 (Schülergerät): Overlay sofort aus dem Stand wiederherstellen, Timer-Restzeit mit `gsElapsedSec(key, frageId)` (sessionStorage), keine neue Frage wählen oder speichern.
 - Cache-Bust: bei jeder Änderung an `game-session.js` `?v=` auf **allen** Einbindungsseiten erhöhen.
 - Öffentliche Funktionen als Function Declarations (Hoisting), siehe „Hoisting-Regel“ unten.
 
@@ -1237,7 +1250,7 @@ Labyrinth-Quiz, Just One, Insider, Hochstapler, Codenames.
 > Hochstapler und Risiko-Quiz nutzen den Kern. `gsCreateTeamSeat` braucht als `storage`
 > das Kern-Objekt (z. B. `_bsCore`), nicht den Spiel-Wrapper (`mutate(code,fn,tries)`
 > passt nicht). **Cache-Bust:** Bei jeder Änderung an `game-session.js` `?v=` auf allen
-> Einbindungsseiten erhöhen (aktuell `?v=6`). **resetCount:** `api.php` mergt nur
+> Einbindungsseiten erhöhen (aktuell `?v=8`). **resetCount:** `api.php` mergt nur
 > `takenTeams`; jeder Plain-Save der Lehrkraft muss `resetCount` mitschicken.
 
 Gilt für alle Spiele mit **festen Teams** auf Schülergeräten (Risiko-Quiz,

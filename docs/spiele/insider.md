@@ -99,7 +99,7 @@ Späteinsteiger:innen kommen ans Ende der Master-Rotation.
 
 Insider läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); index/view/board
-binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
+binden `../js/game-session.js?v=8` **vor** `js/shared.js` ein.
 
 - **Storage:** `js/shared.js` definiert `_inCore = gsCreateStorage({apiPrefix:'in-',
   lsKey:c=>'in_gs_'+c, lsScanPrefix:'in_gs_', sanitize:…, viewerFilter:true,
@@ -126,13 +126,20 @@ binden `../js/game-session.js?v=6` **vor** `js/shared.js` ein.
   Schüler-Schreibaktionen).
 - **Insider-Besonderheit:** `onJoin` hängt Späteinsteiger:innen während `phase==='playing'` ans Ende von `turnOrder` (Master-Rotation, im selben `mutate` wie der Beitritt); `onKick` setzt bei Master/Insider `currentRound=null`, sonst bereinigt es `votes`/`runoffIds`. `submitVote` (inkl. `vtCloseVote`) ist unverändert.
 
-### Bekannte Einschränkungen (Review Phase 4)
+### Härtung und Grenzen (Stand nach Phase 7)
 
-- **G3 (Härtung Phase 6):** `playerId` wird ungeescapt in `onclick`-Attribute geschrieben
-  (Lehrkraft-Chips, Abstimmungsbuttons). Ids sind selbst erzeugt (`p-…`), ein manipuliertes
-  Gerät könnte aber eine andere Id speichern.
-- **G4:** Ein erneuter `join` speichert den (für diesen Viewer gefilterten) Stand zurück; im
-  UI nicht erreichbar, bei Insider durch `protectSecretRoundFields` abgefedert.
+- **Ids und Zahlen geklemmt:** Der `sanitize`-Hook (`js/shared.js`, `?v=4`) verwirft
+  Einträge mit ungültiger Id (`gsDropBadIds`: `players`, `turnOrder`, `votes`,
+  `runoffIds`, `masterId`, `insiderId`, `votedId`) und klemmt Zahlen (`roundsPlayed`,
+  `settings.timerSec`, `currentRound.num/timerSec`, `roundHistory[].num`, `results.*`) mit `gsSafeNum`; `null`
+  und fehlende Felder bleiben. Ein manipuliertes Gerät kann so keinen Code in
+  `onclick`-Attribute der Lehrkraft-Seite einschleusen.
+- **Re-Join und Kick:** Ein erneuter `join` speichert nichts (Stand wird nur
+  zurückgegeben). `submitVote` bricht im `mutate` ab, wenn die eigene Id nicht in
+  `players` steht (gekicktes Gerät, das den Kick noch nicht gesehen hat); danach
+  erscheint der reguläre Kick-Bildschirm. `mutate` hält die Viewer-Id fest.
+  `protectSecretRoundFields` kennt für Insider keine Ausnahme (Kick von
+  Master/Insider beendet die Runde).
 - **Schutzumfang des Viewer-Filters:** er schützt nur vor ehrlichen Clients; ohne `playerId`
   liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
   [architektur.md §8](../architektur.md#sicherheit)).

@@ -18,7 +18,7 @@ Mäander-Pfad vor (Schlangenlayout). Nutzt die zentrale Fragendatenbank.
 
 QuizPfad läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); alle drei Seiten
-binden `../js/game-session.js?v=6` ein (der Session-Guard steckt im Kern).
+binden `../js/game-session.js?v=8` ein (der Session-Guard steckt im Kern; `quizpfad.js?v=5`).
 
 - **Storage:** `quizpfad.js`, `view.html` und `board.html` definieren je
   `_qpCore = gsCreateStorage({apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
@@ -48,12 +48,22 @@ binden `../js/game-session.js?v=6` ein (der Session-Guard steckt im Kern).
   überflüssigen POST aus; die Spielliste sortiert nach `updatedAt||createdAt`;
   Offline-Poll 500 ms statt 300 ms.
 
-### Bekannte Einschränkungen
+### Verhalten und Grenzen (Stand nach Phase 7)
 
-- **N15:** Teamwechsel und „Verlassen" (`backToJoin`) rufen nur `seat.forget`
-  auf, geben den Platz aber serverseitig nicht frei: Das Team bleibt bis zum
-  Kick durch die Lehrkraft belegt. (Das Risiko-Quiz gibt den Platz per
-  `seat.release` frei.)
+- **Verlassen gibt den Platz frei:** `backToJoin` (`view.html`) ruft `seat.forget`
+  und danach `seat.release` (nicht abgewartet; nur mit eigener Team-Id, nach einem
+  Kick ist sie `null`). Schlägt `release` fehl, bleibt der Platz belegt und die
+  Lehrkraft kann trennen. Rest (akzeptiert, N15): `takenTeams` kennt keinen Besitzer.
+- **`kickTeam`:** Liefert `seat.release` `null` (z. B. HTTP 500), lädt die Lehrkraft
+  den Serverstand neu, zeigt das Team nicht lokal als frei und meldet „Das Gerät
+  konnte nicht getrennt werden …“.
+- **F5 bei offener Frage (N30):** Teamwahl und Reconnect wenden den Stand sofort
+  ganz an: das Fragen-Overlay erscheint sofort, eine bereits beantwortete Frage
+  ist gesperrt (vorher erst beim nächsten Stand).
+- **Zahlen geklemmt:** Der `sanitize`-Hook klemmt `position`, `correctCount`,
+  `wrongCount`, `round`, `fieldCount`, `currentTeamIdx` und
+  `liveQuestion.teamIdx/advanceAmount` mit `gsSafeNum`; `difficulty` bleibt Text und
+  wird in `board.html` mit `esc()` ausgegeben.
 
 ## Ablauf
 
