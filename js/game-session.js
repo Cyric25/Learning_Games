@@ -74,9 +74,51 @@
  * Team-Beitritt gsCreateTeamSeat(cfg) und offenes Spieler-Roster gsCreateRoster(cfg)
  * (Just One, Insider, Hochstapler): siehe die Abschnittsköpfe am Dateiende.
  *
+ * Helfer zum Klemmen von Werten fremder Geräte (in sanitize-Hooks): gsSafeId(v),
+ * gsSafeNum(v, fallback), gsDropBadIds(gs, round) – siehe direkt unter diesem Kopf.
+ *
  * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2–4.5; Tests:
  * tests/game-session.storage.test.js, …selector…, …guard…, …teamseat…, …roster… (node tests/run-tests.js).
  * ========================================================================== */
+
+/** Id für onclick-Handler/HTML: String aus [A-Za-z0-9_-]{1,64} (Text oder Zahl), sonst ''. */
+function gsSafeId(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  const s = String(v);
+  return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== 'NaN' && s !== 'Infinity' && s !== '-Infinity' ? s : '';
+}
+
+/** Zahl für HTML: endliche Zahl (auch als Text wie '42'), sonst fallback (Standard 0); null bleibt null. */
+function gsSafeNum(v, fallback) {
+  if (v === null) return null;
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n === 'number' && isFinite(n)) return n;
+  return fallback === undefined ? 0 : fallback;
+}
+
+/**
+ * Für sanitize-Hooks der Roster-Spiele: verwirft Einträge mit ungültiger Id (gsSafeId) in
+ * players, turnOrder und currentRound. round: { ids: [Einzelfelder → null], lists: [Id-Listen],
+ * maps: [Schlüssel = Id], votes: [Schlüssel UND Wert = Id] }. null und fehlende Felder bleiben,
+ * wie sie sind (gefilterte Stände enthalten sie regulär nicht; mutate schreibt den Stand zurück).
+ */
+function gsDropBadIds(gs, round) {
+  const cfg = round || {}, r = gs.currentRound;
+  const ok = id => gsSafeId(id) !== '';
+  if (Array.isArray(gs.players)) gs.players = gs.players.filter(p => p && ok(p.id));
+  if (Array.isArray(gs.turnOrder)) gs.turnOrder = gs.turnOrder.filter(ok);
+  if (!r || typeof r !== 'object') return gs;
+  (cfg.ids || []).forEach(f => { if (r[f] != null && !ok(r[f])) r[f] = null; });
+  (cfg.lists || []).forEach(f => { if (Array.isArray(r[f])) r[f] = r[f].filter(ok); });
+  const clean = (f, checkValue) => {
+    const m = r[f];
+    if (!m || typeof m !== 'object') return;
+    Object.keys(m).forEach(k => { if (!ok(k) || (checkValue && m[k] != null && !ok(m[k]))) delete m[k]; });
+  };
+  (cfg.maps || []).forEach(f => clean(f, false));
+  (cfg.votes || []).forEach(f => clean(f, true));
+  return gs;
+}
 
 /** Storage-Fabrik: Code, save/load, CAS-mutate, Registry, SSE/Polling, localStorage-Fallback. */
 function gsCreateStorage(cfg) {
