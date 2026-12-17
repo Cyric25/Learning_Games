@@ -11,11 +11,23 @@ const DICE_CHARS = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 // XSS-Schutz: color/emoji/symbolIcon aus Remote-State klemmen (der State ist
 // von jedem mit dem Code per POST beschreibbar → sonst Stored-XSS via innerHTML)
 function _labSan(d) {
+  // Zahlen aus Remote-State klemmen (landen per innerHTML in der Anzeige); null/fehlend bleibt
+  const num = (o, f, fb) => { if (o && o[f] !== undefined) o[f] = gsSafeNum(o[f], fb); };
   if (d && Array.isArray(d.teams)) d.teams.forEach(t => {
     if (!t) return;
     if ('color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
     ['emoji', 'symbolIcon'].forEach(k => { if (k in t) { const e = String(t[k] == null ? '' : t[k]); t[k] = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; } });
+    num(t, 'score'); num(t, 'symbolsFound');
   });
+  if (d) {
+    ['currentTeamIdx', 'diceValue', 'stepsRemaining'].forEach(f => num(d, f));
+    if (Array.isArray(d.diceValues)) d.diceValues = d.diceValues.map(v => gsSafeNum(v, 1));
+    if (Array.isArray(d.config) && d.config.length === 0) d.config = {};   // PHP macht aus {} ein []
+    if (d.config && typeof d.config === 'object') {
+      num(d.config, 'teamCount'); num(d.config, 'symbolsPerTeam', 7); num(d.config, 'timerSeconds'); num(d.config, 'mazeSize', 12);
+    }
+    if (d.activeQuestion && typeof d.activeQuestion === 'object') num(d.activeQuestion, 'teamIdx');
+  }
   return d;
 }
 // Kern: ../js/game-session.js (gsCreateStorage). API-Pfad wie bisher aus location.pathname,
