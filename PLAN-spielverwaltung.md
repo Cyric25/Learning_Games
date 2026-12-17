@@ -2534,7 +2534,7 @@ Sammelliste N24–N30, vor dem Review, damit es auch diese Änderungen prüft.
 
 ### AP-7.rev: Unabhängiges Review Phase 7
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.1 … AP-7.7
@@ -2635,7 +2635,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☑ | AP-7.2, AP-7.4 | N4 (übrige Spiele), N23 (Labyrinth, Schiffeversenken) behoben; 308 Tests |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☑ | AP-7.1 | N19 (E7 = ja), N20 behoben; `backups/Spiele.zip` unverändert |
 | AP-7.7 | Nebenfunde N24–N30 | opus | ☑ | AP-7.5 | N24–N30 behoben; `?v=8`; 392 Tests |
-| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.7 |  |
+| AP-7.rev | Review Phase 7 | opus | ◐ | AP-7.1–7.7 |  |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
 ## 9. Testprotokoll
