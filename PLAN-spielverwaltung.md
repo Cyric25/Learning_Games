@@ -2288,7 +2288,7 @@ Sammelliste N2, N3, N11, N17, N18, N21. Einziges AP der Phase, das
 
 ### AP-7.3: Risiko-Quiz: Altfehler
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.2
@@ -2518,7 +2518,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.doc | Abschlussdokumentation | sonnet | ☑ | AP-6.fix1 | CLAUDE.md ohne Copy-Paste-Code, neue Kern-Regel; Merge folgt durch Orchestrator |
 | AP-7.1 | Sammelliste bestätigen | opus | ☑ | AP-6.doc | Abschnitt 11; kein Eintrag widerlegt, N21 neu |
 | AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ☑ | AP-7.1 | N2, N3, N11, N17, N18, N21 behoben; `?v=7`; 199 Tests; neu N22 |
-| AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko); parallel zu AP-7.4 möglich |
+| AP-7.3 | Risiko-Quiz Altfehler | opus | ◐ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko); parallel zu AP-7.4 möglich |
 | AP-7.4 | Übrige Spiele Altfehler | opus | ☐ | AP-7.2 | N1 (`api.php`), N8, N10, N15 |
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☐ | AP-7.1 | N19 (wartet auf E7), N20 |
@@ -2616,4 +2616,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N19 | Einzelspiel-ZIPs (`dist/<Spiel>.zip`) sind allein nicht lauffähig: Der gemeinsame Ordner `js/` (und `css/`, `lib/`) fehlt darin; Just One, Insider und Hochstapler fehlen in `$gameMap`. `backups/Spiele.zip` ist nicht betroffen | `create-zip.ps1` | AP-6.rev G3 | bestätigt (nur aus dem Code) → AP-7.6, **Entscheidung** (Empfehlung: ergänzen). **Befund AP-7.1:** `FilesForGame` packt nur den Spielordner. Zusätzlich fehlen Querbezüge: Insider braucht `just-one/js/wordlist-shared.js`, Hochstapler dazu `insider/js/vote-shared.js` |
 | N20 | Kopiervorlage `index-selector.html` hat noch das alte Markup ohne `gs-screen` und widerspricht dem verbindlichen Spielwähler-Look | `_templates/spielverwaltung/index-selector.html` | AP-6.doc | bestätigt → AP-7.6. **Befund AP-7.1:** Ersatz `gs-selector.html` existiert. `game-session-setup.js` 81 verweist fälschlich auf die alte Datei. Lösung: Datei löschen, Verweise anpassen |
 | N21 | `mutate` liest die Viewer-Id bei jeder Anfrage neu. Wird sie während eines laufenden Schreibvorgangs gelöscht (Kick, `forget`), geht ein gefilterter Stand ohne `playerId` an den Server | `js/game-session.js` `mutate` (194 ff., `vp()`) | AP-7.1 | **behoben in AP-7.2.** Zuvor: bestätigt (reproduziert) → AP-7.2. Abhilfe: Viewer-Id zu Beginn von `mutate` festhalten und für Laden und alle POSTs desselben Aufrufs verwenden |
-| N22 | Die Registry führt Risiko-Spiele immer als „⚙ Setup“, auch laufende: `updateRegistryEntry` liest nur `phase`, Risiko-Quiz speichert `status` | `api.php` 265, Spielliste in `risiko-quiz/admin.html` | AP-7.2 (im Browser gesehen, schon vorher so) | offen. Nur Anzeige; Abhilfe wäre `phase ?? status ?? 'setup'` in `api.php` (nicht freigegeben) |
+| N22 | Die Registry führt Risiko-Spiele immer als „⚙ Setup“, auch laufende: `updateRegistryEntry` liest nur `phase`, Risiko-Quiz speichert `status` | `api.php` 265, Spielliste in `risiko-quiz/admin.html` | AP-7.2 (im Browser gesehen, schon vorher so) | Doppelt zu N5 → AP-7.3: `_rqCore.serialize` schreibt `phase`, `api.php` bleibt unverändert |
