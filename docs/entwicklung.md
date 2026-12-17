@@ -245,7 +245,15 @@ Workflow des Betreibers (Reihenfolge einhalten):
    - erzeugt `backups/Spiele.zip` (Delta: nur geänderte Dateien seit letztem ZIP,
      **ohne** Spieldaten) → dieses auf den Server hochladen
    - erzeugt ein versioniertes Voll-Archiv unter `backups/FULL/`
-   - erzeugt bei Bedarf Pro-Spiel-ZIPs unter `dist/`
+   - erzeugt bei Bedarf Pro-Spiel-ZIPs unter `dist/` (alle Spiele inkl. Just One,
+     Insider, Hochstapler). Jedes Einzelspiel-ZIP enthält zusätzlich die
+     gemeinsamen Ordner `js/`, `css/`, `lib/`, `api.php`, `.htaccess` und die
+     Querbezüge (Insider → `just-one/js/wordlist-shared.js`, Hochstapler →
+     zusätzlich `insider/js/vote-shared.js`), Pfade wie im Projekt; ohne
+     Spieldaten (`data/`), Tests, Tools, Vorlagen. Ändert sich eine gemeinsame
+     Datei, werden im Delta-Lauf alle Einzelspiel-ZIPs neu gebaut. Nicht
+     enthalten sind Seiten anderer Spiele, auf die nur verlinkt wird
+     (`spiele.html`, `admin.html`, `just-one/admin.html`).
 3. Immer erwähnen, dass ein ZIP erstellt wurde.
 4. Das normale Delta enthält nur Änderungen seit dem letzten ZIP. Soll ein
    Upload-Paket alle Änderungen mehrerer Phasen enthalten (z. B. am Ende des

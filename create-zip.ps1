@@ -70,7 +70,21 @@ $gameMap = [ordered]@{
     'schiffeversenken' = 'schiffeversenken'
     'codenames'        = 'codenames'
     'lernkarten'       = 'lernkarten'
+    'just-one'         = 'just-one'
+    'insider'          = 'insider'
+    'hochstapler'      = 'hochstapler'
     'root'             = '.'   # Wurzeldateien (spiele.html, admin.html, api.php, ...)
+}
+
+# Gemeinsame Teile, die JEDES Einzelspiel-ZIP (dist/<Spiel>.zip) zusaetzlich
+# enthaelt, damit das entpackte ZIP allein laeuft (Pfade wie im Projekt).
+# Gilt NICHT fuer backups/Spiele.zip und nicht fuer 'root'.
+# Verzeichnisse (rekursiv) bzw. einzelne Dateien relativ zum Projekt:
+$sharedPaths = @('js', 'css', 'lib', 'api.php', '.htaccess')
+# Querbezuege: Spiel -> Dateien eines anderen Spiels, die es per <script src> laedt
+$crossRefs = @{
+    'insider'     = @('just-one/js/wordlist-shared.js')
+    'hochstapler' = @('just-one/js/wordlist-shared.js', 'insider/js/vote-shared.js')
 }
 
 # ====================================================================
@@ -101,6 +115,29 @@ function AllFiles() {
         Where-Object { -not (IsExcluded $_.FullName) }
 }
 
+# Gemeinsame Dateien + Querbezuege fuer ein Einzelspiel-ZIP (nie fuer 'root')
+function SharedFilesForGame([string]$gameName) {
+    $result = @()
+    foreach ($sp in $sharedPaths) {
+        $path = Join-Path $source $sp
+        if (-not (Test-Path $path)) { continue }
+        if ((Get-Item $path).PSIsContainer) {
+            $result += @(Get-ChildItem $path -Recurse -File |
+                Where-Object { -not (IsExcluded $_.FullName) })
+        } else {
+            $item = Get-Item $path
+            if (-not (IsExcluded $item.FullName)) { $result += $item }
+        }
+    }
+    if ($crossRefs.ContainsKey($gameName)) {
+        foreach ($rel in $crossRefs[$gameName]) {
+            $path = Join-Path $source ($rel -replace '/', '\')
+            if ((Test-Path $path) -and -not (IsExcluded $path)) { $result += Get-Item $path }
+        }
+    }
+    return $result
+}
+
 function FilesForGame([string]$gameName) {
     $folder = $gameMap[$gameName]
     if (-not $folder) { return @() }
@@ -111,8 +148,9 @@ function FilesForGame([string]$gameName) {
     } else {
         $path = Join-Path $source $folder
         if (-not (Test-Path $path)) { return @() }
-        return Get-ChildItem $path -Recurse -File |
-            Where-Object { -not (IsExcluded $_.FullName) }
+        $own = @(Get-ChildItem $path -Recurse -File |
+            Where-Object { -not (IsExcluded $_.FullName) })
+        return @($own) + @(SharedFilesForGame $gameName)
     }
 }
 
@@ -127,6 +165,24 @@ function GameForPath([string]$relPath) {
         }
     }
     return $null
+}
+
+# Spiele, deren Einzel-ZIP von einer geaenderten Datei betroffen ist:
+# eigener Ordner, gemeinsame Dateien (alle Spiele) oder Querbezug (einzelne Spiele).
+function GamesForPath([string]$relPath) {
+    $result = @()
+    $own = GameForPath $relPath
+    if ($own) { $result += $own }
+    foreach ($sp in $sharedPaths) {
+        if ($relPath -eq $sp -or $relPath.StartsWith("$sp/")) {
+            $result += @($gameMap.Keys | Where-Object { $_ -ne 'root' })
+            break
+        }
+    }
+    foreach ($g in $crossRefs.Keys) {
+        if ($crossRefs[$g] -contains $relPath) { $result += $g }
+    }
+    return $result
 }
 
 # ====================================================================
@@ -353,7 +409,7 @@ if ($changed.Count -eq 0) {
     Write-Host ''
 
     $affectedGames = @($changed |
-        ForEach-Object { GameForPath $_ } |
+        ForEach-Object { GamesForPath $_ } |
         Where-Object { $_ } |
         Sort-Object -Unique)
 
