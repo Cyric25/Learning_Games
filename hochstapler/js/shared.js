@@ -14,6 +14,13 @@
 // Ids landen in onclick-Handlern (Kick, Streichen, Abstimmung): Einträge mit
 // ungültiger Id verwirft gsDropBadIds (Kern), bevor etwas gerendert wird.
 function _hsSanitizeState(gs) {
+  // Zahlen aus Remote-State klemmen (landen per innerHTML in der Anzeige); null/fehlend bleibt
+  const num = (o, f, fb) => { if (o && typeof o === 'object' && o[f] !== undefined) o[f] = gsSafeNum(o[f], fb); };
+  num(gs, 'roundsPlayed');
+  num(gs.settings, 'hintRounds', 2);
+  if (gs.currentRound && typeof gs.currentRound === 'object') { num(gs.currentRound, 'num'); num(gs.currentRound, 'hintRound', 1); }
+  if (Array.isArray(gs.roundHistory)) gs.roundHistory.forEach(h => num(h, 'num'));
+  if (gs.results && typeof gs.results === 'object') Object.keys(gs.results).forEach(k => num(gs.results, k));
   gsDropBadIds(gs, { ids: ['votedId'], lists: ['impostorIds', 'speakOrder', 'runoffIds'], votes: ['votes'] });
   if (Array.isArray(gs.players)) {
     gs.players = gs.players.map(p => ({
