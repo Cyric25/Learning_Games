@@ -1195,10 +1195,16 @@ async function kickTeam(teamId) {
   if (!takenTeams) return;
   // Compare-and-Swap statt Ganzstand-Save: revertiert keine parallel
   // laufenden Züge (Server mergt bei Konflikt und retryt)
-  const result = await seat.release(QpStorage.getCode(), teamId);
-  if (result) takenTeams = result.takenTeams || [];
-  else takenTeams = takenTeams.filter(id => id !== teamId);
+  const code = QpStorage.getCode();
+  const result = await seat.release(code, teamId);
+  // null = nicht gespeichert: maßgeblich ist der Server, das Team nicht als frei zeigen
+  const gs = result || await QpStorage.load(code);
+  if (QpStorage.getCode() !== code) return;
+  if (gs && Array.isArray(gs.takenTeams)) takenTeams = gs.takenTeams;
   renderSidebar();
+  if (!result && takenTeams.includes(teamId)) {
+    alert('Das Gerät konnte nicht getrennt werden (Verbindungsfehler). Bitte noch einmal versuchen.');
+  }
 }
 window.kickTeam = kickTeam;
 

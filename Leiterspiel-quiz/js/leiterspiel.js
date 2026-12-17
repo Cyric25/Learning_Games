@@ -1442,10 +1442,16 @@ async function kickTeam(teamIdx) {
   const code = LsStorage.getCode();
   if (!gameState || !code) return;
   const res = await seat.release(code, teamIdx);
-  gameState.takenTeams = res && Array.isArray(res.takenTeams)
-    ? res.takenTeams.slice()
-    : (gameState.takenTeams || []).filter(id => id !== teamIdx);
-  refreshTeamConn();
+  if (res && Array.isArray(res.takenTeams)) {
+    gameState.takenTeams = res.takenTeams.slice();
+    refreshTeamConn();
+    return;
+  }
+  // Nicht gespeichert: maßgeblich ist der Server, das Team nicht als frei zeigen
+  await refreshTakenTeams();
+  if (LsStorage.getCode() === code && (gameState.takenTeams || []).includes(teamIdx)) {
+    alert('Das Gerät konnte nicht getrennt werden (Verbindungsfehler). Bitte noch einmal versuchen.');
+  }
 }
 window.kickTeam = kickTeam;
 

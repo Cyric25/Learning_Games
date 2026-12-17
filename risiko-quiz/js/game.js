@@ -694,10 +694,14 @@ async function kickTeam(teamId) {
   const code = StorageManager.getGameCode();
   if (!gameData || !code || typeof teamId !== 'number' || Number.isNaN(teamId)) return;
   const res = await seat.release(code, teamId);
-  gameData.takenTeams = res && Array.isArray(res.takenTeams)
-    ? res.takenTeams.slice()
-    : (gameData.takenTeams || []).filter(id => id !== teamId);
+  // null = nicht gespeichert: maßgeblich ist der Server, das Team nicht als frei zeigen
+  const gs = res || await StorageManager.loadGameState();
+  if (!gameData || StorageManager.getGameCode() !== code) return;
+  if (gs && Array.isArray(gs.takenTeams)) gameData.takenTeams = gs.takenTeams.slice();
   refreshTeamConn();
+  if (!res && (gameData.takenTeams || []).includes(teamId)) {
+    alert('Das Gerät konnte nicht getrennt werden (Verbindungsfehler). Bitte noch einmal versuchen.');
+  }
 }
 
 // Belegung (takenTeams) laufend vom Server holen: die Lehrkraft lädt gameData nur einmal,
