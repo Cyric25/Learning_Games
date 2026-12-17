@@ -823,8 +823,10 @@ function initDiceOrder() {
     tieIndices: null
   };
   renderDiceOrderList();
-  document.getElementById('btn-dice-order').textContent = '🎲 Würfeln für ' + gameState.teams[0].name;
-  document.getElementById('btn-dice-order').disabled = false;
+  const btn = document.getElementById('btn-dice-order');
+  btn.textContent = '🎲 Würfeln für ' + gameState.teams[0].name;
+  btn.disabled = false;
+  btn.onclick = rollForOrder;   // nach einem früheren Spiel hängt hier noch „Spiel starten“
 }
 
 function renderDiceOrderList() {
