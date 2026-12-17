@@ -143,6 +143,7 @@
         rgba(0,0,0,.3) 4px, rgba(0,0,0,.3) 8px
       );
     }
+    .grid-cell.sunk-ship::after { content:'⚓'; font-size:1rem; color:#fff; text-shadow:0 0 3px rgba(0,0,0,.8); }
     .grid-cell.target-sel {
       outline: 2px solid var(--accent); outline-offset: 1px;
     }
@@ -938,7 +939,7 @@ function makePlayerCell(col, row) {
         !s.coords.includes(key) || s.sunk
       );
       cell.style.background = shipTeam.color;
-      cell.style.opacity = isSunk ? '0.55' : '1';
+      // Treffer immer kräftig; versenkt = Schraffur + ⚓ (blass = eigenes ungetroffenes Schiff)
       if (isSunk) cell.classList.add('sunk-ship');
       cell.title = `Treffer! ${shipTeam.emoji} ${shipTeam.name}`;
     } else if (wasShot && !hasShip) {

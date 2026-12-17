@@ -91,6 +91,15 @@ gehen. Das halbiert die Latenz. Der Poll-Fallback läuft mit 500 ms (`pollMs:500
 Kernfunktion: `submitMCAnswer` (view.html) ruft `applyShot`/`advanceTurn` lokal
 und speichert fire-and-forget. Offene Fragen laufen weiterhin über die Lehrkraft.
 
+**Spielleiter-Modal:** `index.html` zeigt jede laufende Frage. MC-Fragen sind dort nur
+zur Ansicht („Warte auf Antwort…“); die Lösung erscheint erst nach „👁 Lösung zeigen“
+(`mcRevealedFor`, pro Frage-Id), „✕ Frage abbrechen“ ruft `abortLiveQuestion`.
+
+**Trefferdarstellung (alle Ansichten):** Treffer immer in voller Teamfarbe des
+getroffenen Schiffs; ein versenktes Schiff zeigt Schraffur + ⚓ (`.sunk`/`.sunk-ship`),
+nicht mehr 55 % Deckkraft — blasse Felder sahen aus wie ungetroffene bzw. eigene Schiffe.
+`css/game.css?v=2` (index/solo).
+
 ## Fragenauswahl mit Kategorie-Cycling
 
 `selectQuestionWithCycling` rotiert Ober- und Unterkategorien im Round-Robin

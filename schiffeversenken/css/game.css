@@ -373,6 +373,8 @@ button { cursor: pointer; font-family: inherit; }
     rgba(0,0,0,.3) 4px, rgba(0,0,0,.3) 8px
   );
 }
+/* Versenkt: Anker statt Blässe (blasse Felder wirken wie ungetroffene/eigene Schiffe) */
+.grid-cell.sunk-ship::after { content:'⚓'; font-size:1rem; color:#fff; text-shadow:0 0 3px rgba(0,0,0,.8); }
 
 /* ── Team-Status Sidebar ── */
 .sidebar-section-title {

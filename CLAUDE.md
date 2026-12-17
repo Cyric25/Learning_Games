@@ -960,8 +960,8 @@ async function submitMCAnswer(idx) {
 
 **Poll-Intervall:** 500ms statt 1000ms (Kern-Option `pollMs:500` in `_bsCore`, `schiffeversenken/js/…`)
 
-**Für Lehrkraft-View (offene Fragen):**
-- `onStateUpdate` zeigt Modal nur für offene Fragen (`!isMC`)
+**Für Lehrkraft-View:**
+- `onStateUpdate` zeigt das Modal für jede laufende Frage; MC nur zur Ansicht (Lösung erst per „👁 Lösung zeigen“, da die Seite an der Tafel laufen kann; „✕ Frage abbrechen“), ausgewertet wird MC weiter auf dem Schülergerät
 - Offene Fragen laufen weiterhin über Teacher-Round-Trip (nötig, da manuelle Bewertung)
 
 **`advanceTurn(ns, lq)` — Singleplayer-aware:**

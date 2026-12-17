@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Schiffeversenken – Solo</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚓</text></svg>">
-  <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/game.css?v=2">
   <style>
     /* ── Solo-spezifische Stile ─────────────────────────────── */
     #screen-setup  { min-height:100vh; flex-direction:column; align-items:center; padding:1.5rem 1rem; gap:1rem; overflow-y:auto; background:var(--bg-body); }
@@ -633,7 +633,7 @@ function makeEnemyCell(col, row) {
     if (enemyShipGrid[key]) {
       cell.style.background = '#ef4444'; cell.classList.add('ship-hit');
       const ship = enemyShips.find(s => s.coords.includes(key));
-      if (ship?.sunk) { cell.classList.add('sunk-ship'); cell.style.opacity = '.65'; }
+      if (ship?.sunk) cell.classList.add('sunk-ship');
       cell.title = `💥 Treffer — ${key}`;
     } else {
       cell.classList.add('miss'); cell.title = `💧 Wasser — ${key}`;
@@ -672,7 +672,7 @@ function makePlayerCell(col, row) {
     if (aiHit) {
       cell.style.background = '#ef4444'; cell.classList.add('ship-hit');
       const ship = myShips.find(s => s.coords.includes(key));
-      if (ship?.sunk) { cell.classList.add('sunk-ship'); cell.style.opacity = '.65'; }
+      if (ship?.sunk) cell.classList.add('sunk-ship');
       cell.title = `💥 KI-Treffer — ${key}`;
     } else {
       cell.style.background = 'rgba(59,130,246,.55)';
