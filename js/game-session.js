@@ -578,8 +578,13 @@ function sgCreateGuard(opts) {
  *   seat.join(code)          neuer Beitritt: frischer Guard, eigenes Team vergessen
  *   seat.claim(code, id)     → neuer Stand | false (belegt/unbekannt) | null (Fehler);
  *                              nicht exklusiv → true (kein Storage-Aufruf)
+ *                              Gespeichert wird savedKey = Team-Id (reine Zahl) und daneben
+ *                              savedKey + '_rc' = "<teamId>|<resetCount>" des Stands nach claim
  *   seat.release(code, id)   Lehrkraft-Kick (mutate, takenTeams -= id) → Stand | null
- *   seat.reconnect(code, gs) gespeicherte Wahl übernehmen → Team-Id | null (Eintrag gelöscht)
+ *   seat.reconnect(code, gs) gespeicherte Wahl übernehmen → Team-Id | null (Eintrag gelöscht);
+ *                              verworfen auch, wenn seit dem claim zurückgesetzt wurde
+ *                              (resetCount im Zusatz ≠ gs.resetCount, fehlend = 0). Ohne Zusatz
+ *                              (Wahl aus der Zeit vor ?v=7) zählt nur takenTeams wie früher
  *   seat.check(gs)           'kicked' | 'waiting' | 'started' | 'lost-seat'
  *                              (ZUERST Guard, dann takenTeams-Prüfung; ohne guard: nie
  *                              'kicked'/'waiting')
@@ -612,8 +617,27 @@ function gsCreateTeamSeat(cfg) {
 
   const hasTeam = (gs, id) => teamIds(gs).indexOf(id) !== -1;
   const revOf = gs => (gs && typeof gs._rev === 'number' && gs._rev > 0 ? gs._rev : null);
-  const lsSet = (c, id) => { if (savedKey && c) try { localStorage.setItem(savedKey(c), String(id)); } catch (e) {} };
-  const lsDel = c => { if (savedKey && c) try { localStorage.removeItem(savedKey(c)); } catch (e) {} };
+  // Zusatz zur gespeicherten Wahl (resetCount): eigener Schlüssel, savedKey bleibt eine reine Zahl
+  const rcKey = c => savedKey(c) + '_rc';
+  const resetsOf = gs => (gs && gs.resetCount) || 0;
+  const lsSet = (c, id, gs) => {
+    if (!savedKey || !c) return;
+    try {
+      localStorage.setItem(savedKey(c), String(id));
+      if (gs) localStorage.setItem(rcKey(c), id + '|' + resetsOf(gs)); else localStorage.removeItem(rcKey(c));
+    } catch (e) {}
+  };
+  const lsDel = c => {
+    if (savedKey && c) try { localStorage.removeItem(savedKey(c)); localStorage.removeItem(rcKey(c)); } catch (e) {}
+  };
+  // true = seit dem claim wurde zurückgesetzt. Der Zusatz gilt nur für genau dieses Team
+  // (eine noch gecachte Altseite überschreibt nur savedKey); ohne passenden Zusatz: false
+  const resetSince = (c, id, gs) => {
+    let v = null;
+    try { v = localStorage.getItem(rcKey(c)); } catch (e) {}
+    const m = /^(-?\d+)\|(\d+)$/.exec(v || '');
+    return !!m && Number(m[1]) === id && Number(m[2]) !== resetsOf(gs);
+  };
 
   function makeGuard() {
     if (!g) return null;
@@ -623,7 +647,7 @@ function gsCreateTeamSeat(cfg) {
       delayMs: g.delayMs,
       exempt: g.exempt,
       storageKeys: () => {
-        const keys = savedKey && curCode ? [savedKey(curCode)] : [];
+        const keys = savedKey && curCode ? [savedKey(curCode), rcKey(curCode)] : [];
         return keys.concat(g.storageKeys ? g.storageKeys() : []);
       },
       onKick: () => { mine = null; if (g.onKick) g.onKick(); },
@@ -670,7 +694,7 @@ function gsCreateTeamSeat(cfg) {
       if ((res.takenTeams || []).indexOf(teamId) === -1) return false;
       mine = teamId;
       seatRev = revOf(res);
-      lsSet(c, teamId);
+      lsSet(c, teamId, res);
       return res;
     },
 
@@ -689,7 +713,7 @@ function gsCreateTeamSeat(cfg) {
       useCode(c);
       const tid = api.saved(c);
       if (tid === null) return null;
-      const ok = gs && hasTeam(gs, tid) &&
+      const ok = gs && hasTeam(gs, tid) && !resetSince(c, tid, gs) &&
         (!exclusive || !Array.isArray(gs.takenTeams) || gs.takenTeams.indexOf(tid) !== -1);
       if (!ok) { lsDel(c); mine = null; seatRev = null; return null; }
       mine = tid;
