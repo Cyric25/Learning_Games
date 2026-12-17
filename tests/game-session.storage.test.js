@@ -794,4 +794,128 @@ module.exports = {
     assert.throws(mk({ apiPrefix: 'x-', lsKey: 'x_' }), /gsCreateStorage/);
     assert.doesNotThrow(mk({ apiPrefix: '', lsKey: c => 'rq_gamestate_' + c }));
   },
+  // ── AP-7.2 (Sammelliste N21, N18, Helfer) ──
+  'N21: Viewer-Id wird waehrend mutate geloescht → GET, POST und Retry tragen dieselbe Id': async () => {
+    const { env, core } = setup(undefined, { viewerFilter: true });
+    online(env);
+    let n = 0;
+    env.fetch.on('GET', '?f=qp-game&code=AB12', { status: 200, body: Object.assign(STATE(), { _rev: 1 }) });
+    env.fetch.on('POST', '?f=qp-game&code=AB12', () => {
+      core.setViewerId(null);                            // Kick/forget mitten im Schreibvorgang
+      return ++n === 1 ? { status: 409, body: Object.assign(STATE(), { _rev: 2 }) } : { status: 200, body: { ok: true, rev: 3 } };
+    });
+    core.setViewerId('p-1');
+    assert.ok(await core.mutate(d => { d.x = 1; }, { code: 'AB12' }));
+    const urls = env.fetch.calls.filter(c => c.method !== 'HEAD').map(c => c.method + (c.url.includes('&playerId=p-1') ? '+id' : '-id'));
+    assert.deepStrictEqual(urls, ['GET+id', 'POST+id', 'POST+id']);
+    // danach gilt die neue (leere) Id
+    env.fetch.calls.length = 0;
+    await core.load('AB12');
+    assert.ok(!env.fetch.calls[0].url.includes('playerId'), 'naechster load ohne Id');
+  },
+
+  'N21: Id in fn bzw. beim ersten Laden geloescht → POST trotzdem mit der Anfangs-Id': async () => {
+    for (const when of ['get', 'fn']) {
+      const { env, core } = setup(undefined, { viewerFilter: true });
+      online(env);
+      env.fetch.on('GET', '?f=qp-game&code=AB12', () => { if (when === 'get') core.setViewerId(null); return { status: 200, body: STATE() }; });
+      env.fetch.on('POST', '?f=qp-game&code=AB12', { status: 200, body: { ok: true, rev: 1 } });
+      core.setViewerId('p-1');
+      await core.mutate(() => { if (when === 'fn') core.setViewerId(null); }, { code: 'AB12' });
+      assert.ok(env.fetch.callsTo('POST', '&playerId=p-1').length === 1, when);
+    }
+  },
+
+  'N21: ohne Viewer-Id zu Beginn (Lehrkraft) bleiben GET und POST ohne playerId, auch wenn spaeter eine gesetzt wird': async () => {
+    const { env, core } = setup(undefined, { viewerFilter: true });
+    online(env);
+    env.fetch.on('GET', '?f=qp-game&code=AB12', () => { core.setViewerId('p-9'); return { status: 200, body: STATE() }; });
+    env.fetch.on('POST', '?f=qp-game&code=AB12', { status: 200, body: { ok: true, rev: 1 } });
+    assert.ok(await core.mutate(() => {}, { code: 'AB12' }));
+    assert.strictEqual(env.fetch.callsTo('*', 'playerId').length, 0);
+  },
+
+  'N18: save ohne Server uebernimmt takenTeams aus dem gespeicherten Stand': async () => {
+    const { env, core } = setup({ protocol: 'file:' });
+    const stored = () => JSON.parse(env.localStorage.getItem('qp_gs_AB12'));
+    core.setCode('AB12');
+    env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 1] })));   // Beitritt in anderem Fenster
+    const old = STATE();                                   // Lehrkraft kennt nur [0]
+    old.round = 2;
+    await core.save(old);
+    assert.deepStrictEqual(stored().takenTeams, [0, 1], 'Beitritt bleibt');
+    assert.strictEqual(stored().round, 2, 'uebriger Stand gespeichert');
+    assert.deepStrictEqual(old.takenTeams, [0], 'uebergebener Stand unveraendert');
+    const none = STATE(); delete none.takenTeams;
+    await core.save(none);
+    assert.deepStrictEqual(stored().takenTeams, [0, 1], 'fehlendes Feld wie beim Server ergaenzt');
+    await core.save(Object.assign(STATE(), { takenTeams: [] }), { withTakenTeams: true });
+    assert.deepStrictEqual(stored().takenTeams, [], 'Start/Reset schreibt das Feld');
+    // kein Array gespeichert → wie bisher
+    env.localStorage.setItem('qp_gs_AB12', JSON.stringify({ meta: {} }));
+    await core.save(STATE());
+    assert.deepStrictEqual(stored().takenTeams, [0]);
+    env.localStorage.setItem('qp_gs_AB12', '{kaputt');
+    await core.save(STATE());
+    assert.deepStrictEqual(stored().takenTeams, [0]);
+  },
+
+  'N18: Server nicht erreichbar (http:) → ebenso; Beitritt waehrend der Serverpruefung bleibt erhalten': async () => {
+    const { env, core } = setup();
+    const stored = () => JSON.parse(env.localStorage.getItem('qp_gs_AB12'));
+    core.setCode('AB12');
+    env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 1] })));
+    let late = false;
+    env.fetch.on('HEAD', 'PING', () => {
+      if (late) env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 1, 2] })));
+      return { throw: true };
+    });
+    await core.save(STATE());
+    assert.deepStrictEqual(stored().takenTeams, [0, 1]);
+    const b = setup();
+    b.core.setCode('AB12');
+    b.env.localStorage.setItem('qp_gs_AB12', JSON.stringify(STATE()));
+    b.env.fetch.on('HEAD', 'PING', () => {
+      b.env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 2] })));
+      return { throw: true };
+    });
+    await b.core.save(STATE());
+    assert.deepStrictEqual(JSON.parse(b.env.localStorage.getItem('qp_gs_AB12')).takenTeams, [0, 2]);
+  },
+
+  'N18: stripTakenTeams:false und erreichbarer Server bleiben wie bisher (Stand voll in localStorage)': async () => {
+    const a = setup({ protocol: 'file:' }, { stripTakenTeams: false });
+    a.core.setCode('AB12');
+    a.env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 1] })));
+    await a.core.save(STATE());
+    assert.deepStrictEqual(JSON.parse(a.env.localStorage.getItem('qp_gs_AB12')).takenTeams, [0]);
+    const b = setup();
+    online(b.env);
+    b.env.fetch.on('POST', '?f=qp-game&code=AB12', { status: 200, body: { ok: true, rev: 1 } });
+    b.core.setCode('AB12');
+    b.env.localStorage.setItem('qp_gs_AB12', JSON.stringify(Object.assign(STATE(), { takenTeams: [0, 1] })));
+    await b.core.save(STATE());
+    assert.deepStrictEqual(JSON.parse(b.env.localStorage.getItem('qp_gs_AB12')).takenTeams, [0]);
+    assert.ok(!('takenTeams' in body(b.env.fetch.callsTo('POST', 'qp-game')[0])));
+  },
+
+  'gsSafeId: nur [A-Za-z0-9_-]{1,64}, sonst leerer String': async () => {
+    const { gsSafeId } = setup().env.ctx;
+    assert.strictEqual(typeof gsSafeId, 'function');
+    ['p-mb1x2y3z-a1b2c3d4', 'p-mb1x2y3z-', 'cat_1', 'A', 'x'.repeat(64)].forEach(v => assert.strictEqual(gsSafeId(v), v));
+    assert.strictEqual(gsSafeId(1766000000000), '1766000000000', 'Zahl (Risiko-Team-Id)');
+    ["p-1');alert(1)//", '', ' p-1', 'p-1\n', '*', 'ä', 'x'.repeat(65), null, undefined, {}, ['p-1'], true, NaN, 1.5]
+      .forEach(v => assert.strictEqual(gsSafeId(v), '', String(v)));
+  },
+
+  'gsSafeNum: endliche Zahl, sonst Ersatzwert; null bleibt null': async () => {
+    const { gsSafeNum } = setup().env.ctx;
+    assert.strictEqual(typeof gsSafeNum, 'function');
+    [0, -5, 1.5, 1766000000000].forEach(v => assert.strictEqual(gsSafeNum(v, 7), v));
+    assert.strictEqual(gsSafeNum('42', 7), 42, 'Zahl als Text');
+    ['<b>', '', ' ', '1<b>', NaN, Infinity, undefined, {}, [], [5], true].forEach(v => assert.strictEqual(gsSafeNum(v, 7), 7, String(v)));
+    assert.strictEqual(gsSafeNum(null, 7), null);
+    assert.strictEqual(gsSafeNum('x', null), null);
+    assert.strictEqual(gsSafeNum('x'), 0, 'ohne Ersatzwert 0');
+  },
 };

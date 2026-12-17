@@ -483,4 +483,71 @@ module.exports = {
     assert.strictEqual(seat.check(GAME({ takenTeams: [], resetCount: 1, _rev: 1 })), 'kicked', 'Guard laeuft zuerst, unabhaengig von _rev');
     assert.strictEqual(log.kicks, 1);
   },
+  // ── AP-7.2 (N17): resetCount zur gespeicherten Teamwahl ──
+  'N17: Geraet war beim Reset zu, anderes Geraet hat das Team → alte Wahl verworfen': async () => {
+    for (const before of [undefined, 0, 2]) {
+      const gs = GAME(); if (before !== undefined) gs.resetCount = before;
+      const srv = fakeServer(gs);
+      const a = setup(), b = setup();
+      srv.attach(a.env); srv.attach(b.env);
+      assert.ok(await a.seat.claim('AB12', 1));
+      a.env.ctx.sgMarkReset(srv.state); srv.state._rev++;        // Reset + Neustart, waehrend A zu ist
+      assert.ok(await b.seat.claim('AB12', 1));
+      a.seat.join('AB12');                                         // A laedt neu
+      const now = JSON.parse(JSON.stringify(srv.state));
+      assert.strictEqual(a.seat.check(now), 'started');
+      assert.strictEqual(a.seat.reconnect('AB12', now), null, 'resetCount vorher: ' + before);
+      assert.strictEqual(a.seat.team(), null);
+      assert.strictEqual(a.seat.saved('AB12'), null);
+      assert.strictEqual(a.env.localStorage.length, 1, 'nur noch der Spielstand, kein Rest der Teamwahl');
+      assert.strictEqual(b.seat.reconnect('AB12', now), 1, 'neuer Inhaber verbindet sich');
+    }
+  },
+
+  'N17: gleicher resetCount (F5, Lehrkraft laedt neu) → wieder verbunden, auch Risiko-Id (Zeitstempel)': async () => {
+    for (const id of [1, 1766000000123]) {
+      const { env, seat } = setup();
+      const srv = fakeServer(GAME({ teams: [{ id }], takenTeams: [], resetCount: 3 })); srv.attach(env);
+      assert.ok(await seat.claim('AB12', id));
+      srv.state._rev++;                                            // Plain-Save der Lehrkraft
+      seat.join('AB12');
+      assert.strictEqual(seat.saved('AB12'), id);
+      assert.strictEqual(seat.reconnect('AB12', JSON.parse(JSON.stringify(srv.state))), id);
+      seat.forget('AB12');
+      assert.strictEqual(env.localStorage.length, 1, 'forget raeumt alles weg');
+    }
+  },
+
+  'N17: alte gespeicherte Wahl (reine Zahl) gilt unabhaengig vom resetCount wie bisher': async () => {
+    const { env, seat } = setup();
+    env.localStorage.setItem(KEY, '1');
+    assert.strictEqual(seat.reconnect('AB12', GAME({ takenTeams: [0, 1], resetCount: 5 })), 1);
+  },
+
+  // Die Teamwahl selbst bleibt unter savedKey eine reine Zahl (Tests oben); der Zusatz steht
+  // unter savedKey + '_rc' als "<teamId>|<resetCount>" und gilt nur fuer genau dieses Team.
+  'N17: Zusatz savedKey_rc – passend, veraltet, zu anderem Team gehoerend': async () => {
+    const { env, seat } = setup();
+    const set = (team, rc) => { env.localStorage.setItem(KEY, team); env.localStorage.setItem(KEY + '_rc', rc); };
+    const gs = n => GAME({ takenTeams: [0, 1], resetCount: n });
+    set('1', '1|2');
+    assert.strictEqual(seat.reconnect('AB12', gs(2)), 1);
+    assert.strictEqual(seat.reconnect('AB12', gs(3)), null);
+    assert.strictEqual(env.localStorage.length, 0);
+    set('1', '0|2');                                         // Altseite (v6) hat nur die Zahl ueberschrieben
+    assert.strictEqual(seat.reconnect('AB12', gs(5)), 1, 'fremder Zusatz → wie reine Zahl');
+  },
+
+  'N17: Reset bei offenem Geraet (Guard-Kick) und lost-seat loeschen auch den Zusatz': async () => {
+    for (const next of [{ takenTeams: [], resetCount: 1, _rev: 9 }, { takenTeams: [0], resetCount: 0, _rev: 9 }]) {
+      const { env, seat } = setup();
+      fakeServer(GAME({ resetCount: 0 })).attach(env);
+      seat.join('AB12');
+      await seat.claim('AB12', 1);
+      assert.strictEqual(env.localStorage.getItem(KEY + '_rc'), '1|0');
+      seat.check(GAME({ takenTeams: [0, 1], resetCount: 0, _rev: 2 }));
+      seat.check(GAME(next));
+      assert.strictEqual(env.localStorage.length, 1, 'nur noch der Spielstand');
+    }
+  },
 };

@@ -11,7 +11,7 @@
 //                      'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).substr(2, 8)
 //   saved(code)        gespeicherte Id oder null (legt NICHTS an)
 //   join(code, name)   setViewerId(Id) VOR dem Laden; storage.mutate → players[] += {id,name,joinedAt}
-//                      (nur wenn noch nicht dabei, sonst unveraendert speichern = Re-Join);
+//                      (nur wenn noch nicht dabei; Re-Join speichert nichts, Rueckgabe = geladener Stand);
 //                      onJoin nur beim Neueintrag; Rueckgabe Stand | null
 //   kick(code, id)     mutate → players[] -= id; turnOrder[] -= id + currentTurnIdx klemmen
 //                      (turnOrder:false → turnOrder unberuehrt); danach onKick; Stand | null
@@ -137,7 +137,8 @@ module.exports = {
     assert.ok(gets(env)[0].url.includes('&playerId=' + encodeURIComponent(id)));
   },
 
-  'join: doppelter join derselben Id → kein zweiter Eintrag (Re-Join speichert unveraendert)': async () => {
+  // AP-7.2 (N11): bewusst angepasst – frueher speicherte der Re-Join den geladenen Stand erneut
+  'join: doppelter join derselben Id → kein zweiter Eintrag, Re-Join speichert nichts': async () => {
     const { env, roster } = setup();
     const srv = fakeServer(GAME()); srv.attach(env);
     const a = await roster.join('AB12', 'Bert');
@@ -146,7 +147,9 @@ module.exports = {
     const id = env.localStorage.getItem(KEY);
     assert.strictEqual(srv.state.players.filter(p => p.id === id).length, 1, 'genau ein Eintrag');
     assert.strictEqual(srv.state.players.length, 2);
-    assert.strictEqual(posts(env).length, 2, 'Re-Join speichert (wie heute: mutate ohne Abbruch)');
+    assert.strictEqual(posts(env).length, 1, 'Re-Join speichert nichts (N11)');
+    assert.strictEqual(b._rev, 2, 'Rueckgabe = geladener Stand');
+    assert.strictEqual(roster.me(), id);
   },
 
   'join: Id schon im Stand (anderes Geraet/Neuladen) → kein zweiter Eintrag, Name bleibt': async () => {
@@ -489,5 +492,41 @@ module.exports = {
     assert.strictEqual(res, null);
     assert.strictEqual(roster.me(), null);
     assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 1 }), false, 'ohne me() kein Kick');
+  },
+  // ── AP-7.2 (N11): Re-Join ohne Speichern ──
+  'N11: Re-Join schreibt den gefilterten Stand nicht zurueck (Geheimwort bleibt auf dem Server)': async () => {
+    const { env, roster } = setup();
+    env.localStorage.setItem(KEY, 'p-a');
+    const srv = fakeServer(GAME({ phase: 'playing', currentRound: { guesserId: 'p-a', secretWord: 'Anker' }, _rev: 4 })); srv.attach(env);
+    env.fetch.on('GET', '?f=jo-game&code=AB12', () => {
+      const s = JSON.parse(JSON.stringify(srv.state)); delete s.currentRound.secretWord; return { status: 200, body: s };
+    });
+    const res = await roster.join('AB12', 'Anna');
+    assert.ok(res && res.meta);
+    assert.strictEqual(posts(env).length, 0);
+    assert.strictEqual(srv.state.currentRound.secretWord, 'Anker');
+  },
+
+  'N11: Kick-Erkennung nach Re-Join: aeltere _rev kein Kick, gleiche/neuere schon': async () => {
+    const { env, roster } = setup();
+    env.localStorage.setItem(KEY, 'p-a');
+    fakeServer(GAME({ _rev: 4 })).attach(env);
+    await roster.join('AB12', 'Anna');
+    assert.strictEqual(roster.me(), 'p-a');
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 3 }), false);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 5 }), true);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [] }), true);
+  },
+
+  'N11: 409 und im neuen Stand schon eingetragen → kein zweiter POST, Stand und Grenze aus der 409-Antwort': async () => {
+    const { env, roster } = setup();
+    env.localStorage.setItem(KEY, 'p-neu');
+    fakeServer(GAME()).attach(env);
+    env.fetch.on('POST', '?f=jo-game&code=AB12', { status: 409, body: GAME({ players: [{ id: 'p-neu', name: 'N' }], _rev: 7 }) });
+    const res = await roster.join('AB12', 'N');
+    assert.strictEqual(res._rev, 7);
+    assert.strictEqual(posts(env).length, 1);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 6 }), false);
+    assert.strictEqual(roster.isKicked({ meta: {}, players: [], _rev: 8 }), true);
   },
 };

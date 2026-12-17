@@ -473,4 +473,21 @@ module.exports = {
     await sel.resetToSelector();
     assert.strictEqual(env.history.last, 'index.html');
   },
+  'show: nur Codes nach [A-Z0-9]{4,6} erscheinen als Karte (N3)': async () => {
+    const t = { title: 'T', status: 'setup', updatedAt: iso(HOUR) };
+    const bad = ["X');alert(1)//", 'ab12', 'ABC', 'ABCDEFG', 'MYTEAM_AB12', 'AB12\n', ''];
+    const reg = { AB12: t, ABCDEF: t };
+    bad.forEach(c => { reg[c] = t; });
+    const { env, sel } = setup(reg);
+    await sel.show();
+    const codes = [...list(env).matchAll(/_gsEnter\('([^]*?)'\)"/g)].map(m => m[1]).sort();
+    assert.deepStrictEqual(codes, ['AB12', 'ABCDEF']);
+    assert.ok(!list(env).includes('alert(1)'));
+  },
+
+  'show: nur ungueltige Codes → "Noch keine Spiele vorhanden." (N3)': async () => {
+    const { env, sel } = setup({ "X');alert(1)//": { title: 'T', status: 'setup' } });
+    await sel.show();
+    assert.ok(list(env).includes('Noch keine Spiele vorhanden.'));
+  },
 };
