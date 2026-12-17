@@ -356,7 +356,7 @@ function correctSet(q) {
 // ── State ───────────────────────────────────────────────────────
 let viewData    = null;
 let sqTimerInt  = null;
-let lastLiveQId = null;
+let lastLiveQ   = null;   // gezeigte Frage (questionKey)
 let myTeamId    = null;   // null | 'spectator' | numeric team.id
 let hasRaisedHand = false;
 let questionsCache = { categories: [] };
@@ -785,14 +785,18 @@ function renderTeams(gs) {
 }
 
 // ── Live Question ────────────────────────────────────────────────
+// Schlüssel einer offenen Frage: dieselbe id kann später erneut geöffnet werden (neues
+// openedAt). Altstände ohne openedAt vergleichen nur die id.
+function questionKey(lq) { return lq && lq.id ? lq.id + '|' + (lq.openedAt || '') : null; }
+
 function updateLiveQuestion(gs) {
   const lq = gs.liveQuestion;
   if (!lq || !lq.id) { hideSQ(); return; }
   const q = GameModel.findQuestion(gs, lq.id);
   if (!q) { hideSQ(); return; }
 
-  if (lastLiveQId !== lq.id) {
-    lastLiveQId = lq.id; hasRaisedHand = false; buildSQ(q, gs, lq);
+  if (lastLiveQ !== questionKey(lq)) {
+    lastLiveQ = questionKey(lq); hasRaisedHand = false; buildSQ(q, gs, lq);
   }
   // Gelb-Markierung für synchronisierte MC-Auswahl
   const syncedArr = Array.isArray(lq.selectedMcIndices) && lq.selectedMcIndices.length > 0
@@ -897,6 +901,8 @@ function updateActionButtons(gs, q, lq) {
 
   const showWeissNicht = isMyTurn && q.type !== 'mc' && settings.stealMode && !lq.stealPhase;
   document.getElementById('btn-sq-weiss-nicht').style.display = showWeissNicht ? '' : 'none';
+  // Meldung aus dem Stand ablesen: nach F5 und nach verspäteten SSE-Ständen ist der Knopf neu aufgebaut
+  if (lq.teamPassedQuestion) setPassedButton(true);
 
   if (lq.stealPhase) {
     if (lq.stealPickedTeam === myTeamId) {
@@ -951,7 +957,7 @@ function showSQAnswer(q, lq) {
 }
 
 function hideSQ() {
-  lastLiveQId = null; hasRaisedHand = false; clearInterval(sqTimerInt);
+  lastLiveQ = null; hasRaisedHand = false; clearInterval(sqTimerInt);
   document.getElementById('student-question').classList.remove('open');
 }
 
@@ -993,7 +999,7 @@ async function selectMcOption(idxOrArr, q, lq) {
     // Das Gerät trägt nur die Antwort ein, Punkte und Teamwechsel macht die Lehrkraft-Seite.
     const result = await StorageManager.mutate((gs) => {
       const cur = gs.liveQuestion;
-      if (!cur || cur.id !== lq.id || cur.resolved || cur.autoResolved) return false;
+      if (!cur || questionKey(cur) !== questionKey(lq) || cur.resolved || cur.autoResolved) return false;
       const activeId = cur.teamId ?? GameModel.getCurrentTeam(gs)?.id;
       if (activeId !== myTeamId) return false;
       cur.selectedMcIndex   = selectedArr[0] ?? null;
@@ -1013,31 +1019,52 @@ async function selectMcOption(idxOrArr, q, lq) {
   } catch {}
 }
 
-async function pressWeissNicht() {
+function setPassedButton(passed) {
   const btn = document.getElementById('btn-sq-weiss-nicht');
-  btn.disabled = true; btn.textContent = '⏳ Warte auf Spielleiter…';
+  btn.disabled = passed;
+  btn.textContent = passed ? '⏳ Warte auf Spielleiter…' : '❓ Weiß nicht';
+}
+
+// Änderung an der offenen Frage speichern (CAS), aber nur, solange es noch die beim Drücken
+// gezeigte ist. Hat die Lehrkraft sie inzwischen geschlossen oder eine andere geöffnet, wird
+// nichts geschrieben und der neue Stand gezeigt. → true | false
+async function mutateShownQuestion(change) {
+  const shown = lastLiveQ;
+  if (!shown) return false;
+  let newer = null;
+  const result = await StorageManager.mutate((gs) => {
+    newer = null;
+    if (questionKey(gs.liveQuestion) !== shown) { newer = gs; return false; }
+    return change(gs);
+  });
+  if (newer) onGameStateUpdate(newer);
+  return !!result && lastLiveQ === shown;
+}
+
+async function pressWeissNicht() {
+  setPassedButton(true);
+  let ok = false;
   try {
-    const result = await StorageManager.mutate((gs) => {
-      if (!gs.liveQuestion) return false;
+    ok = await mutateShownQuestion((gs) => {
       // Nur das aktive Team darf passen — sonst könnte ein Gerät mit
       // veralteter UI ein fremdes Team zum Passen zwingen (Punktabzug!)
       const activeId = gs.liveQuestion.teamId ?? GameModel.getCurrentTeam(gs)?.id;
       if (activeId !== myTeamId) return false;
       gs.liveQuestion.teamPassedQuestion = true;
     });
-    if (!result) { btn.disabled = false; btn.textContent = '❓ Weiß nicht'; }
-  } catch { btn.disabled = false; btn.textContent = '❓ Weiß nicht'; }
+  } catch {}
+  if (!ok) setPassedButton(false);
 }
 
 async function pressIchWeissEs() {
   if (hasRaisedHand) return;
   const btn = document.getElementById('btn-sq-ich-weiss-es');
   btn.disabled = true;
+  let ok = false;
   try {
     // CAS statt Load-Modify-Save: Melden sich zwei Teams fast gleichzeitig,
     // löst der Server-409 einen Merge-Retry aus — keine Meldung geht verloren
-    const result = await StorageManager.mutate((gs) => {
-      if (!gs.liveQuestion) return false;
+    ok = await mutateShownQuestion((gs) => {
       const myTeam = gs.teams?.find(t => t.id === myTeamId);
       if (!myTeam) return false;
       const candidates = gs.liveQuestion.stealCandidates || [];
@@ -1046,9 +1073,9 @@ async function pressIchWeissEs() {
         gs.liveQuestion.stealCandidates = candidates;
       }
     });
-    if (result) { hasRaisedHand = true; btn.textContent = '✋ Gemeldet!'; }
-    else { btn.disabled = false; }
-  } catch { btn.disabled = false; }
+  } catch {}
+  if (ok) { hasRaisedHand = true; btn.textContent = '✋ Gemeldet!'; }
+  else btn.disabled = false;
 }
 
 async function selectCell(slotIdx, diff) {
