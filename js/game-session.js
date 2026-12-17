@@ -114,6 +114,10 @@ function gsCreateStorage(cfg) {
   const isFile = () => typeof location !== 'undefined' && location.protocol === 'file:';
   const inState = d => sanitize(deserialize(d));
   const lsWrite = (c, gs) => { try { localStorage.setItem(lsKey(c), JSON.stringify(serialize(gs))); } catch (e) {} };
+  // takenTeams aus dem gespeicherten Stand (Array) oder null
+  const storedTaken = c => {
+    try { const t = JSON.parse(localStorage.getItem(lsKey(c))).takenTeams; return Array.isArray(t) ? t : null; } catch (e) { return null; }
+  };
   const lsMirror = (c, d) => { try { localStorage.setItem(lsKey(c), JSON.stringify(d)); } catch (e) {} };  // roh (cacheLoads)
   const postJson = (u, payload) => fetch(u, {
     method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' }
@@ -171,16 +175,32 @@ function gsCreateStorage(cfg) {
     },
 
     // Voll in localStorage; Server ohne takenTeams (Server merged das Feld),
-    // außer withTakenTeams (Spielstart/Reset) oder stripTakenTeams:false
+    // außer withTakenTeams (Spielstart/Reset) oder stripTakenTeams:false.
+    // Ohne Server gilt dieselbe Regel lokal: takenTeams kommt aus dem gespeicherten
+    // Stand, damit ein Beitritt aus einem anderen Fenster nicht verloren geht.
     async save(gs, opts) {
       opts = opts || {};
       const c = opts.code ? norm(opts.code) : code;   // vor dem ersten await binden
       if (!c) return null;
       const full = serialize(gs);
-      try { localStorage.setItem(lsKey(c), JSON.stringify(full)); } catch (e) {}
-      if (!(await api.checkServer())) return null;
+      const strip = stripTaken && !opts.withTakenTeams && !!full;
+      const before = strip ? storedTaken(c) : null;
+      const write = taken => {
+        const raw = JSON.stringify(taken ? Object.assign({}, full, { takenTeams: taken }) : full);
+        try { localStorage.setItem(lsKey(c), raw); } catch (e) {}
+        return raw;
+      };
+      const raw = write(isFile() ? before : null);
+      if (!(await api.checkServer())) {
+        // Hat während der Prüfung ein anderes Fenster geschrieben, gilt dessen Belegung
+        if (strip && !isFile()) {
+          const taken = (localStorage.getItem(lsKey(c)) !== raw && storedTaken(c)) || before;
+          if (taken) write(taken);
+        }
+        return null;
+      }
       let payload = full;
-      if (stripTaken && !opts.withTakenTeams && full && 'takenTeams' in full) {
+      if (strip && 'takenTeams' in full) {
         payload = Object.assign({}, full);
         delete payload.takenTeams;
       }
