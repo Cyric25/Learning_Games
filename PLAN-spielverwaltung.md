@@ -2458,7 +2458,7 @@ alle Kopien ändern. Reguläre `null`-Werte und Texte bleiben unverändert.
 
 ### AP-7.6: Werkzeug und Vorlagen
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-7.1; für Teil N19 Entscheidung E7 (siehe Übergabenotiz AP-7.1)
@@ -2492,7 +2492,7 @@ Sammelliste N19, N20. Kein Spielcode.
 **Abhängigkeiten:** AP-7.5 (gleiche Dateien)
 
 **Ziel & Kontext:**
-Sammelliste N24–N29, vor dem Review, damit es auch diese Änderungen prüft.
+Sammelliste N24–N30, vor dem Review, damit es auch diese Änderungen prüft.
 `api.php` bleibt unverändert (Freigabe galt nur N1).
 
 **Aufgaben:**
@@ -2502,9 +2502,10 @@ Sammelliste N24–N29, vor dem Review, damit es auch diese Änderungen prüft.
 4. **N25** Insider und Hochstapler `submitVote`: im `mutate` abbrechen, wenn die eigene Id nicht in `players` steht; Just One `submitClue` ebenso prüfen.
 5. **N26** Kern `seat.claim`: ablehnen, wenn der Stand einen anderen `resetCount` hat als der zuletzt gesehene oder das Spiel nach dem Guard nicht gestartet ist. Nur mit Guard; danach `game-session.js?v=8` auf allen 25 Seiten.
 6. **N29** Leiterspiel und QuizPfad `kickTeam`: liefert `release` `null`, Stand neu laden und die Belegung nicht lokal entfernen. Übrige Team-Spiele auf dasselbe Muster prüfen.
+7. **N30** QuizPfad `view.html`: Nach F5 bei bereits offener Frage das Fragen-Overlay sofort zeigen, nicht erst beim nächsten Stand. Leiterspiel, Labyrinth und Schiffeversenken auf dasselbe prüfen.
 
 **Betroffene Dateien:**
-- `js/game-session.js`, `Leiterspiel-quiz/js/leiterspiel.js`, `quizpfad/js/quizpfad.js`, `risiko-quiz/view.html`, `insider/js/play.js`, `hochstapler/js/play.js`, ggf. `just-one/js/play.js`, alle Einbindungsseiten (nur `?v=`), `tests/`
+- `js/game-session.js`, `Leiterspiel-quiz/js/leiterspiel.js`, `quizpfad/js/quizpfad.js`, `quizpfad/view.html`, `risiko-quiz/view.html`, `insider/js/play.js`, `hochstapler/js/play.js`, ggf. `just-one/js/play.js`, alle Einbindungsseiten (nur `?v=`), `tests/`
 
 **Akzeptanzkriterien:**
 - [ ] Je Aufgabe ein Nachweis, der ohne die Änderung fehlschlägt.
@@ -2619,8 +2620,8 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☑ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko), N23 behoben; 222 Tests; neu N24 |
 | AP-7.4 | Übrige Spiele Altfehler | opus | ☑ | AP-7.2 | N1 (`api.php`), N8, N10, N15 behoben; 265 Tests; neu N25–N29 |
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☑ | AP-7.2, AP-7.4 | N4 (übrige Spiele), N23 (Labyrinth, Schiffeversenken) behoben; 308 Tests |
-| AP-7.6 | Werkzeug und Vorlagen | sonnet | ☐ | AP-7.1 | N19 (wartet auf E7), N20 |
-| AP-7.7 | Nebenfunde N24–N29 | opus | ☐ | AP-7.5 | `?v=8` |
+| AP-7.6 | Werkzeug und Vorlagen | sonnet | ◐ | AP-7.1 | N19 (E7 = ja, Vorentscheidung), N20 |
+| AP-7.7 | Nebenfunde N24–N30 | opus | ☐ | AP-7.5 | `?v=8` |
 | AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.7 |  |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
@@ -2726,3 +2727,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N27 | Zweites Leiterspiel ohne Neuladen der Seite: Der Würfelknopf der Startreihe behält die Funktion „Spiel starten“. Der erste Klick startet ohne Würfeln mit leerem `turnOrder`, niemand ist am Zug | `Leiterspiel-quiz/js/leiterspiel.js` `initDiceOrder` (`btn-dice-order.onclick`) | AP-7.4 (im Browser reproduziert) | offen, **spürbar**. Abhilfe: in `initDiceOrder` `onclick` auf `rollForOrder` zurücksetzen; Umgehung: Seite neu laden → AP-7.7 |
 | N28 | Fragen-Timer und Modal laufen nach „Beenden“ weiter (wie N16 im Risiko-Quiz) | `Leiterspiel-quiz/js/leiterspiel.js` `confirmQuit` | AP-7.4 (nur aus dem Code) | offen, gering → AP-7.7 |
 | N29 | Ein Speichern kann mit HTTP 500 scheitern, vermutlich weil `rename()` unter Windows fehlschlägt, solange eine SSE-Verbindung die Datei liest. Der Kick in Leiterspiel und QuizPfad zeigt das Team dann trotzdem als frei, obwohl der Server es weiter belegt führt | `api.php` 45 (`atomicWrite`), `kickTeam` in `leiterspiel.js` und `quizpfad.js` | AP-7.4 (einmal im Browser gesehen, am Testserver zweimal im Log; 15 Wiederholungen ohne Fehler; Ursache nicht belegt) | offen, gering. Auf Linux-Hosting ist `rename()` davon nicht betroffen. Abhilfe Client: bei `null` Stand neu laden statt lokal entfernen → AP-7.7 |
+| N30 | Lädt ein Schülergerät die Seite neu, während seine Frage offen ist, erscheint das Fragenfenster erst beim nächsten Stand | `quizpfad/view.html` | AP-7.5 (im Browser gesehen, schon vorher so) | offen → AP-7.7 |
