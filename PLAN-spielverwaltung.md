@@ -2351,7 +2351,7 @@ Sammelliste N5, N6, N7, N14, N16 und der Risiko-Teil von N4. Disjunkt zu AP-7.4/
 
 ### AP-7.4: Übrige Spiele: Altfehler
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.2
@@ -2403,6 +2403,8 @@ alle Kopien ändern. Reguläre `null`-Werte und Texte bleiben unverändert.
 3. **Labyrinth** `board.html` 412 (`_bEsc(t.name)`), 413; `js/labyrinth.js` 958, 1022, 1028; `js/play.js` 555, 983–984: `score`, `symbolsFound`, `config.symbolsPerTeam`, `movesLeft`.
 4. **Schiffeversenken** `index.html` 555, 665, 689; `board.html` 560: `team.id`, `ship.size`; `liveQuestion.coordinate` nur im gültigen Koordinatenformat.
 5. **Just One, Insider, Hochstapler** `js/shared.js`: `correctCount`, `roundsPlayed`, `settings.targetRounds`/`hintRounds`, `results.*`, Rundennummer, `hintRound`, `timerSec`.
+
+6. **N23 in den übrigen Spielen:** Leere Objekte kommen vom Server als `[]` zurück (PHP). Für jedes der sieben Spiele prüfen, welche Objekt-Felder im Spielstand leer gespeichert werden können und danach Einträge verlieren; betroffene im `sanitize`-Hook zurück zum Objekt machen (Muster `_sanitizeState` in `risiko-quiz/js/shared.js`).
 
 **Betroffene Dateien:**
 - die genannten Dateien, Seiten der sieben Spiele (nur `?v=`), `tests/` (neuer Test für die ladbaren `sanitize`-Hooks)
@@ -2545,7 +2547,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.1 | Sammelliste bestätigen | opus | ☑ | AP-6.doc | Abschnitt 11; kein Eintrag widerlegt, N21 neu |
 | AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ☑ | AP-7.1 | N2, N3, N11, N17, N18, N21 behoben; `?v=7`; 199 Tests; neu N22 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☑ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko), N23 behoben; 222 Tests; neu N24 |
-| AP-7.4 | Übrige Spiele Altfehler | opus | ☐ | AP-7.2 | N1 (`api.php`), N8, N10, N15 |
+| AP-7.4 | Übrige Spiele Altfehler | opus | ◐ | AP-7.2 | N1 (`api.php`), N8, N10, N15 |
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☐ | AP-7.1 | N19 (wartet auf E7), N20 |
 | AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.6 |  |
@@ -2645,4 +2647,4 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N21 | `mutate` liest die Viewer-Id bei jeder Anfrage neu. Wird sie während eines laufenden Schreibvorgangs gelöscht (Kick, `forget`), geht ein gefilterter Stand ohne `playerId` an den Server | `js/game-session.js` `mutate` (194 ff., `vp()`) | AP-7.1 | **behoben in AP-7.2.** Zuvor: bestätigt (reproduziert) → AP-7.2. Abhilfe: Viewer-Id zu Beginn von `mutate` festhalten und für Laden und alle POSTs desselben Aufrufs verwenden |
 | N22 | Die Registry führt Risiko-Spiele immer als „⚙ Setup“, auch laufende: `updateRegistryEntry` liest nur `phase`, Risiko-Quiz speichert `status` | `api.php` 265, Spielliste in `risiko-quiz/admin.html` | AP-7.2 (im Browser gesehen, schon vorher so) | **behoben in AP-7.3** (mit N5). Doppelt zu N5 → AP-7.3: `_rqCore.serialize` schreibt `phase`, `api.php` bleibt unverändert |
 | N23 | Leere Objekte in `session` kommen vom Server als `[]` zurück (PHP). Lädt die Lehrkraft ein gestartetes Spiel neu, bevor eine Frage gespielt ist, hängen gespielte Fragen und Felder danach als Eigenschaften an einem Array und gehen beim Speichern verloren: Schülergeräte und ein späteres Fortsetzen zeigen sie als ungespielt | `api.php` (assoc-Dekodierung), `risiko-quiz/js/shared.js` `_sanitizeState` | AP-7.3 (Test rot; `[]` auf dem Testserver gesehen) | **behoben in AP-7.3** für Risiko (`_sanitizeState` macht wieder Objekte daraus). Ob andere Spiele leere Objekte so verlieren, ist nicht geprüft |
-| N24 | „Ich weiß es!“ und „Weiß nicht“ prüfen nicht, ob noch dieselbe Frage offen ist. Drückt ein Gerät mit veralteter Anzeige genau beim Fragenwechsel, gilt die Meldung für die neue Frage | `risiko-quiz/view.html` `pressIchWeissEs`, `pressWeissNicht` | AP-7.3 (nur aus dem Code) | offen, gering. Abhilfe: Fragen-`id` beim Drücken merken und im `mutate` vergleichen |
+| N24 | „Ich weiß es!“ und „Weiß nicht“ prüfen nicht, ob noch dieselbe Frage offen ist. Drückt ein Gerät mit veralteter Anzeige genau beim Fragenwechsel, gilt die Meldung für die neue Frage | `risiko-quiz/view.html` `pressIchWeissEs`, `pressWeissNicht` | AP-7.3 (nur aus dem Code) | offen, gering. Abhilfe: Fragen-`id` beim Drücken merken und im `mutate` vergleichen **Zuordnung (Orchestrator):** Korrekturrunde nach AP-7.rev |
