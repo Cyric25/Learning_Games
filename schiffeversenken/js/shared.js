@@ -5,11 +5,28 @@
 function _bsSafeColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '#888'; }
 function _bsSafeEmoji(e) { e = (e == null ? '' : String(e)); return (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
 function _bsSanitizeTeams(st) {
-  if (st && Array.isArray(st.teams)) st.teams.forEach(t => {
+  // Zahlen/Koordinate aus Remote-State klemmen (landen per innerHTML/onclick in der Anzeige); null/fehlend bleibt.
+  // PHP macht aus einem leeren {} ein []: grid (Setup), questionPlayCounts und subByTop (vor der ersten Frage)
+  // kommen so zurück, Einträge darauf gingen beim Speichern verloren → wieder Objekte.
+  const num = (o, f, fb) => { if (o && o[f] !== undefined) o[f] = gsSafeNum(o[f], fb); };
+  const obj = (o, f) => { if (o && Array.isArray(o[f]) && o[f].length === 0) o[f] = {}; };
+  if (st && Array.isArray(st.teams)) st.teams.forEach((t, i) => {
     if (!t) return;
     if ('color' in t) t.color = _bsSafeColor(t.color);
     if ('emoji' in t) t.emoji = _bsSafeEmoji(t.emoji);
+    num(t, 'id', i);
+    if (Array.isArray(t.ships)) t.ships.forEach(sh => { if (sh) num(sh, 'size', Array.isArray(sh.coords) ? sh.coords.length : 0); });
   });
+  if (st) {
+    obj(st, 'grid'); obj(st, 'questionPlayCounts');
+    if (st.questionCycleState && typeof st.questionCycleState === 'object') obj(st.questionCycleState, 'subByTop');
+    num(st, 'winner'); num(st, 'currentTurnIndex');
+    const lq = st.liveQuestion;
+    if (lq && typeof lq === 'object') {
+      num(lq, 'teamIdx');
+      if (lq.coordinate !== undefined && lq.coordinate !== null && !(typeof lq.coordinate === 'string' && /^[A-J](10|[1-9])$/.test(lq.coordinate))) lq.coordinate = '';
+    }
+  }
   return st;
 }
 
