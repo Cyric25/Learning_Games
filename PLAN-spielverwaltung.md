@@ -2602,7 +2602,7 @@ M1 und G1 aus AP-7.rev, nur Risiko-Quiz. Kern (`?v=8`) und `api.php` bleiben unv
 
 ### AP-7.doc: Dokumentation Phase 7
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** S
 **Modell:** sonnet
 **Abhängigkeiten:** AP-7.rev
@@ -2681,7 +2681,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.7 | Nebenfunde N24–N30 | opus | ☑ | AP-7.5 | N24–N30 behoben; `?v=8`; 392 Tests |
 | AP-7.rev | Review Phase 7 | opus | ☑ | AP-7.1–7.7 | 0 kritisch, Merge möglich; M1, G1 → AP-7.fix1; G2 akzeptiert |
 | AP-7.fix1 | Korrekturen aus dem Review | opus | ☑ | AP-7.rev | Commit dbb4438 (rot: bae8aff); M1, G1; `shared.js?v=5`, `game.js?v=6`; 396 Tests |
-| AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.fix1 |  |
+| AP-7.doc | Doku Phase 7 | sonnet | ◐ | AP-7.fix1 |  |
 
 ## 9. Testprotokoll
 
