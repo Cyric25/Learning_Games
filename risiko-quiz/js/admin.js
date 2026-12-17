@@ -36,7 +36,7 @@ async function init() {
 const selector = gsCreateSelector({
   storage: _rqCore,
   defaultTitle: 'Unbenannt',
-  statusLabels: { running: '🟢 Läuft', finished: '🏁 Beendet', paused: '⏸ Pausiert' },
+  statusLabels: { running: '🟢 Läuft', finished: '🏁 Beendet' },
   pageUrl: code => 'admin.html' + (code ? '?code=' + code : ''),
   showScreen: () => {
     document.getElementById('game-selector').style.display = '';
@@ -318,7 +318,7 @@ function renderCategories() {
       <div class="cat-header">
         <div style="display:flex;align-items:center;gap:0.5rem;">
           <button class="btn btn-secondary btn-sm cat-collapse-btn" data-collapse-id="${cat.id}" data-collapse-type="cat"
-            onclick="collapsedCats.set('${cat.id}', !collapsedCats.get('${cat.id}')); renderCategories();"
+            onclick="collapsedCats.set('${cat.id}', !isCollapsed('${cat.id}', collapsedCats)); renderCategories();"
             title="${catCollapsed ? 'Aufklappen' : 'Einklappen'}">${catCollapsed ? '▶' : '▼'}</button>
           <input class="cat-name-edit" type="text" value="${escHtml(cat.name)}"
             onchange="updateCatName('${cat.id}', this.value)">
@@ -365,7 +365,7 @@ function renderSubBlock(sub, cat, container) {
     <div class="cat-header" style="background:rgba(255,255,255,0.05);">
       <div style="display:flex;align-items:center;gap:0.5rem;">
         <button class="btn btn-secondary btn-sm cat-collapse-btn"
-          onclick="collapsedSubs.set('${sub.id}', !collapsedSubs.get('${sub.id}')); renderCategories();"
+          onclick="collapsedSubs.set('${sub.id}', !isCollapsed('${sub.id}', collapsedSubs)); renderCategories();"
           title="${subCollapsed ? 'Aufklappen' : 'Einklappen'}">${subCollapsed ? '▶' : '▼'}</button>
         <input class="cat-name-edit" type="text" value="${escHtml(sub.name)}"
           style="font-size:1rem;font-weight:600;"
@@ -417,7 +417,7 @@ function renderSubSubBlock(subsub, sub, cat, container) {
     <div class="cat-header" style="background:rgba(255,255,255,0.03);">
       <div style="display:flex;align-items:center;gap:0.5rem;">
         <button class="btn btn-secondary btn-sm cat-collapse-btn"
-          onclick="collapsedSubsubs.set('${subsub.id}', !collapsedSubsubs.get('${subsub.id}')); renderCategories();"
+          onclick="collapsedSubsubs.set('${subsub.id}', !isCollapsed('${subsub.id}', collapsedSubsubs)); renderCategories();"
           title="${subsubCollapsed ? 'Aufklappen' : 'Einklappen'}">${subsubCollapsed ? '▶' : '▼'}</button>
         <input class="cat-name-edit" type="text" value="${escHtml(subsub.name)}"
           style="font-size:0.95rem;font-weight:600;"
