@@ -2410,7 +2410,7 @@ Sammelliste N1, N8, N10, N15. `api.php` ist nur für N1 freigegeben
 
 ### AP-7.5: Zahlenfelder in der Anzeige klemmen
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** sonnet
 **Abhängigkeiten:** AP-7.2, AP-7.4 (gleiche Dateien)
@@ -2472,12 +2472,46 @@ Sammelliste N19, N20. Kein Spielcode.
 
 ---
 
+### AP-7.7: Nebenfunde aus AP-7.3 und AP-7.4
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** opus
+**Abhängigkeiten:** AP-7.5 (gleiche Dateien)
+
+**Ziel & Kontext:**
+Sammelliste N24–N29, vor dem Review, damit es auch diese Änderungen prüft.
+`api.php` bleibt unverändert (Freigabe galt nur N1).
+
+**Aufgaben:**
+1. **N27** (spürbar) Leiterspiel `initDiceOrder`: Würfelknopf auf `rollForOrder` und Ausgangstext zurücksetzen.
+2. **N28** Leiterspiel `confirmQuit`: Timer und Fragenmodal still beenden, ohne zu werten (Muster `discardQuestion` in `risiko-quiz/js/game.js`).
+3. **N24** Risiko-Quiz `pressIchWeissEs`/`pressWeissNicht`: Frage (`id` und `openedAt`) beim Drücken merken und im `mutate` vergleichen. Dazu klären, warum „Weiß nicht“ nach dem Drücken wieder den Ausgangstext zeigte (Beobachtung AP-7.3).
+4. **N25** Insider und Hochstapler `submitVote`: im `mutate` abbrechen, wenn die eigene Id nicht in `players` steht; Just One `submitClue` ebenso prüfen.
+5. **N26** Kern `seat.claim`: ablehnen, wenn der Stand einen anderen `resetCount` hat als der zuletzt gesehene oder das Spiel nach dem Guard nicht gestartet ist. Nur mit Guard; danach `game-session.js?v=8` auf allen 25 Seiten.
+6. **N29** Leiterspiel und QuizPfad `kickTeam`: liefert `release` `null`, Stand neu laden und die Belegung nicht lokal entfernen. Übrige Team-Spiele auf dasselbe Muster prüfen.
+
+**Betroffene Dateien:**
+- `js/game-session.js`, `Leiterspiel-quiz/js/leiterspiel.js`, `quizpfad/js/quizpfad.js`, `risiko-quiz/view.html`, `insider/js/play.js`, `hochstapler/js/play.js`, ggf. `just-one/js/play.js`, alle Einbindungsseiten (nur `?v=`), `tests/`
+
+**Akzeptanzkriterien:**
+- [ ] Je Aufgabe ein Nachweis, der ohne die Änderung fehlschlägt.
+- [ ] Zweites Leiterspiel ohne Neuladen: Reihenfolge wird ausgewürfelt, danach ist ein Team am Zug.
+- [ ] Beitritt, Auto-Reconnect und „Nochmal spielen“ funktionieren in allen fünf Team-Spielen weiter.
+
+**Tests:**
+- `node tests/run-tests.js`; Browser: Leiterspiel zweimal hintereinander, Risiko-Quiz mit Klau-Phase, eine Abstimmung, T1, T4, T5 je Team-Spiel.
+
+**Übergabenotiz:**
+
+---
+
 ### AP-7.rev: Unabhängiges Review Phase 7
 
 **Status:** ☐ offen
 **Umfang:** M
 **Modell:** opus
-**Abhängigkeiten:** AP-7.1 … AP-7.6
+**Abhängigkeiten:** AP-7.1 … AP-7.7
 
 **Ziel & Kontext:**
 Wie AP-2.rev für Diff `main..sv-phase-7`. Schwerpunkt: Einträge wirklich
@@ -2572,9 +2606,10 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ☑ | AP-7.1 | N2, N3, N11, N17, N18, N21 behoben; `?v=7`; 199 Tests; neu N22 |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☑ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko), N23 behoben; 222 Tests; neu N24 |
 | AP-7.4 | Übrige Spiele Altfehler | opus | ☑ | AP-7.2 | N1 (`api.php`), N8, N10, N15 behoben; 265 Tests; neu N25–N29 |
-| AP-7.5 | Zahlenfelder klemmen | sonnet | ☐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
+| AP-7.5 | Zahlenfelder klemmen | sonnet | ◐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☐ | AP-7.1 | N19 (wartet auf E7), N20 |
-| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.6 |  |
+| AP-7.7 | Nebenfunde N24–N29 | opus | ☐ | AP-7.5 | `?v=8` |
+| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.7 |  |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
 ## 9. Testprotokoll
@@ -2672,9 +2707,9 @@ offen · Entscheidung · behoben (Commit) · akzeptiert · widerlegt.
 | N21 | `mutate` liest die Viewer-Id bei jeder Anfrage neu. Wird sie während eines laufenden Schreibvorgangs gelöscht (Kick, `forget`), geht ein gefilterter Stand ohne `playerId` an den Server | `js/game-session.js` `mutate` (194 ff., `vp()`) | AP-7.1 | **behoben in AP-7.2.** Zuvor: bestätigt (reproduziert) → AP-7.2. Abhilfe: Viewer-Id zu Beginn von `mutate` festhalten und für Laden und alle POSTs desselben Aufrufs verwenden |
 | N22 | Die Registry führt Risiko-Spiele immer als „⚙ Setup“, auch laufende: `updateRegistryEntry` liest nur `phase`, Risiko-Quiz speichert `status` | `api.php` 265, Spielliste in `risiko-quiz/admin.html` | AP-7.2 (im Browser gesehen, schon vorher so) | **behoben in AP-7.3** (mit N5). Doppelt zu N5 → AP-7.3: `_rqCore.serialize` schreibt `phase`, `api.php` bleibt unverändert |
 | N23 | Leere Objekte in `session` kommen vom Server als `[]` zurück (PHP). Lädt die Lehrkraft ein gestartetes Spiel neu, bevor eine Frage gespielt ist, hängen gespielte Fragen und Felder danach als Eigenschaften an einem Array und gehen beim Speichern verloren: Schülergeräte und ein späteres Fortsetzen zeigen sie als ungespielt | `api.php` (assoc-Dekodierung), `risiko-quiz/js/shared.js` `_sanitizeState` | AP-7.3 (Test rot; `[]` auf dem Testserver gesehen) | **behoben in AP-7.3** für Risiko (`_sanitizeState` macht wieder Objekte daraus). Ob andere Spiele leere Objekte so verlieren, ist nicht geprüft |
-| N24 | „Ich weiß es!“ und „Weiß nicht“ prüfen nicht, ob noch dieselbe Frage offen ist. Drückt ein Gerät mit veralteter Anzeige genau beim Fragenwechsel, gilt die Meldung für die neue Frage | `risiko-quiz/view.html` `pressIchWeissEs`, `pressWeissNicht` | AP-7.3 (nur aus dem Code) | offen, gering. Abhilfe: Fragen-`id` beim Drücken merken und im `mutate` vergleichen **Zuordnung (Orchestrator):** Korrekturrunde nach AP-7.rev |
-| N25 | Ein gekicktes Gerät, das den Kick noch nicht gesehen hat (bis ~1 s, bei gepuffertem SSE ~30 s), kann noch abstimmen. Die Stimme zählt beim Auszählen mit | `hochstapler/js/play.js` `submitVote`, vermutlich ebenso `insider/js/play.js` | AP-7.4 (Hochstapler im Browser reproduziert, Insider nur aus dem Code) | offen. Abhilfe: im `mutate` abbrechen, wenn die eigene Id nicht in `players` steht |
-| N26 | Ein Gerät, das den Reset oder Neustart noch nicht gesehen hat, kann direkt danach noch ein Team belegen; der Guard meldet es ab, der Platz bleibt belegt | `js/game-session.js` `seat.claim`, alle Team-Spiele | AP-7.4 (nur aus dem Code) | offen, gering (Lehrkraft kann trennen). Abhilfe im Kern: `claim` vergleicht `resetCount` mit dem zuletzt gesehenen |
-| N27 | Zweites Leiterspiel ohne Neuladen der Seite: Der Würfelknopf der Startreihe behält die Funktion „Spiel starten“. Der erste Klick startet ohne Würfeln mit leerem `turnOrder`, niemand ist am Zug | `Leiterspiel-quiz/js/leiterspiel.js` `initDiceOrder` (`btn-dice-order.onclick`) | AP-7.4 (im Browser reproduziert) | offen, **spürbar**. Abhilfe: in `initDiceOrder` `onclick` auf `rollForOrder` zurücksetzen; Umgehung: Seite neu laden |
-| N28 | Fragen-Timer und Modal laufen nach „Beenden“ weiter (wie N16 im Risiko-Quiz) | `Leiterspiel-quiz/js/leiterspiel.js` `confirmQuit` | AP-7.4 (nur aus dem Code) | offen, gering |
-| N29 | Ein Speichern kann mit HTTP 500 scheitern, vermutlich weil `rename()` unter Windows fehlschlägt, solange eine SSE-Verbindung die Datei liest. Der Kick in Leiterspiel und QuizPfad zeigt das Team dann trotzdem als frei, obwohl der Server es weiter belegt führt | `api.php` 45 (`atomicWrite`), `kickTeam` in `leiterspiel.js` und `quizpfad.js` | AP-7.4 (einmal im Browser gesehen, am Testserver zweimal im Log; 15 Wiederholungen ohne Fehler; Ursache nicht belegt) | offen, gering. Auf Linux-Hosting ist `rename()` davon nicht betroffen. Abhilfe Client: bei `null` Stand neu laden statt lokal entfernen |
+| N24 | „Ich weiß es!“ und „Weiß nicht“ prüfen nicht, ob noch dieselbe Frage offen ist. Drückt ein Gerät mit veralteter Anzeige genau beim Fragenwechsel, gilt die Meldung für die neue Frage | `risiko-quiz/view.html` `pressIchWeissEs`, `pressWeissNicht` | AP-7.3 (nur aus dem Code) | offen, gering. Abhilfe: Fragen-`id` beim Drücken merken und im `mutate` vergleichen **Zuordnung (Orchestrator):** AP-7.7 |
+| N25 | Ein gekicktes Gerät, das den Kick noch nicht gesehen hat (bis ~1 s, bei gepuffertem SSE ~30 s), kann noch abstimmen. Die Stimme zählt beim Auszählen mit | `hochstapler/js/play.js` `submitVote`, vermutlich ebenso `insider/js/play.js` | AP-7.4 (Hochstapler im Browser reproduziert, Insider nur aus dem Code) | offen. Abhilfe: im `mutate` abbrechen, wenn die eigene Id nicht in `players` steht → AP-7.7 |
+| N26 | Ein Gerät, das den Reset oder Neustart noch nicht gesehen hat, kann direkt danach noch ein Team belegen; der Guard meldet es ab, der Platz bleibt belegt | `js/game-session.js` `seat.claim`, alle Team-Spiele | AP-7.4 (nur aus dem Code) | offen, gering (Lehrkraft kann trennen). Abhilfe im Kern: `claim` vergleicht `resetCount` mit dem zuletzt gesehenen → AP-7.7 |
+| N27 | Zweites Leiterspiel ohne Neuladen der Seite: Der Würfelknopf der Startreihe behält die Funktion „Spiel starten“. Der erste Klick startet ohne Würfeln mit leerem `turnOrder`, niemand ist am Zug | `Leiterspiel-quiz/js/leiterspiel.js` `initDiceOrder` (`btn-dice-order.onclick`) | AP-7.4 (im Browser reproduziert) | offen, **spürbar**. Abhilfe: in `initDiceOrder` `onclick` auf `rollForOrder` zurücksetzen; Umgehung: Seite neu laden → AP-7.7 |
+| N28 | Fragen-Timer und Modal laufen nach „Beenden“ weiter (wie N16 im Risiko-Quiz) | `Leiterspiel-quiz/js/leiterspiel.js` `confirmQuit` | AP-7.4 (nur aus dem Code) | offen, gering → AP-7.7 |
+| N29 | Ein Speichern kann mit HTTP 500 scheitern, vermutlich weil `rename()` unter Windows fehlschlägt, solange eine SSE-Verbindung die Datei liest. Der Kick in Leiterspiel und QuizPfad zeigt das Team dann trotzdem als frei, obwohl der Server es weiter belegt führt | `api.php` 45 (`atomicWrite`), `kickTeam` in `leiterspiel.js` und `quizpfad.js` | AP-7.4 (einmal im Browser gesehen, am Testserver zweimal im Log; 15 Wiederholungen ohne Fehler; Ursache nicht belegt) | offen, gering. Auf Linux-Hosting ist `rename()` davon nicht betroffen. Abhilfe Client: bei `null` Stand neu laden statt lokal entfernen → AP-7.7 |
