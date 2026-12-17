@@ -328,7 +328,7 @@
 
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
-<script src="../js/game-session.js?v=7"></script>
+<script src="../js/game-session.js?v=8"></script>
 <script src="js/shared.js?v=4"></script>
 <script>
 // ── Kompatibilität ──────────────────────────────────────────────
@@ -572,8 +572,10 @@ async function joinTeam(team, gs) {
     // Compare-and-Swap im Sitz: bei parallelem Beitritt gewinnt genau ein Gerät
     const code = StorageManager.getGameCode();
     const result = await seat.claim(code, team.id);
-    if (!result) {   // belegt (false) bzw. Fehler (null) → frisch laden, Liste neu zeichnen
+    if (!result) {   // belegt/zurückgesetzt (false) bzw. Fehler (null) → frisch laden
       const fresh = (await StorageManager.loadGameState()) || viewData || gs;
+      claiming = false;
+      if (result === false) { onGameStateUpdate(fresh); return; }   // Guard: Reset → abmelden, sonst Teamwahl
       if (fresh.meta) { viewData = fresh; viewData.categories = questionsCache?.categories || []; }
       showTeamSelect(fresh);
       if (result === null) setStatus('Verbindungsfehler – Team konnte nicht gewählt werden, bitte erneut versuchen');

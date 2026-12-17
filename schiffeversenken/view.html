@@ -425,7 +425,7 @@
 
 <button id="board-view-btn" onclick="window.location.href='board.html?code='+gameCode" title="Tafelansicht öffnen">📺 Tafelansicht</button>
 
-<script src="../js/game-session.js?v=7"></script>
+<script src="../js/game-session.js?v=8"></script>
 <script src="js/shared.js?v=3"></script>
 <script>
 const TEAM_COLORS = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
@@ -687,9 +687,10 @@ async function selectTeam(id, stateHint) {
   // Compare-and-Swap im Sitz: bei parallelem Beitritt eines anderen Teams retryt der
   // Server-Konflikt automatisch statt den anderen Eintrag zu überschreiben.
   const result = await seat.claim(gameCode, id);
-  if (!result) { // belegt (false) bzw. Netzwerkfehler / zu viele Konflikte (null) → Liste neu laden
+  if (!result) { // belegt/zurückgesetzt (false) bzw. Netzwerkfehler (null) → Stand neu laden
     const fresh = (await BsStorage.load(gameCode)) || stateHint;
-    if (fresh) { remoteState = fresh; showTeamSelect(fresh); }
+    if (fresh && result === false) onRemoteUpdate(fresh); // Guard: Reset → abmelden, sonst Teamwahl
+    else if (fresh) { remoteState = fresh; showTeamSelect(fresh); }
     return;
   }
   remoteState = result;
@@ -1148,10 +1149,11 @@ async function startSolo() {
 window.startSolo = startSolo;
 
 // ── MC-Timer ──────────────────────────────────────────────────────
-function startMCTimer(totalSec) {
+// elapsed: schon verstrichene Sekunden (Seite während der Frage neu geladen)
+function startMCTimer(totalSec, elapsed) {
   clearMCTimer();
   if (!totalSec) return;
-  let remaining = totalSec;
+  let remaining = Math.max(0, totalSec - (elapsed || 0));
   const timerEl  = document.getElementById('q-timer');
   const fillEl   = document.getElementById('q-timer-fill');
   const textEl   = document.getElementById('q-timer-text');
@@ -1164,8 +1166,8 @@ function startMCTimer(totalSec) {
     if (remaining <= 0) { clearMCTimer(); handleMCTimeout(); return; }
     remaining--;
   }
-  tick();
   mcTimerInterval = setInterval(tick, 1000);
+  tick();   // nach setInterval: ist die Zeit schon abgelaufen, beendet tick den Timer selbst
 }
 function clearMCTimer() {
   if (mcTimerInterval) { clearInterval(mcTimerInterval); mcTimerInterval = null; }
@@ -1230,7 +1232,7 @@ function showQuestionOverlay(lq) {
         `<button class="mc-opt" onclick="submitMCAnswer(${i})">${renderRichContent(opt)}</button>`
       ).join('');
     }
-    startMCTimer(remoteState.mcTimerSeconds || 0);
+    startMCTimer(remoteState.mcTimerSeconds || 0, gsElapsedSec('bs_qstart_' + gameCode, lq.id));
   } else if (isMC && lq.autoCorrect !== null) {
     // MC: bereits beantwortet, zeige Ergebnis
     openWait.classList.add('hidden');

@@ -140,7 +140,7 @@
   </style>
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
-  <script src="../js/game-session.js?v=7"></script>
+  <script src="../js/game-session.js?v=8"></script>
 </head>
 <body>
 
@@ -325,7 +325,8 @@
     const tid = seat.reconnect(gameCode, gs);
     if (tid !== null) {
       myTeamId = tid;
-      startGameView(gs);
+      enterGame(gs);
+      if (guardKicked) return;
       if (sub) sub.unsubscribe();
       sub = QpStorage.subscribe(gameCode, applyGameState);
       return;
@@ -372,14 +373,21 @@
     // Compare-and-Swap im Sitz: bei parallelem Beitritt retryt der Server-Konflikt
     // automatisch, statt den fremden Eintrag zu überschreiben
     const result = await seat.claim(gameCode, id);
-    if (!result) { // belegt (false) bzw. Fehler (null) → Liste neu laden
+    if (!result) { // belegt/zurückgesetzt (false) bzw. Fehler (null) → Stand neu laden
       const fresh = (await QpStorage.load(gameCode)) || remoteState;
-      if (fresh) { remoteState = fresh; showTeamSelect(fresh); }
+      if (fresh && result === false) applyGameState(fresh); // Guard: Reset → abmelden, sonst Teamwahl
+      else if (fresh) { remoteState = fresh; showTeamSelect(fresh); }
       return;
     }
-    remoteState = result;
     myTeamId = id;
-    startGameView(remoteState);
+    enterGame(result);
+  }
+
+  // Mit Team im Spiel: Stand sofort ganz anwenden, auch eine schon offene Frage (nach F5,
+  // Teamwahl oder Kick) – der nächste Stand kann auf sich warten lassen
+  function enterGame(gs) {
+    lastLiveQId = null;
+    applyGameState(gs);
   }
 
   function startGameView(gs) {

@@ -276,7 +276,7 @@
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
   <script src="../js/mc-utils.js"></script>
-  <script src="../js/game-session.js?v=7"></script>
+  <script src="../js/game-session.js?v=8"></script>
 </head>
 <body>
 
@@ -625,9 +625,11 @@ async function selectTeam(idx) {
   try {
     // Compare-and-Swap im Sitz: bei parallelem Beitritt gewinnt genau ein Gerät
     const result = await seat.claim(gameCode, idx);
-    if (!result) {   // belegt (false) bzw. Fehler (null) → frisch laden, Liste neu zeichnen
+    if (!result) {   // belegt/zurückgesetzt (false) bzw. Fehler (null) → frisch laden
       const fresh = (await LsStorage.load(gameCode)) || lastGs;
-      if (fresh) { lastGs = fresh; showTeamSelect(fresh); }
+      _claiming = false;
+      if (fresh && result === false) onUpdate(fresh);   // Guard: Reset → abmelden, sonst Teamwahl
+      else if (fresh) { lastGs = fresh; showTeamSelect(fresh); }
       return;
     }
     lastGs = result;
@@ -982,6 +984,7 @@ function updateQuestionOverlay(gs) {
   const overlay = document.getElementById('q-overlay');
 
   if (!lq) {
+    try { sessionStorage.removeItem('ls_qstart_' + gameCode); } catch (e) {}
     if (overlay.classList.contains('open')) {
       // Close overlay when server clears liveQuestion, but not while
       // the active student is in their 1.5s result display window.
@@ -1000,6 +1003,7 @@ function updateQuestionOverlay(gs) {
   _shownLQId = lq.id;
   qResolved = false;
   openQuestion(lq, gs);
+  if (lq.resolved) showQResult(lq, gs);   // nach F5: schon gewertet, nicht noch einmal beantwortbar
 }
 
 function openQuestion(lq, gs) {
@@ -1075,11 +1079,12 @@ function openQuestion(lq, gs) {
 
   // Timer
   clearQTimer();
-  document.getElementById('q-timer-bar').style.width = '100%';
+  // Nach F5 läuft die Zeit weiter (nur Anzeige, gewertet wird auf der Lehrkraft-Seite)
+  qTimerRemaining = Math.max(0, timerSecs - gsElapsedSec('ls_qstart_' + gameCode, lq.id));
+  document.getElementById('q-timer-bar').style.width = (qTimerRemaining / timerSecs * 100) + '%';
   document.getElementById('q-timer-bar').className = 'q-timer-bar';
-  document.getElementById('q-timer-text').textContent = timerSecs + 's';
-  qTimerRemaining = timerSecs;
-  qTimerInterval = setInterval(() => {
+  document.getElementById('q-timer-text').textContent = qTimerRemaining + 's';
+  if (qTimerRemaining > 0) qTimerInterval = setInterval(() => {
     qTimerRemaining--;
     const pct = qTimerRemaining / timerSecs * 100;
     document.getElementById('q-timer-bar').style.width = pct + '%';
