@@ -386,9 +386,16 @@ function _lsSer(gs)  { return {...gs, usedQuestionIds: [...(gs.usedQuestionIds i
 function _lsDeser(d) { return {...d, usedQuestionIds: new Set(d.usedQuestionIds||[])}; }
 // XSS-Schutz: emoji aus Remote-State klemmen (State ist per Code beschreibbar)
 function _lsSanitizeTeams(st) {
+  // Zahlen aus Remote-State klemmen (landen per innerHTML in der Anzeige); null/fehlend bleibt
+  const num = (o, f, fb) => { if (o && o[f] !== undefined) o[f] = gsSafeNum(o[f], fb); };
   if (st && Array.isArray(st.teams)) st.teams.forEach(t => {
     if (t && 'emoji' in t) { const e = String(t.emoji == null ? '' : t.emoji); t.emoji = (e.length <= 8 && !/[<>"'&]/.test(e)) ? e : '👥'; }
+    if (t) { num(t, 'position', 1); num(t, 'score'); num(t, 'correctCount'); num(t, 'wrongCount'); num(t, 'diceRollForOrder'); }
   });
+  if (st) {
+    num(st, 'pendingDice');
+    if (st.liveQuestion && typeof st.liveQuestion === 'object') { num(st.liveQuestion, 'teamIdx'); num(st.liveQuestion, 'diceResult'); }
+  }
   return st;
 }
 const _lsCore = gsCreateStorage({ apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c, lsScanPrefix:'ls_gs_',
