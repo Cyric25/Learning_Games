@@ -36,9 +36,9 @@ frühere `js/session-guard.js` wurde in Phase 6 gelöscht (der Guard steckt im K
   `showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
   `showCodeBanner`, `resetToSelector` sind Function Declarations, die an
   `selector` delegieren. Spielspezifisch bleiben `createSkeleton`, `onCreated`,
-  `onEnter` (Screen je `phase`), `onReset` und das Code-Badge-Markup
-  (`renderBanner`, `bannerStyle:null`, damit `#code-banner` aus `css/game.css`
-  gilt). `showCodeBannerInline` (Setup-Banner) bleibt eigenes Markup.
+  `onEnter` (Screen je `phase`) und `onReset`. Kein schwebendes Code-Badge mehr:
+  `showCodeBanner()` füllt `#bs-header-code` in der Spielleiter-Kopfzeile (Link zur
+  Schüleransicht). `showCodeBannerInline` (Setup-Banner) bleibt eigenes Markup.
 - **Team-Beitritt/Kick:** `view.html` und `index.html` erzeugen je
   `const seat = gsCreateTeamSeat({storage:_bsCore, exclusive:true,
   savedKey:c=>'bs_myteam_'+c, …})`. **`storage` muss `_bsCore` sein, nicht
@@ -98,7 +98,12 @@ zur Ansicht („Warte auf Antwort…“); die Lösung erscheint erst nach „�
 **Trefferdarstellung (alle Ansichten):** Treffer immer in voller Teamfarbe des
 getroffenen Schiffs; ein versenktes Schiff zeigt Schraffur + ⚓ (`.sunk`/`.sunk-ship`),
 nicht mehr 55 % Deckkraft — blasse Felder sahen aus wie ungetroffene bzw. eigene Schiffe.
-`css/game.css?v=2` (index/solo).
+`css/game.css?v=3` (index/solo).
+
+**Schiffe ausblenden (Spielleiter):** Button „🙈 Schiffe“ / „👁 Schiffe“ in der Kopfzeile
+blendet ungetroffene Schiffe im Spielleiter-Raster aus (`toggleShipVisibility`,
+localStorage `bs_sl_hide_ships`, gilt pro Gerät für alle Spiele) — für den Fall, dass
+die Spielleiter-Seite an der Tafel läuft.
 
 ## Fragenauswahl mit Kategorie-Cycling
 

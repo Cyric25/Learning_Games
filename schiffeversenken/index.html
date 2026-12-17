@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Schiffeversenken-Quiz</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚓</text></svg>">
-  <link rel="stylesheet" href="css/game.css?v=2">
+  <link rel="stylesheet" href="css/game.css?v=3">
 <link rel="stylesheet" href="../css/spielwaehler.css">
   <style>
     body:not(.teacher) .gs-teacher-action { display: none !important; }
@@ -135,7 +135,11 @@
     <div class="game-topbar">
       <div class="game-topbar-title" id="game-topbar-title">⚓ Schiffeversenken</div>
       <div class="topbar-btns">
+        <a class="header-btn header-code" id="bs-header-code" target="_blank" style="display:none;"
+           title="Schüler-Code — Schüleransicht in neuem Tab öffnen">📱 <strong class="bs-code-val"></strong> ↗</a>
         <a href="board.html" target="_blank" id="board-link" class="header-btn">📺 Tafelansicht</a>
+        <button class="header-btn" id="btn-show-ships" onclick="toggleShipVisibility()"
+          title="Ungetroffene Schiffe aller Teams aus-/einblenden (z. B. wenn diese Seite an der Tafel läuft)">🙈 Schiffe</button>
         <button class="header-btn" onclick="resetToSelector()">← Spielwähler</button>
         <button class="header-btn" id="btn-theme-game" onclick="toggleTheme()">☀️ Light</button>
       </div>
@@ -563,8 +567,26 @@ function renderTurnBanner() {
   }
 }
 
-// ── Spielleiter-Grid (alle Schiffe sichtbar) ──────────────────────
+// ── Spielleiter-Grid ───────────────────────────────────────────────
+// Ungetroffene Schiffe sind sichtbar, lassen sich aber ausblenden (läuft diese
+// Seite an der Tafel, sähe die Klasse sonst alle Positionen). Die Wahl gilt
+// gerätebezogen (localStorage) für alle Spiele.
+const SL_HIDE_SHIPS_KEY = 'bs_sl_hide_ships';
+function slShowShips() { return localStorage.getItem(SL_HIDE_SHIPS_KEY) !== '1'; }
+function updateShipToggleBtn() {
+  const btn = document.getElementById('btn-show-ships');
+  if (btn) btn.textContent = slShowShips() ? '🙈 Schiffe' : '👁 Schiffe';
+  if (btn) btn.classList.toggle('active', !slShowShips());
+}
+function toggleShipVisibility() {
+  if (slShowShips()) localStorage.setItem(SL_HIDE_SHIPS_KEY, '1');
+  else localStorage.removeItem(SL_HIDE_SHIPS_KEY);
+  renderSLGrid();
+}
+window.toggleShipVisibility = toggleShipVisibility;
+
 function renderSLGrid() {
+  updateShipToggleBtn();
   const container = document.getElementById('sl-grid');
   if (!container || !gameState) return;
   container.innerHTML = '';
@@ -620,8 +642,8 @@ function makeSLCell(col, row) {
       cell.classList.add('miss');
       cell.style.setProperty('color', shotTeam?.color || '#888');
       cell.title = `Miss (${shotTeam?.emoji||''} ${shotTeam?.name||''})`;
-    } else if (!wasShot && hasShip) {
-      // Ungetroffenes Schiff: gedimmt in Teamfarbe
+    } else if (!wasShot && hasShip && shipTeam && slShowShips()) {
+      // Ungetroffenes Schiff (außer ausgeblendet): gedimmt in Teamfarbe
       cell.style.background = shipTeam.color;
       cell.style.opacity = '0.35';
       cell.classList.add('ship-intact');
@@ -984,13 +1006,8 @@ const selector = gsCreateSelector({
     if (bsSub) { bsSub.unsubscribe(); bsSub = null; }
     gameState = null;
   },
-  // #code-banner wird von schiffeversenken/css/game.css gestaltet → kein Inline-Stil
-  bannerId: 'code-banner',
-  bannerStyle: null,
-  renderBanner: code =>
-    '<span>📱 Schüler:</span>' +
-    `<strong class="code-val" style="font-family:monospace;">${code}</strong>` +
-    `<a href="view.html?code=${code}" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none;">Link ↗</a>`
+  // Kein schwebendes Code-Badge: der Code steht fest in der Kopfzeile (showCodeBanner unten)
+  bannerId: 'code-banner'
 });
 
 async function showGameSelector() { return selector.show(); }
@@ -1006,7 +1023,13 @@ window._gsEnter  = _gsEnter;
 window._gsDelete = _gsDelete;
 
 // ── Code-Banner ───────────────────────────────────────────────────
-function showCodeBanner() { selector.showCodeBanner(); }
+// Spielcode fest in der Spielleiter-Kopfzeile statt schwebend (#bs-header-code, Link zur Schüleransicht)
+function showCodeBanner() {
+  const code = BsStorage.getCode(); if (!code) return;
+  document.querySelectorAll('.bs-code-val').forEach(el => { el.textContent = code; });
+  const link = document.getElementById('bs-header-code');
+  if (link) { link.href = 'view.html?code=' + encodeURIComponent(code); link.style.display = ''; }
+}
 function showCodeBannerInline() {
   const code = BsStorage.getCode(); if (!code) return;
   const banner = document.getElementById('setup-code-banner');
