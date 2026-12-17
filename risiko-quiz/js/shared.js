@@ -35,11 +35,20 @@ const StorageManager = {
     try { localStorage.setItem(key, JSON.stringify(data)); } catch { }
   },
 
-  // XSS-Schutz: team.color aus Remote-State klemmen. Der Spielstand ist von
+  // XSS-Schutz: Farben und Zahlen aus Remote-State klemmen. Der Spielstand ist von
   // jedem mit dem Code per POST beschreibbar; Farben landen ungeescapt in
-  // style="background:..."-Interpolationen (Namen sind bereits escaped).
+  // style="background:..."-Interpolationen, Ids/Punkte/Verlauf direkt im HTML (Namen
+  // sind bereits escaped). Fehlende Felder bleiben weg, Team-Ids bleiben Zahlen.
+  // session: PHP macht aus einem leeren {} ein []; Einträge darauf gingen beim
+  // Speichern verloren → zurück zum Objekt.
   _sanitizeState(gs) {
+    const num = (o, f) => { if (o && o[f] !== undefined) o[f] = gsSafeNum(o[f]); };
+    if (gs && gs.session) ['playedQuestions', 'playedCells', 'selectedQuestions'].forEach(f => {
+      if (Array.isArray(gs.session[f])) gs.session[f] = { ...gs.session[f] };
+    });
     if (gs && Array.isArray(gs.teams)) gs.teams.forEach(t => {
+      num(t, 'id'); num(t, 'score');
+      if (t && Array.isArray(t.history)) t.history.forEach(h => { num(h, 'difficulty'); num(h, 'scoreChange'); });
       if (t && 'color' in t) t.color = (typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)) ? t.color : '#888';
     });
     return gs;
@@ -92,13 +101,74 @@ const StorageManager = {
   },
 
   // ── Spielstand pro Code (Kern) ──────────────────────────────
-  // opts: {withTakenTeams:true} sendet takenTeams mit (Start/Reset), sonst merged der Server
+  // opts: {withTakenTeams:true} sendet takenTeams mit (Start/Reset), sonst merged der Server.
+  // Die Lehrkraft-Seite speichert nicht hierüber, sondern über saveTeacherState (unten).
   loadGameStateByCode(code) { return _rqCore.load(code); },
   saveGameStateByCode(code, gameData, opts) { return _rqCore.save(gameData, { ...opts, code }); },
   deleteGame(code) { return _rqCore.deleteGame(code); },
   // Compare-and-Swap für umkämpfte Schüleraktionen ("Ich weiß es!", Zellen-Auswahl);
   // fn(draft) darf `false` zurückgeben → Aktion abbrechen (mutate → null)
   mutate(fn, tries = 6) { return _rqCore.mutate(fn, { tries }); },
+
+  // ── Speichern der Lehrkraft (N7): alles durch EINE Warteschlange ──────────────
+  // Autosave = CAS mit Zusammenführung (rqMergeTeacherState), damit gleichzeitige
+  // Schüleraktionen erhalten bleiben; Start/Reset (withTakenTeams) = Plain-Save an
+  // derselben Stelle der Reihe. Der Stand gilt im Aufrufmoment, der lokale Stand wird nie
+  // überschrieben. Ein noch wartender Autosave wird durch den neueren ersetzt.
+  // opts.handledCell: zuletzt verarbeitete Zellenwahl (JSON), siehe rqMergeTeacherState.
+  saveTeacherState(gameData, opts = {}) {
+    const code = this.getGameCode();
+    if (!code) return this.saveGameState(gameData, opts);   // Legacy ohne Code
+    const job = { code, plain: !!opts.withTakenTeams, handledCell: opts.handledCell, snap: _rqSerialize(gameData) };
+    const last = this._saveQueue[this._saveQueue.length - 1];
+    if (last && !last.plain && !job.plain && last.code === code) {
+      last.snap = job.snap; last.handledCell = job.handledCell;
+      return last.promise;
+    }
+    job.promise = new Promise(resolve => { job.done = resolve; });
+    this._saveQueue.push(job);
+    this._runSaveQueue();
+    return job.promise;
+  },
+  _saveQueue: [],
+  _saveRunning: false,
+  _SAVE_LIMIT_MS: 10000,   // so lange darf ein hängender Save die Reihe aufhalten
+  isSavingTeacherState() { return this._saveRunning; },
+
+  async _runSaveQueue() {
+    if (this._saveRunning) return;
+    this._saveRunning = true;
+    while (this._saveQueue.length) {
+      const job = this._saveQueue.shift();
+      let res = null;
+      try { res = await this._runSaveJob(job); } catch { }
+      job.done(res);
+    }
+    this._saveRunning = false;
+  },
+
+  async _runSaveJob({ code, plain, handledCell, snap }) {
+    const limit = promise => {
+      let timer;
+      const late = new Promise(resolve => { timer = setTimeout(() => resolve(null), this._SAVE_LIMIT_MS); });
+      return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+    };
+    if (plain) return limit(_rqCore.save(snap, { code, withTakenTeams: true }));
+    let over = false, outdated = false;
+    const res = await limit(_rqCore.mutate(draft => {
+      if (over) return false;   // Zeitlimit war abgelaufen: nach einem 409 nicht wiederholen
+      const merged = rqMergeTeacherState(snap, draft, handledCell);
+      if (!merged) { outdated = true; return false; }
+      Object.keys(draft).forEach(k => { delete draft[k]; });
+      Object.assign(draft, merged);
+    }, { code }));
+    over = true;
+    // Rückfall Plain-Save (Laden/Schreiben gescheitert, Dauerkonflikt) – nicht, wenn schon
+    // ein neuerer Stand wartet oder der Server bereits einen neueren Reset kennt
+    if (res || outdated || this._saveQueue.some(j => j.code === code)) return res;
+    return limit(_rqCore.save(snap, { code }));
+  },
+
   // SSE mit Polling-Fallback; gibt { unsubscribe() } zurück
   subscribeGameState(code, callback) { return _rqCore.subscribe(code, callback); },
 
@@ -163,6 +233,15 @@ const StorageManager = {
   }
 };
 
+// Spielstand zum Speichern: ohne categories (liegen in questions.json); tiefe Kopie, weil
+// game.js nach autosave() ohne await weiterspielt – gesendet wird der Stand im Aufrufmoment.
+// phase = status: die Spielliste (api.php, Kern) liest nur phase; im Risiko-Quiz selbst
+// wird weiterhin ausschließlich status gelesen.
+function _rqSerialize({ categories, ...state }) {
+  if (state.status !== undefined) state.phase = state.status; else delete state.phase;
+  return JSON.parse(JSON.stringify(state));
+}
+
 // Kern-Objekt (js/game-session.js, vorher einbinden!): nur Spielstände pro Code.
 // gsCreateSelector/gsCreateTeamSeat bekommen _rqCore, nie den StorageManager.
 // apiBase über _apiUrl: Root-admin.html überschreibt _apiUrl mit ./api.php.
@@ -172,14 +251,51 @@ const _rqCore = gsCreateStorage({
   lsScanPrefix: StorageManager._LS_GS + '_',
   apiBase: () => StorageManager._apiUrl('').split('?')[0],
   serverCheck: 'protocol',
-  // ohne categories (liegen in questions.json); tiefe Kopie, weil game.js nach
-  // autosave() ohne await weiterspielt – der POST soll den Stand im Aufrufmoment senden
-  serialize: ({ categories, ...state }) => JSON.parse(JSON.stringify(state)),
+  serialize: _rqSerialize,
   sanitize: gs => StorageManager._sanitizeState(gs),
   cacheLoads: true,
   sseRetryMs: 10000,
   defaultTitle: 'Spiel'
 });
+
+/**
+ * Stand der Lehrkraft (snap, beim Aufruf von autosave) mit dem aktuellen Serverstand (srv)
+ * zusammenführen. Reine Funktion; → neuer Stand oder null (Server kennt schon einen neueren
+ * Reset, snap ist überholt). Alles kommt aus snap, außer was Schülergeräte schreiben:
+ *  - takenTeams, _rev: vom Server (takenTeams aus snap, wenn er den Reset noch nicht kennt)
+ *  - pendingCellAction: vom Server, bis sie verarbeitet ist (handledCell) bzw. eine Frage offen ist
+ *  - liveQuestion, nur bei derselben Frage (id + openedAt): stealCandidates vereinigt; solange
+ *    snap noch nicht gewertet hat, auch teamPassedQuestion und die MC-Antwort (autoResolved …)
+ */
+function rqMergeTeacherState(snap, srv, handledCell) {
+  const snapResets = snap.resetCount || 0, srvResets = srv.resetCount || 0;
+  if (srvResets > snapResets) return null;
+  const out = { ...snap };
+  const fromServer = f => { if (srv[f] === undefined) delete out[f]; else out[f] = srv[f]; };
+  fromServer('_rev');
+  if (srvResets === snapResets) fromServer('takenTeams');
+
+  const cell = srv.pendingCellAction;
+  if (cell && !snap.liveQuestion && snap.status === 'running' && JSON.stringify(cell) !== handledCell) out.pendingCellAction = cell;
+  else delete out.pendingCellAction;
+
+  const mine = snap.liveQuestion, theirs = srv.liveQuestion;
+  if (mine && theirs && mine.id === theirs.id && mine.openedAt === theirs.openedAt) {
+    const lq = out.liveQuestion = { ...mine };
+    const own = mine.stealCandidates || [];
+    const more = (theirs.stealCandidates || []).filter(c => c && !own.some(o => o.teamId == c.teamId));
+    if (more.length) lq.stealCandidates = own.concat(more);
+    // resolveQuestion und weissNicht tragen die Frage beide sofort in playedQuestions ein
+    const settled = mine.resolved || !!snap.session?.playedQuestions?.[mine.id];
+    if (!settled) {
+      if (theirs.teamPassedQuestion) lq.teamPassedQuestion = true;
+      if (theirs.autoResolved) ['autoResolved', 'autoCorrect', 'selectedMcIndex', 'selectedMcIndices'].forEach(f => {
+        if (theirs[f] !== undefined) lq[f] = theirs[f];
+      });
+    }
+  }
+  return out;
+}
 
 // ============================================================
 // GameModel
@@ -291,7 +407,7 @@ const GameModel = {
       boardSlots: [],
       activeTeamIds: defaultTeams.map(t => t.id),
       currentTeamIndex: 0,
-      status: 'setup', // setup | running | paused | finished
+      status: 'setup', // setup | running | finished
       session: { playedQuestions: {}, playedCells: {} }
     };
   },

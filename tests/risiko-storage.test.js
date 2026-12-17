@@ -2,7 +2,7 @@
 // StorageManager (risiko-quiz/js/shared.js) auf dem Kern (AP-5.1): alte Namen und
 // Signaturen, heutiges Verhalten. Fragen-Methoden und Legacy-Zweig inklusive.
 const assert = require('assert');
-const { createEnv } = require('./helpers/fake-env');
+const { createEnv, REPO } = require('./helpers/fake-env');
 
 const KEY = 'rq_gamestate_AB12';
 const plain = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -66,6 +66,8 @@ function teacher(state, protocol) {
   const { env, sm } = setup(protocol);
   env.ctx.renderRichContent = x => x;
   env.ctx.rqFloatScoreDelta = () => {};
+  const create = env.document.createElement;   // fuer die Klau-Knoepfe (CSS-Variable)
+  env.document.createElement = tag => { const e = create(tag); e.style.setProperty = () => {}; return e; };
   env.load('risiko-quiz/js/game.js');
   const st = state || RUN();
   const srv = fakeServer(env, st);
@@ -584,5 +586,40 @@ module.exports = {
     t.env.run('resolveQuestion(true)');
     await settle(t.env);
     assert.deepStrictEqual(t.srv.st.session.playedQuestions, { q1: { playedBy: 1, correct: true } });
+  },
+
+  'N7: MC-Antwort des Schuelergeraets (view.html) laeuft per CAS – Meldung/Speichern dazwischen bleibt, nach Reset keine Antwort': async () => {
+    const html = require('fs').readFileSync(require('path').join(REPO, 'risiko-quiz/view.html'), 'utf8');
+    const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => x.includes('function selectMcOption'));
+    const student = () => {
+      const { env, sm } = setup();
+      env.run(src);
+      const srv = fakeServer(env, RUN({ liveQuestion: LQ({ id: 'q2' }) }));
+      sm.setGameCode('AB12');
+      env.run('myTeamId = 1');
+      env.ctx.__q = CATS[0].subcategories[0].questions[1];
+      env.ctx.__lq = LQ({ id: 'q2' });
+      return { env, srv };
+    };
+    let { env, srv } = student();
+    let once = true;
+    srv.gate = m => { if (m === 'POST' && once) { once = false; srv.edit(d => { d.liveQuestion.stealCandidates = [MELDUNG(2)]; d.teams[1].score = 1; }); } };
+    await env.run('selectMcOption(0, __q, __lq)');
+    const lq = srv.st.liveQuestion;
+    assert.deepStrictEqual([lq.autoResolved, lq.autoCorrect, lq.selectedMcIndex, lq.selectedMcIndices], [true, true, 0, [0]]);
+    assert.deepStrictEqual(lq.stealCandidates, [MELDUNG(2)]);
+    assert.strictEqual(srv.st.teams[1].score, 1);
+    assert.strictEqual(srv.st.teams[0].score, 500, 'Punkte vergibt nur die Lehrkraft');
+    const n = srv.st._rev;
+    await env.run('selectMcOption(1, __q, __lq)');
+    assert.strictEqual(srv.st._rev, n, 'zweiter Klick zaehlt nicht');
+
+    ({ env, srv } = student());
+    once = true;
+    srv.gate = m => { if (m === 'POST' && once) { once = false; srv.edit(d => { d.status = 'setup'; d.resetCount = 3; d.liveQuestion = null; }); } };
+    await env.run('selectMcOption(0, __q, __lq)');
+    assert.deepStrictEqual([srv.st.status, srv.st.liveQuestion, srv.st._rev], ['setup', null, 6]);
+    await env.run('selectCell(0, 100)');
+    assert.ok(!srv.st.pendingCellAction, 'keine Feldwahl im Setup');
   },
 };

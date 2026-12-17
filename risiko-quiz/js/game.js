@@ -42,6 +42,8 @@ let openQuestionTimerExpired = false;
 
 // Zell-Auswahl durch Schüler (polling zwischen Fragen)
 let cellActionInterval = null;
+let handledCellAction = null;   // zuletzt verarbeitete pendingCellAction (JSON) → beim Speichern löschen
+let endScreenTimer = null;      // verzögerter Endbildschirm nach der letzten Frage
 
 // Team-Action-Poll (für view.html Interaktivität)
 let teamActionPollInterval = null;
@@ -225,6 +227,8 @@ async function loadGame(code) {
 
   const state = gs || GameModel.createGame({ gameCode: code });
   if (!state.session) GameModel.resetSession(state);
+  // Offene Zellenwahl nicht übernehmen: sie kommt immer frisch vom Server (startCellActionPoll)
+  delete state.pendingCellAction;
   // Merge: categories aus questions.json + state aus gamestate.json
   gameData = { ...state, categories: GameModel.normalizePlayableQuestions(qb.categories) };
 
@@ -320,7 +324,7 @@ function renderSlotSourceList() {
       <span class="slot-cat-label">${escHtml(cat.name)}</span>
     `;
     header.addEventListener('click', () => {
-      slotSourceCollapsed.set(cat.id, !slotSourceCollapsed.get(cat.id));
+      slotSourceCollapsed.set(cat.id, !collapsed);
       renderSlotSourceList();
     });
     list.appendChild(header);
@@ -484,7 +488,8 @@ function showTeamSelectScreen() {
     gameData.activeTeamIds = gameData.teams.map(t => t.id);
     autosave();
   }
-  selectedTeamIds = [...(gameData.activeTeamIds || gameData.teams.map(t => t.id))];
+  // Leere Liste = alle (wie GameModel.getActiveTeams)
+  selectedTeamIds = gameData.activeTeamIds?.length ? [...gameData.activeTeamIds] : gameData.teams.map(t => t.id);
   renderTeamSelectList();
 
   // Einstellungen aus gameData laden
@@ -652,10 +657,13 @@ function startGame() {
   }
 }
 
-// opts: {withTakenTeams:true} nur bei Start/Reset — sonst sendet der Plain-Save kein
-// takenTeams und der Server merged die Belegung (Kicks/Beitritte bleiben erhalten).
+// opts: {withTakenTeams:true} nur bei Start/Reset — sonst kommt die Belegung immer vom
+// Server (Kicks/Beitritte bleiben erhalten). Autosaves laufen als CAS mit Zusammenführung,
+// alle Saves zusammen in einer Warteschlange (StorageManager.saveTeacherState): gleichzeitige
+// Meldungen und Antworten der Schülergeräte bleiben erhalten.
 function autosave(opts) {
-  if (gameData) StorageManager.saveGameState(gameData, opts); // async, fire-and-forget
+  if (!gameData) return Promise.resolve(null);
+  return StorageManager.saveTeacherState(gameData, { ...opts, handledCell: handledCellAction });
 }
 
 // ── Exklusiver Team-Beitritt (E2): Belegung, Verbindungspunkt, Kick ──────────
@@ -1136,19 +1144,21 @@ function startTimer() {
 
 async function timerExpired() {
   if (modalResolved) return;
+  const lq = gameData.liveQuestion;
   // Kurz vor der Wertung frischen Stand laden: Hat der Schüler in letzter
   // Sekunde geantwortet (Save noch unterwegs), zählt seine Antwort — nicht
   // der Timer-Ablauf auf dem Lehrergerät.
   try {
     const fresh = await StorageManager.loadGameState();
     const flq = fresh?.liveQuestion;
-    if (!modalResolved && flq && flq.id === currentQuestionId &&
+    if (!modalResolved && gameData.liveQuestion === lq && flq && flq.id === currentQuestionId &&
         flq.autoResolved && typeof flq.autoCorrect === 'boolean') {
       handleTeamAction(fresh);
       return;
     }
   } catch { }
-  if (modalResolved) return;
+  // Während des Ladens gewertet oder zurückgesetzt → nichts mehr werten
+  if (modalResolved || gameData.liveQuestion !== lq) return;
   playTimerSound();
   const q = GameModel.findQuestion(gameData, currentQuestionId);
   if (q) {
@@ -1545,8 +1555,30 @@ function closeModal() {
   modalResolved = false;
 
   if (GameModel.isGameFinished(gameData)) {
-    setTimeout(showEndScreen, 500);
+    endScreenTimer = setTimeout(showEndScreen, 500);
   }
+}
+
+// Offene Frage ohne Wertung und ohne Speichern beenden (Reset, „Nochmal spielen“):
+// Modal zu, Timer und Abfragen aus, Fragen-Zustand leer. Danach speichert nur der Reset selbst.
+function discardQuestion() {
+  clearInterval(timerInterval);
+  clearTimeout(endScreenTimer);
+  stopTeamActionPoll();
+  stopCellActionPoll();   // läuft ab startGame() wieder
+  currentQuestionId = null;
+  currentSlot = null;
+  modalResolved = false;
+  selectedMcIndex = null;
+  selectedMcArr = [];
+  stealPhase = false;
+  stealCurrentTeamId = null;
+  stealTeamsRemaining = [];
+  stealOriginalTeamId = null;
+  openQuestionTimerExpired = false;
+  scoresBeforeQuestion = null;
+  document.getElementById('modal-steal-section').style.display = 'none';
+  document.getElementById('question-modal').classList.remove('open');
 }
 
 // ── Timer-Sound ───────────────────────────────────────────────
@@ -1610,25 +1642,8 @@ function handleTeamAction(gs) {
     return;
   }
 
-  // MC-Auswahl vom Team synchronisieren (gelb markieren)
-  const incomingMcArr = Array.isArray(lq.selectedMcIndices) && lq.selectedMcIndices.length > 0
-    ? lq.selectedMcIndices : (lq.selectedMcIndex != null ? [lq.selectedMcIndex] : null);
-  const incomingChanged = incomingMcArr && (
-    incomingMcArr.length !== selectedMcArr.length ||
-    incomingMcArr.some((v, i) => v !== selectedMcArr[i])
-  );
-  if (incomingChanged && !stealPhase) {
-    selectedMcArr   = incomingMcArr;
-    selectedMcIndex = incomingMcArr[0] ?? null;
-    if (gameData.liveQuestion) {
-      gameData.liveQuestion.selectedMcIndex   = selectedMcIndex;
-      gameData.liveQuestion.selectedMcIndices = incomingMcArr;
-    }
-    document.querySelectorAll('.mc-option:not(.mc-confirm-btn)').forEach((btn, i) => {
-      btn.classList.remove('mc-selected-pending', 'correct', 'wrong');
-      if (incomingMcArr.includes(i)) btn.classList.add('mc-selected-pending');
-    });
-  }
+  // Eine MC-Auswahl ohne autoResolved stammt immer von dieser Seite selbst (Echo des eigenen
+  // Speicherns) – nicht übernehmen, sonst setzt ein älteres Echo eine neuere Auswahl zurück.
 
   // Team hat "Weiß nicht" gedrückt
   if (lq.teamPassedQuestion && !stealPhase && !modalResolved) {
@@ -1672,18 +1687,22 @@ function stopTeamActionPoll() {
 // ── Schüler-Zell-Auswahl (polling zwischen Fragen) ────────────
 function startCellActionPoll() {
   clearInterval(cellActionInterval);
-  cellActionInterval = setInterval(() => {
+  const handle = setInterval(() => {
     if (currentQuestionId || stealPhase) return; // Frage offen → skip
     StorageManager.loadGameState().then(gs => {
+      if (cellActionInterval !== handle) return;   // inzwischen gestoppt (Reset, Spielende)
       if (!gs?.pendingCellAction || currentQuestionId || stealPhase) return;
       const action = gs.pendingCellAction;
+      // Schon verarbeitet, aber noch im Serverstand: nur das Löschen nachholen
+      const actionKey = JSON.stringify(action);
+      if (actionKey === handledCellAction) { if (!StorageManager.isSavingTeacherState()) autosave(); return; }
+      handledCellAction = actionKey;
       const currentTeam = GameModel.getCurrentTeam(gameData);
       if (!currentTeam || action.teamId != currentTeam.id) {
-        gameData.pendingCellAction = null; autosave(); return;
+        autosave(); return;
       }
       const slot = gameData.boardSlots?.[action.slotIdx];
-      if (!slot) { gameData.pendingCellAction = null; autosave(); return; }
-      gameData.pendingCellAction = null;
+      if (!slot) { autosave(); return; }
       const allQ = applyQuestionFilter(getSlotQuestionsForDiff(slot, action.diff));
       const unplayed = allQ.filter(q => !GameModel.isQuestionPlayed(gameData, q.id));
       if (unplayed.length === 0) { autosave(); return; }
@@ -1694,6 +1713,7 @@ function startCellActionPoll() {
       openQuestion(slot, pick.id);
     }).catch(() => {});
   }, 600);
+  cellActionInterval = handle;
 }
 
 // ── Timer display ─────────────────────────────────────────────
@@ -1737,8 +1757,8 @@ function showEndScreen() {
 
 function replayGame() {
   if (!confirm('Spiel zurücksetzen und neu starten?')) return;
-  GameModel.resetSession(gameData);
-  gameData.activeTeamIds = [];
+  discardQuestion();
+  GameModel.resetSession(gameData);   // activeTeamIds bleiben: bisherige Teams vorausgewählt
   gameData.boardSlots = [];
   gameData.status = 'setup';
   gameData.currentTeamIndex = 0;
@@ -1798,8 +1818,8 @@ function closeMenu() {
 
 function resetGame() {
   if (!confirm('Spiel zurücksetzen? Alle Punkte und Spielfortschritte werden gelöscht.')) return;
-  GameModel.resetSession(gameData);
-  gameData.activeTeamIds = [];
+  discardQuestion();
+  GameModel.resetSession(gameData);   // activeTeamIds bleiben: bisherige Teams vorausgewählt
   gameData.boardSlots = [];
   gameData.status = 'setup';
   gameData.currentTeamIndex = 0;
@@ -1885,7 +1905,7 @@ function bindEvents() {
   document.getElementById('menu-fullscreen').addEventListener('click', () => { toggleFullscreen(); closeMenu(); });
   document.getElementById('menu-save').addEventListener('click', async () => {
     closeMenu();
-    await StorageManager.saveGameState(gameData);
+    await autosave();
     alert('Spielstand gespeichert.');
   });
   document.getElementById('menu-correct-scores').addEventListener('click', openCorrectionModal);
