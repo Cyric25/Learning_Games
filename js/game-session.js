@@ -76,6 +76,7 @@
  *
  * Helfer zum Klemmen von Werten fremder Geräte (in sanitize-Hooks): gsSafeId(v),
  * gsSafeNum(v, fallback), gsDropBadIds(gs, round) – siehe direkt unter diesem Kopf.
+ * gsElapsedSec(key, id): Restzeit einer Frage nach F5 (ebenfalls dort).
  *
  * Spezifikation: PLAN-spielverwaltung.md Abschnitt 4.2–4.5; Tests:
  * tests/game-session.storage.test.js, …selector…, …guard…, …teamseat…, …roster… (node tests/run-tests.js).
@@ -118,6 +119,21 @@ function gsDropBadIds(gs, round) {
   (cfg.maps || []).forEach(f => clean(f, false));
   (cfg.votes || []).forEach(f => clean(f, true));
   return gs;
+}
+
+/**
+ * Sekunden, seit dieses Gerät die Frage `id` zum ersten Mal gezeigt hat. Gemerkt unter `key`
+ * in sessionStorage (übersteht F5, gilt nur für diesen Tab, eigene Uhr): so startet ein
+ * Fragen-Timer nach dem Neuladen nicht wieder bei der vollen Zeit. Je key nur eine Frage.
+ */
+function gsElapsedSec(key, id) {
+  const now = Date.now();
+  try {
+    const m = /^(\d+)\|([\s\S]*)$/.exec(sessionStorage.getItem(key) || '');
+    if (m && m[2] === String(id) && Number(m[1]) <= now) return Math.floor((now - Number(m[1])) / 1000);
+    sessionStorage.setItem(key, now + '|' + id);
+  } catch (e) {}
+  return 0;
 }
 
 /** Storage-Fabrik: Code, save/load, CAS-mutate, Registry, SSE/Polling, localStorage-Fallback. */
@@ -640,7 +656,7 @@ function sgCreateGuard(opts) {
  *              storageKeys }                  // weitere Schlüssel; savedKey löscht der Sitz selbst
  *   });
  *   seat.join(code)          neuer Beitritt: frischer Guard, eigenes Team vergessen
- *   seat.claim(code, id)     → neuer Stand | false (belegt/unbekannt) | null (Fehler);
+ *   seat.claim(code, id)     → neuer Stand | false (belegt/unbekannt/zurückgesetzt) | null (Fehler);
  *                              nicht exklusiv → true (kein Storage-Aufruf)
  *                              Gespeichert wird savedKey = Team-Id (reine Zahl) und daneben
  *                              savedKey + '_rc' = "<teamId>|<resetCount>" des Stands nach claim
@@ -656,6 +672,11 @@ function sgCreateGuard(opts) {
  * Reihenfolge: IMMER zuerst seat.join(code) (beim Beitritt bzw. Code-Eingabe), erst
  * danach check/claim/reconnect — sonst kennt der Sitz den Code nicht und löscht beim
  * Guard-Kick den savedKey nicht.
+ * Reset-Grenze (N26, nur mit guard): claim liefert auch dann false, wenn das Spiel nicht
+ * gestartet ist oder einen anderen resetCount hat als der zuletzt per check gesehene
+ * gestartete Stand – der Guard würde das Gerät gleich abmelden, der Platz bliebe belegt.
+ * Nach false deshalb den frischen Stand durch das normale State-Update (check) geben und
+ * nicht nur die Teamliste neu zeichnen, sonst wird jeder weitere Versuch abgelehnt.
  * claim/release laufen über storage.mutate (CAS, sendet takenTeams) — nie über save().
  * Rev-Grenze (AP-3.fix1): claim bzw. reconnect merken sich die _rev des Stands, der den
  * eigenen Platz belegt. check() wertet einen Stand mit kleinerer _rev (verspätet
@@ -678,6 +699,7 @@ function gsCreateTeamSeat(cfg) {
   let mine = null;      // eigene Team-Id
   let guard = null;
   let seatRev = null;   // _rev des Stands, der den eigenen Platz belegt (nur für curCode)
+  let seen = null;      // zuletzt per check gesehener gestarteter Stand: { resets, rev }
 
   const hasTeam = (gs, id) => teamIds(gs).indexOf(id) !== -1;
   const revOf = gs => (gs && typeof gs._rev === 'number' && gs._rev > 0 ? gs._rev : null);
@@ -703,6 +725,15 @@ function gsCreateTeamSeat(cfg) {
     return !!m && Number(m[1]) === id && Number(m[2]) !== resetsOf(gs);
   };
 
+  // Reset oder Neustart, den dieses Gerät noch nicht gesehen hat? Ein Stand, der älter ist
+  // als der gesehene (Cache bei Netzfehler), zählt nicht: darüber entscheidet der Server (409)
+  const resetUnseen = gs => {
+    if (!g) return false;
+    const rev = revOf(gs);
+    if (seen && seen.rev !== null && rev !== null && rev < seen.rev) return false;
+    return !g.isStarted(gs) || (seen !== null && resetsOf(gs) !== seen.resets);
+  };
+
   function makeGuard() {
     if (!g) return null;
     return sgCreateGuard({
@@ -726,6 +757,7 @@ function gsCreateTeamSeat(cfg) {
       curCode = norm(code);
       mine = null;
       seatRev = null;
+      seen = null;
       guard = makeGuard();
     },
 
@@ -749,7 +781,7 @@ function gsCreateTeamSeat(cfg) {
       let blocked = false;
       const res = await storage.mutate(draft => {
         const taken = Array.isArray(draft.takenTeams) ? draft.takenTeams.slice() : [];
-        if (!hasTeam(draft, teamId) || taken.indexOf(teamId) !== -1) { blocked = true; return false; }
+        if (resetUnseen(draft) || !hasTeam(draft, teamId) || taken.indexOf(teamId) !== -1) { blocked = true; return false; }
         taken.push(teamId);
         draft.takenTeams = taken;
       }, { code: c });
@@ -790,6 +822,7 @@ function gsCreateTeamSeat(cfg) {
       if (guard) {
         const r = guard.check(gs);
         if (r !== 'started') return r;
+        seen = { resets: resetsOf(gs), rev: revOf(gs) };
       }
       if (exclusive && mine !== null && gs && Array.isArray(gs.takenTeams) &&
           gs.takenTeams.indexOf(mine) === -1) {

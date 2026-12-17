@@ -245,9 +245,10 @@ async function selectTeam(id) {
   // Compare-and-Swap im Kern: bei parallelem Beitritt retryt der Server-Konflikt
   // automatisch, statt den fremden Eintrag zu überschreiben
   const result = await seat.claim(gameCode, id);
-  if (!result) { // false = Team belegt, null = Netzwerkfehler → Liste frisch laden
+  if (!result) { // false = belegt/zurückgesetzt, null = Netzwerkfehler → Stand frisch laden
     const check = await GameSync.load(gameCode);
-    if (check) { remoteState = check; showTeamSelect(check); }
+    if (check && result === false) onLobbyUpdate(check); // Guard: Reset → abmelden, sonst Teamwahl
+    else if (check) { remoteState = check; showTeamSelect(check); }
     return;
   }
   remoteState = result;
@@ -261,6 +262,7 @@ function startPlayView() {
   buildLocalGrid();
   renderCanvas(remoteState);
   applyState(remoteState);
+  restoreQuestion(remoteState);
   GameSync.subscribe(gameCode, onRemoteUpdate);
 }
 
@@ -473,7 +475,7 @@ function applyState(state) {
   } else if (state.phase === 'direction') {
     showDirectionLocal(state);
   } else if (state.phase === 'question') {
-    // modal already open locally, no action needed
+    // Modal ist lokal offen; nach F5 / neuem Beitritt öffnet es restoreQuestion()
   }
 }
 
@@ -674,6 +676,7 @@ function chooseDirection(dir) {
 function skipTurn() {
   if (!remoteState) return;
   const newState = JSON.parse(JSON.stringify(remoteState));
+  newState.activeQuestion = null;
   newState.phase = 'rolling';
   newState.diceValue = 0;
   newState.stepsRemaining = 0;
@@ -720,7 +723,57 @@ function showQuestionModal() {
   if (!pool.length) { resolveQuestionResult(false); return; }
   const q = pool[Math.floor(Math.random() * pool.length)];
   questionContext.question = q;
+  const isMC = renderQuestion(q);
 
+  const newState = JSON.parse(JSON.stringify(remoteState));
+  newState.activeQuestion = {
+    id: q.id, question: q.question,
+    teamIdx: myTeamId, contextType: questionContext.type,
+    target: Object.assign({}, questionContext.target),
+    questionResult: null, needsTeacherEval: !isMC
+  };
+  if (isMC) {
+    const correctOpts = isMultiCorrect(q)
+      ? q.correctIndices.map(i => q.options[i])
+      : [q.options[q.correctIndex ?? 0]];
+    Object.assign(newState.activeQuestion, { options: q.options, correctOptions: correctOpts, answer: correctOpts.join(', ') });
+  } else {
+    newState.activeQuestion.answer = q.answer || q.hint || '';
+  }
+  postState(newState);
+  try { sessionStorage.removeItem('lab_qstart_' + gameCode); } catch {}   // neue Frage: volle Zeit
+  startQuestionTimer(q);
+}
+
+// Restzeit statt voller Zeit, wenn die Seite während der Frage neu geladen wurde
+function startQuestionTimer(q) {
+  startTimer(remoteState.config?.timerSeconds || 0, gsElapsedSec('lab_qstart_' + gameCode, q.id));
+}
+
+// Nach F5 (oder neuem Beitritt) mitten in der eigenen Frage: dieselbe Frage wieder zeigen,
+// ohne neu auszuwählen oder zu speichern. Nur beim Start der Spielansicht aufrufen.
+function restoreQuestion(state) {
+  if (state.phase !== 'question' || state.currentTeamIdx !== myTeamId) return;
+  const aq = state.activeQuestion;
+  const q = aq && allQuestions.find(x => x.id === aq.id);
+  if (!q || !aq.target) {
+    // Frage nicht (mehr) bekannt: der Zug darf trotzdem nicht stehen bleiben
+    document.getElementById('play-area').innerHTML = `
+      <div class="wait-screen">
+        <div class="wait-text">Die offene Frage konnte nicht geladen werden.</div>
+        <button class="btn-action btn-skip" onclick="skipTurn()">Zug beenden</button>
+      </div>`;
+    return;
+  }
+  questionContext = { type: aq.contextType, target: aq.target, question: q,
+    resetUsed: (state.usedQuestionIds || []).includes(q.id) };
+  renderQuestion(q);
+  if (aq.questionResult === true || aq.questionResult === false) resolveQuestionResult(aq.questionResult);
+  else startQuestionTimer(q);
+}
+
+// Fragefenster aufbauen und öffnen (nur Anzeige) → true bei Multiple Choice
+function renderQuestion(q) {
   const modal = document.getElementById('question-modal');
   document.getElementById('q-cat-name').textContent = q.kategorieName?.split(' › ').pop() || '';
   const diffEl = document.getElementById('q-difficulty');
@@ -743,7 +796,10 @@ function showQuestionModal() {
   const prevWait = document.getElementById('q-teacher-wait');
   if (prevWait) prevWait.remove();
 
-  if (q.type === 'multiple_choice' && q.options?.length) {
+  const isMC = q.type === 'multiple_choice' && q.options?.length > 0;
+  _waitingForTeacher = !isMC;
+
+  if (isMC) {
     // MC: Spieler antwortet selbst (Tür und Symbol)
     optEl.style.display = ''; openSec.style.display = 'none'; optEl.innerHTML = '';
 
@@ -780,21 +836,6 @@ function showQuestionModal() {
         btn.onclick = () => resolveChoice(i); optEl.appendChild(btn);
       });
     }
-
-    const correctOpts = isMultiCorrect(q)
-      ? q.correctIndices.map(i => q.options[i])
-      : [q.options[q.correctIndex ?? 0]];
-    const mcAqState = JSON.parse(JSON.stringify(remoteState));
-    mcAqState.activeQuestion = {
-      id: q.id, question: q.question, options: q.options,
-      correctOptions: correctOpts, answer: correctOpts.join(', '),
-      teamIdx: myTeamId, contextType: questionContext.type,
-      target: Object.assign({}, questionContext.target),
-      questionResult: null, needsTeacherEval: false
-    };
-    postState(mcAqState);
-    startTimer(remoteState.config?.timerSeconds || 0);
-
   } else {
     // Offen: Lehrkraft bewertet — Timer ist Bedenkzeit, danach wartet Schüler
     optEl.style.display = 'none'; openSec.style.display = '';
@@ -808,21 +849,10 @@ function showQuestionModal() {
     waitEl.style.display = 'none';
     waitEl.textContent = '⏳ Warte auf Spielleiter…';
     openSec.appendChild(waitEl);
-
-    _waitingForTeacher = true;
-
-    const openState = JSON.parse(JSON.stringify(remoteState));
-    openState.activeQuestion = {
-      id: q.id, question: q.question, answer: q.answer || q.hint || '',
-      teamIdx: myTeamId, contextType: questionContext.type,
-      target: Object.assign({}, questionContext.target),
-      questionResult: null, needsTeacherEval: true
-    };
-    postState(openState);
-    startTimer(remoteState.config?.timerSeconds || 0);
   }
 
   modal.classList.add('active');
+  return isMC;
 }
 
 function resolveChoice(idx) {
@@ -999,12 +1029,12 @@ function showFinished(state) {
 }
 
 // ── Timer ─────────────────────────────────────────────────────────
-function startTimer(seconds) {
+function startTimer(seconds, elapsed) {
   clearTimer();
   const bar = document.getElementById('q-timer-bar'), txt = document.getElementById('q-timer-text');
   if (!seconds) { if (bar) bar.style.width = '0%'; return; }
-  let rem = seconds;
-  if (bar) bar.style.width = '100%';
+  let rem = Math.max(1, seconds - (elapsed || 0));
+  if (bar) bar.style.width = (rem / seconds * 100) + '%';
   if (txt) txt.textContent = rem + 's';
   timerInterval = setInterval(() => {
     rem--;
