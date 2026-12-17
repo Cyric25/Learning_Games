@@ -738,7 +738,7 @@ function gsCreateTeamSeat(cfg) {
  *   roster.playerId(code)      vorhandene oder neue Id ('p-<zeit36>-<zufall36>'), unter idKey gespeichert
  *   roster.saved(code)         gespeicherte Id oder null (legt nichts an)
  *   roster.join(code, name)    setViewerId(Id) VOR dem Laden; mutate → players += {id,name,joinedAt}
- *                              (schon dabei → unverändert speichern) → Stand | null
+ *                              (schon dabei → nichts speichern, geladener Stand) → Stand | null
  *   roster.kick(code, id)      mutate → players -= id, turnOrder -= id (currentTurnIdx klemmen), onKick
  *                              → Stand | null
  *   roster.reconnect(code, gs) gespeicherte Id in gs.players → Id (setViewerId); sonst Schlüssel
@@ -793,13 +793,16 @@ function gsCreateRoster(cfg) {
       if (!c) return null;
       if (c !== curCode) { curCode = c; mine = null; joinRev = null; }
       const id = api.playerId(c);
+      let present = null;   // geladener Stand, falls die Id schon eingetragen ist
       setViewer(id);   // vor dem ersten Laden: schon die erste Antwort ist gefiltert
-      const res = await storage.mutate(draft => {
+      const saved = await storage.mutate(draft => {
         if (!Array.isArray(draft.players)) draft.players = [];
-        if (draft.players.some(p => p.id === id)) return; // schon dabei (Re-Join)
+        // Re-Join: nicht speichern – der Stand ist gefiltert, das Geheimwort ginge verloren
+        if (draft.players.some(p => p.id === id)) { present = draft; return false; }
         draft.players.push({ id, name, joinedAt: new Date().toISOString() });
         if (onJoin) onJoin(draft, id, name);
       }, { code: c });
+      const res = saved || present;
       if (!res) return null;
       mine = id;
       joinRev = revOf(res);
