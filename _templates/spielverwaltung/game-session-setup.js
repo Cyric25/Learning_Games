@@ -56,7 +56,8 @@ const _xxCore = gsCreateStorage({
   lsKey: c => 'xx_gs_' + c,         // Pflicht; eigener Präfix pro Spiel
   lsScanPrefix: 'xx_gs_',           // Registry-Fallback ohne Server
   serialize: _xxSer, deserialize: _xxDeser,
-  // sanitize: gs => gs,            // z. B. Namen klemmen (Just One: _joSanitizeState)
+  // sanitize: gs => gs,            // z. B. Namen klemmen und Ids prüfen (gsDropBadIds/gsSafeId/
+                                    // gsSafeNum aus dem Kern; Just One: _joSanitizeState)
   // viewerFilter: true,            // nur Roster-Spiele mit Geheimfeldern (Just One/Insider/Hochstapler)
   sseRetryMs: 0,                    // 0 = nach SSE-Fehler dauerhaft Polling; 10000 = Standard
   // cacheLoads: true,              // nur Risiko-Quiz: jeden Stand roh nach localStorage spiegeln

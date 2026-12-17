@@ -16,7 +16,11 @@
 // JSON.stringify() serialisiert bei Arrays nur Index-Elemente, beliebige
 // String-Properties werden stillschweigend verworfen. Deshalb hier auf
 // ein echtes Objekt zurückklemmen, bevor irgendein Code damit arbeitet.
+//
+// Ids landen in onclick-Handlern (Kick, Streichen, Abstimmung): Einträge mit
+// ungültiger Id verwirft gsDropBadIds (Kern), bevor etwas gerendert wird.
 function _joSanitizeState(gs) {
+  gsDropBadIds(gs, { ids: ['guesserId'], lists: ['struckIds'], maps: ['clues'] });
   if (Array.isArray(gs.players)) {
     gs.players = gs.players.map(p => ({
       ...p,

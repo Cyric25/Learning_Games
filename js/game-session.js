@@ -83,9 +83,9 @@
 
 /** Id für onclick-Handler/HTML: String aus [A-Za-z0-9_-]{1,64} (Text oder Zahl), sonst ''. */
 function gsSafeId(v) {
-  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  if (typeof v !== 'string' && !(typeof v === 'number' && isFinite(v))) return '';
   const s = String(v);
-  return /^[A-Za-z0-9_-]{1,64}$/.test(s) && s !== 'NaN' && s !== 'Infinity' && s !== '-Infinity' ? s : '';
+  return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : '';
 }
 
 /** Zahl für HTML: endliche Zahl (auch als Text wie '42'), sonst fallback (Standard 0); null bleibt null. */

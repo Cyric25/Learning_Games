@@ -10,7 +10,11 @@
 // Dictionary-artige Stelle im Zustand (Schlüssel = playerId) und muss
 // deshalb nach jedem Laden auf ein echtes Objekt zurückgeklemmt werden
 // (sonst verwirft JSON.stringify() gesetzte Stimmen lautlos).
+//
+// Ids landen in onclick-Handlern (Kick, Streichen, Abstimmung): Einträge mit
+// ungültiger Id verwirft gsDropBadIds (Kern), bevor etwas gerendert wird.
 function _inSanitizeState(gs) {
+  gsDropBadIds(gs, { ids: ['masterId', 'insiderId', 'votedId'], lists: ['runoffIds'], votes: ['votes'] });
   if (Array.isArray(gs.players)) {
     gs.players = gs.players.map(p => ({
       ...p,
