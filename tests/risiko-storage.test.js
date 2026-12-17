@@ -21,6 +21,63 @@ function setup(protocol) {
 }
 const BASE = 'http://localhost:8080/spiele-test/api.php';
 
+// ---- AP-7.3: Lehrkraft-Seite (game.js) gegen einen Server-Nachbau ----------------
+// Server wie api.php: _rev, 409 bei falscher _baseRev, takenTeams-Merge bei Plain-Saves.
+const copy = x => JSON.parse(JSON.stringify(x));
+const LQ = extra => Object.assign({
+  id: 'q1', teamId: 1, openedAt: 1000, resolved: false, answer: null, selectedMcIndex: null,
+  selectedMcIndices: null, stealPhase: false, stealCandidates: [], stealPickedTeam: null, teamPassedQuestion: false,
+}, extra || {});
+const RUN = extra => GS(Object.assign({
+  meta: { gameCode: 'AB12', title: 'Test', createdAt: '2026-01-01', settings: { timerEnabled: true, timerSeconds: 30, stealMode: true, startCapital: 500 } },
+  teams: [1, 2, 3].map(id => ({ id, name: 'T' + id, color: '#123456', score: 500, history: [] })),
+  activeTeamIds: [1, 2], currentTeamIndex: 0, boardSlots: [{ type: 'category', categoryId: 'c', displayName: 'C' }],
+  session: { playedQuestions: {}, playedCells: {} }, takenTeams: [1, 2], liveQuestion: LQ(),
+}, extra || {}));
+const CATS = [{ id: 'c', name: 'C', subcategories: [{ id: 's', name: 'S', questions: [
+  { id: 'q1', type: 'open', question: 'F', answer: 'A', difficulty: 100 },
+  { id: 'q2', type: 'mc', question: 'M', answer: 'A', options: ['A', 'B'], correctIndex: 0, difficulty: 200 }] }] }];
+
+function fakeServer(env, start) {
+  const srv = { st: copy(start), posts: [], gate: null, fail: false };
+  const post = b => {
+    const p = JSON.parse(b);
+    srv.posts.push(copy(p));
+    if ('_baseRev' in p && p._baseRev !== srv.st._rev) return { status: 409, body: copy(srv.st) };
+    delete p._baseRev;
+    if (!('takenTeams' in p) && 'takenTeams' in srv.st) p.takenTeams = srv.st.takenTeams;
+    p._rev = srv.st._rev + 1;
+    srv.st = p;
+    return { body: { ok: true, rev: p._rev } };
+  };
+  srv.edit = fn => { const d = copy(srv.st); fn(d); d._rev++; srv.st = d; };   // Schreibzugriff eines Schuelergeraets
+  env.fetch.on('GET', '?f=game&code=AB12', () => (srv.gate ? srv.gate('GET') : 0) || { body: copy(srv.st) });
+  env.fetch.on('POST', '?f=game&code=AB12', async c => {
+    if (srv.fail) return { status: 500 };
+    const g = srv.gate && srv.gate('POST', JSON.parse(c.body));
+    if (g) { const r = await g; if (r) return r; }
+    return post(c.body);
+  });
+  return srv;
+}
+
+// Lehrkraft-Seite mit offener Frage q1 (Stand = Serverstand)
+function teacher(state, protocol) {
+  const { env, sm } = setup(protocol);
+  env.ctx.renderRichContent = x => x;
+  env.ctx.rqFloatScoreDelta = () => {};
+  env.load('risiko-quiz/js/game.js');
+  const st = state || RUN();
+  const srv = fakeServer(env, st);
+  if (protocol === 'file:') env.localStorage.setItem(KEY, JSON.stringify(st));
+  sm.setGameCode('AB12');
+  env.ctx.__gs = Object.assign(copy(st), { categories: copy(CATS) });
+  env.run('gameData = __gs; currentQuestionId = gameData.liveQuestion ? gameData.liveQuestion.id : null; currentSlot = gameData.boardSlots[0];');
+  return { env, sm, srv, gd: () => env.run('gameData'), save: o => { env.ctx.__o = o; env.run('autosave(__o)'); } };
+}
+const settle = env => env.flush(40);
+const MELDUNG = id => ({ teamId: id, teamName: 'T' + id, timestamp: 2000 + id });
+
 module.exports = {
   'Risiko: Kern-Objekt _rqCore ist global, Code wird geteilt und gross geschrieben': async () => {
     const { env, sm } = setup();
@@ -179,5 +236,353 @@ module.exports = {
     assert.strictEqual(env.localStorage.getItem('rq_questions'), '{"categories":[]}');
     await sm.loadGamesRegistry();
     assert.ok(env.fetch.calls.every(c => c.url.startsWith('http://localhost:8080/spiele-test/root/api.php?f=')));
+  },
+
+  // ── N7: Speichern der Lehrkraft gegen gleichzeitige Schueleraktionen ─────────────
+  'N7: Meldung „Ich weiß es!“ uebersteht einen Autosave mit aelterem Stand': async () => {
+    const t = teacher();
+    t.srv.edit(d => { d.liveQuestion.stealCandidates.push(MELDUNG(2)); });
+    t.save();
+    await settle(t.env);
+    assert.deepStrictEqual(t.srv.st.liveQuestion.stealCandidates, [MELDUNG(2)]);
+    assert.strictEqual(t.srv.st._rev, 7, 'ein Schuelergeraet + ein Autosave');
+  },
+
+  'N7: Meldung zwischen Laden und Schreiben des Autosaves (409) bleibt, keine Doppelten': async () => {
+    const t = teacher();
+    t.gd().liveQuestion.stealCandidates = [MELDUNG(2)];
+    let once = true;
+    t.srv.gate = m => { if (m === 'POST' && once) { once = false; t.srv.edit(d => { d.liveQuestion.stealCandidates = [MELDUNG(2), MELDUNG(3)]; }); } };
+    t.save();
+    await settle(t.env);
+    assert.deepStrictEqual(t.srv.st.liveQuestion.stealCandidates, [MELDUNG(2), MELDUNG(3)]);
+  },
+
+  'N7: „Weiß nicht“ und MC-Antwort bleiben erhalten; Punkte zaehlt nur die Lehrkraft, genau einmal': async () => {
+    let t = teacher();
+    t.srv.edit(d => { d.liveQuestion.teamPassedQuestion = true; });
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.liveQuestion.teamPassedQuestion, true);
+
+    t = teacher(RUN({ liveQuestion: LQ({ id: 'q2' }) }));
+    t.srv.edit(d => { Object.assign(d.liveQuestion, { selectedMcIndex: 0, selectedMcIndices: [0], autoResolved: true, autoCorrect: true }); });
+    t.gd().liveQuestion.selectedMcIndex = 1;   // Vormerkung der Lehrkraft verliert gegen die Antwort
+    t.save();
+    await settle(t.env);
+    const lq = t.srv.st.liveQuestion;
+    assert.deepStrictEqual([lq.autoResolved, lq.autoCorrect, lq.selectedMcIndex, lq.selectedMcIndices], [true, true, 0, [0]]);
+    assert.strictEqual(t.srv.st.teams[0].score, 500, 'noch nicht gewertet');
+    for (let i = 0; i < 2; i++) { t.env.ctx.__s = copy(t.srv.st); t.env.run('handleTeamAction(__s)'); }
+    await settle(t.env);
+    const s = t.srv.st;
+    assert.strictEqual(s.teams[0].score, 700);
+    assert.strictEqual(s.teams[0].history.length, 1);
+    assert.deepStrictEqual(s.session.playedQuestions, { q2: { playedBy: 1, correct: true } });
+    assert.strictEqual(Object.keys(s.session.playedCells).length, 1);
+    assert.strictEqual(s.liveQuestion.resolved, true);
+    t.env.run('closeModal()');
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.currentTeamIndex, 1, 'Teamwechsel genau einmal');
+    assert.strictEqual(t.srv.st.liveQuestion, null);
+    assert.strictEqual(t.srv.st.teams[0].score, 700);
+  },
+
+  'N7: schon aufgeloest → Antwort/Passen des Geraets wird nicht zurueckgeholt, Meldung schon': async () => {
+    const t = teacher();
+    t.srv.edit(d => { Object.assign(d.liveQuestion, { teamPassedQuestion: true, autoResolved: true, autoCorrect: true, selectedMcIndex: 1, stealCandidates: [MELDUNG(2)] }); });
+    t.env.run('resolveQuestion(false)');
+    await settle(t.env);
+    const lq = t.srv.st.liveQuestion;
+    assert.strictEqual(lq.resolved, true);
+    assert.strictEqual(lq.teamPassedQuestion, false);
+    assert.ok(!lq.autoResolved);
+    assert.strictEqual(lq.selectedMcIndex, null);
+    assert.deepStrictEqual(lq.stealCandidates, [MELDUNG(2)]);
+    assert.strictEqual(t.srv.st.teams[0].score, 400);
+  },
+
+  'N7: „Weiß nicht“ verarbeitet → kommt nicht zurueck, auch wenn die Frage nicht resolved ist': async () => {
+    const t = teacher(RUN({ teams: RUN().teams.map(x => Object.assign(x, { score: x.id === 1 ? 500 : 0 })) }));
+    t.srv.edit(d => { d.liveQuestion.teamPassedQuestion = true; });
+    t.env.ctx.__s = copy(t.srv.st);
+    t.env.run('handleTeamAction(__s)');
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.liveQuestion.teamPassedQuestion, false);
+    assert.ok(t.srv.st.session.playedQuestions.q1);
+  },
+
+  'N7: andere Frage, erneut geoeffnete oder geschlossene Frage → nichts aus der alten uebernehmen': async () => {
+    for (const lq of [LQ({ id: 'q2' }), LQ({ openedAt: 5000 }), null]) {
+      const t = teacher();
+      t.srv.edit(d => { Object.assign(d.liveQuestion, { teamPassedQuestion: true, autoResolved: true, autoCorrect: true, stealCandidates: [MELDUNG(2)] }); });
+      t.gd().liveQuestion = copy(lq);
+      t.save();
+      await settle(t.env);
+      assert.deepStrictEqual(t.srv.st.liveQuestion, lq);
+    }
+  },
+
+  'N7: Beitritt/Kick und _rev kommen vom Server, resetCount und Spielstand von der Lehrkraft': async () => {
+    const t = teacher();
+    t.srv.edit(d => { d.takenTeams = [2, 3]; });
+    t.gd().teams[0].score = 900;
+    t.save();
+    await settle(t.env);
+    const s = t.srv.st;
+    assert.deepStrictEqual(s.takenTeams, [2, 3]);
+    assert.strictEqual(s.resetCount, 2);
+    assert.strictEqual(s.teams[0].score, 900);
+    assert.ok(!('categories' in s));
+    assert.strictEqual(t.srv.posts[0]._baseRev, 6);
+  },
+
+  'N7: Zellenwahl – ungesehene bleibt, verarbeitete verschwindet, bei offener Frage entfaellt sie': async () => {
+    const cell = { slotIdx: 0, diff: 100, teamId: 1, timestamp: 7 };
+    const t = teacher(RUN({ liveQuestion: null }));
+    t.srv.edit(d => { d.pendingCellAction = cell; });
+    t.save();
+    await settle(t.env);
+    assert.deepStrictEqual(t.srv.st.pendingCellAction, cell, 'noch nicht gesehen');
+    t.srv.edit(d => { d.pendingCellAction = Object.assign({}, cell, { teamId: 2 }); });   // nicht am Zug → verwerfen
+    t.env.run('startCellActionPoll()');
+    await t.env.advance(600); await settle(t.env);
+    assert.ok(!t.srv.st.pendingCellAction, 'abgelehnt und geloescht');
+    const posts = t.srv.posts.length;
+    await t.env.advance(1800); await settle(t.env);
+    assert.strictEqual(t.srv.posts.length, posts, 'keine Dauerschleife');
+    t.srv.edit(d => { d.pendingCellAction = cell; });
+    await t.env.advance(600); await settle(t.env);
+    assert.strictEqual(t.srv.st.liveQuestion.id, 'q1', 'Frage geoeffnet');
+    assert.ok(!t.srv.st.pendingCellAction);
+  },
+
+  'N7: Autosaves bleiben in Reihenfolge, wartende werden zusammengefasst, Stand im Aufrufmoment': async () => {
+    const t = teacher();
+    let free; const gate = new Promise(r => { free = r; });
+    let first = true;
+    t.srv.gate = m => { if (m === 'POST' && first) { first = false; return gate; } };
+    t.gd().teams[0].score = 1; t.save();
+    await settle(t.env);
+    t.gd().teams[0].score = 2; t.save();
+    t.gd().teams[0].score = 3; t.save();
+    t.gd().teams[0].score = 4;   // neuere lokale Eingabe, noch nicht gespeichert
+    await settle(t.env);
+    assert.strictEqual(t.srv.posts.length, 0, 'der zweite wartet auf den ersten');
+    free();
+    await settle(t.env);
+    assert.deepStrictEqual(t.srv.posts.map(p => p.teams[0].score), [1, 3]);
+    assert.strictEqual(t.gd().teams[0].score, 4, 'lokaler Stand bleibt unberuehrt');
+  },
+
+  'N7: Reset hinter einem laufenden Autosave gewinnt, leert takenTeams; Start danach ebenso': async () => {
+    const t = teacher();
+    let free; const gate = new Promise(r => { free = r; });
+    let first = true;
+    t.srv.gate = m => { if (m === 'POST' && first) { first = false; return gate; } };
+    t.save();
+    await settle(t.env);
+    t.env.run('resetGame()');
+    free();
+    await settle(t.env);
+    let s = t.srv.st;
+    assert.deepStrictEqual([s.status, s.resetCount, s.takenTeams, s.liveQuestion], ['setup', 3, [], null]);
+    assert.ok(s.teams.every(x => x.score === 0));
+    t.gd().boardSlots = RUN().boardSlots;
+    t.env.run('startGame()');
+    await settle(t.env);
+    s = t.srv.st;
+    assert.deepStrictEqual([s.status, s.resetCount, s.takenTeams], ['running', 3, []]);
+  },
+
+  'N7: haengender Autosave blockiert nicht dauerhaft und holt nach einem Reset nichts zurueck': async () => {
+    const t = teacher();
+    let free; const gate = new Promise(r => { free = r; });
+    let first = true;
+    t.srv.gate = m => { if (m === 'POST' && first) { first = false; return gate; } };
+    t.save();
+    await settle(t.env);
+    t.env.run('resetGame()');
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.status, 'running');
+    await t.env.advance(20000); await settle(t.env);
+    assert.strictEqual(t.srv.st.status, 'setup');
+    free();   // der alte POST trifft verspaetet ein → 409 → keine Wiederholung
+    await settle(t.env);
+    assert.deepStrictEqual([t.srv.st.status, t.srv.st.resetCount], ['setup', 3]);
+  },
+
+  'N7: Server kennt schon einen neueren Reset (zweiter Lehrkraft-Tab) → alter Stand wird nicht geschrieben': async () => {
+    const t = teacher();
+    t.srv.edit(d => { d.status = 'setup'; d.resetCount = 3; d.liveQuestion = null; d.takenTeams = []; });
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(t.srv.posts.length, 0);
+    assert.strictEqual(t.srv.st.status, 'setup');
+  },
+
+  'N7: mutate liefert null (Laden scheitert, Dauerkonflikt) → Plain-Save ohne takenTeams; Fehler blockiert nicht': async () => {
+    let t = teacher();
+    t.srv.gate = (m, b) => (m === 'GET' ? { status: 500 } : 0);
+    t.env.localStorage.clear();
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(t.srv.posts.length, 1);
+    assert.ok(!('_baseRev' in t.srv.posts[0]) && !('takenTeams' in t.srv.posts[0]));
+
+    t = teacher();
+    t.srv.gate = (m, b) => (m === 'POST' && '_baseRev' in b ? { status: 409, body: copy(t.srv.st) } : 0);
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(t.srv.st._rev, 6);
+    assert.deepStrictEqual(t.srv.st.takenTeams, [1, 2]);
+
+    t = teacher();
+    t.srv.fail = true;
+    t.save(); await settle(t.env);
+    t.srv.fail = false;
+    t.gd().teams[0].score = 7;
+    t.save(); await settle(t.env);
+    assert.strictEqual(t.srv.st.teams[0].score, 7);
+  },
+
+  'N7: ohne Server – Meldung aus einem anderen Fenster bleibt, Reset gewinnt': async () => {
+    const t = teacher(RUN(), 'file:');
+    const st = RUN(); st.liveQuestion.stealCandidates = [MELDUNG(2)]; st.takenTeams = [2];
+    t.env.localStorage.setItem(KEY, JSON.stringify(st));
+    t.gd().teams[0].score = 5;
+    t.save();
+    await settle(t.env);
+    const ls = () => JSON.parse(t.env.localStorage.getItem(KEY));
+    assert.deepStrictEqual(ls().liveQuestion.stealCandidates, [MELDUNG(2)]);
+    assert.deepStrictEqual(ls().takenTeams, [2]);
+    assert.strictEqual(ls().teams[0].score, 5);
+    t.save();
+    t.env.run('resetGame()');
+    await settle(t.env);
+    assert.deepStrictEqual([ls().status, ls().resetCount, ls().takenTeams], ['setup', 3, []]);
+    assert.strictEqual(t.env.fetch.calls.length, 0);
+  },
+
+  'N7: Echo des eigenen Speicherns setzt eine neuere MC-Auswahl der Lehrkraft nicht zurueck': async () => {
+    const t = teacher(RUN({ liveQuestion: LQ({ id: 'q2' }) }));
+    t.env.run('selectMcAnswer(0)');
+    await settle(t.env);
+    t.env.ctx.__s = copy(t.srv.st);
+    t.env.run('selectMcAnswer(1); handleTeamAction(__s);');
+    assert.strictEqual(t.gd().liveQuestion.selectedMcIndex, 1);
+  },
+
+  // ── N5: Status in der Spielliste ─────────────────────────────────────────────────
+  'N5: phase = status in POST, mutate und Offline-Registry; ohne status kein neues Feld': async () => {
+    let { env, sm } = setup();
+    const srv = fakeServer(env, GS());
+    sm.setGameCode('AB12');
+    await sm.saveGameState(GS({ phase: 'setup' }));
+    assert.strictEqual(srv.st.phase, 'running');
+    await sm.mutate(d => { d.status = 'finished'; });
+    assert.strictEqual(srv.st.phase, 'finished');
+    const alt = GS(); delete alt.status;
+    await sm.saveGameState(alt);
+    assert.ok(!('phase' in srv.st));
+    ({ env, sm } = setup('file:'));
+    await sm.saveGameStateByCode('AB12', GS());
+    assert.strictEqual((await sm.loadGamesRegistry()).AB12.status, 'running');
+  },
+
+  // ── N6: erster Klick klappt auf ──────────────────────────────────────────────────
+  'N6: erster Klick auf eine eingeklappte Kategorie klappt auf, zweiter zu': async () => {
+    const t = teacher();
+    const clicks = [];
+    const orig = t.env.document.createElement;
+    t.env.document.createElement = tag => { const e = orig(tag); e.addEventListener = (n, f) => clicks.push([e, f]); return e; };
+    const header = () => { clicks.length = 0; t.env.run('renderSlotSourceList()'); return clicks.find(c => /slot-cat-header/.test(c[0].className)); };
+    let h = header();
+    assert.ok(/collapsed/.test(h[0].className));
+    h[1](); h = header();
+    assert.ok(!/collapsed/.test(h[0].className));
+    h[1]();
+    assert.ok(/collapsed/.test(header()[0].className));
+  },
+
+  // ── N14 / N16: Reset und „Nochmal spielen“ ───────────────────────────────────────
+  'N14: nach Reset und „Nochmal spielen“ sind die bisherigen Teams vorausgewaehlt, leere Liste = alle': async () => {
+    for (const fn of ['resetGame()', 'replayGame()']) {
+      const t = teacher();
+      t.env.run(fn);
+      t.env.run('showTeamSelectScreen()');
+      assert.deepStrictEqual(plain(t.env.run('selectedTeamIds')), [1, 2], fn);
+      t.gd().activeTeamIds = [];
+      t.env.run('showTeamSelectScreen()');
+      assert.deepStrictEqual(plain(t.env.run('selectedTeamIds')), [1, 2, 3], 'leer = alle');
+      await settle(t.env);
+    }
+  },
+
+  'N16: Reset bei offener Frage – Modal zu, kein Timer/keine Abfrage wertet oder speichert nach': async () => {
+    for (const fn of ['resetGame()', 'replayGame()']) {
+      const t = teacher();
+      t.env.el('question-modal').classList.add('open');
+      t.env.run('timerRemaining = 3; startTimer(); startTeamActionPoll(); startCellActionPoll(); scoresBeforeQuestion = {1: 1}; stealPhase = true; modalResolved = true;');
+      await settle(t.env);
+      const es = t.env.lastEventSource();
+      t.env.run(fn);
+      assert.ok(!t.env.el('question-modal').classList.contains('open'), fn);
+      assert.ok(es.closed);
+      assert.deepStrictEqual(plain(t.env.run('[currentQuestionId, currentSlot, stealPhase, modalResolved, scoresBeforeQuestion]')), [null, null, false, false, null]);
+      await settle(t.env);
+      const posts = t.srv.posts.length;
+      assert.strictEqual(posts, 1, 'nur der Reset selbst');
+      await t.env.advance(60000); await settle(t.env);
+      assert.strictEqual(t.srv.posts.length, posts);
+      assert.strictEqual(t.srv.st.teams[0].score, 0);
+      assert.strictEqual(t.env.timers.pending(), 0);
+    }
+  },
+
+  'N16: Timer-Ablauf laedt gerade, waehrend zurueckgesetzt wird → keine Wertung, kein Spielende': async () => {
+    const t = teacher();
+    let free; const gate = new Promise(r => { free = r; });
+    t.srv.gate = m => (m === 'GET' ? gate : 0);
+    t.env.run('timerExpired()');
+    await settle(t.env);
+    t.env.run('resetGame()');
+    free();
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.status, 'setup');
+    assert.strictEqual(t.env.run('modalResolved'), false);
+    assert.strictEqual(t.srv.posts.length, 1);
+
+    const u = teacher();   // letzte Frage geschlossen → Endbildschirm nach 500 ms; Reset davor gewinnt
+    u.env.run("modalResolved = true; gameData.teams.forEach(x => { x.score = 0; }); closeModal(); resetGame();");
+    await u.env.advance(1000); await settle(u.env);
+    assert.strictEqual(u.srv.st.status, 'setup');
+  },
+
+  // ── N4: Zahlenfelder klemmen ─────────────────────────────────────────────────────
+  'N4: team.id, score und Verlaufswerte werden Zahlen; fehlende Felder bleiben weg, null bleibt null': async () => {
+    const { env, sm } = setup();
+    const x = '<img src=x onerror=alert(1)>';
+    const id = 1797450277255;
+    fakeServer(env, GS({ teams: [
+      { id, color: '#123456', score: 500, history: [{ difficulty: 100, scoreChange: -100, correct: false }] },
+      { id: x, color: '#123456', score: x, history: [{ difficulty: x, scoreChange: x }, null, {}] },
+      { color: '#123456' }, { id: 5, color: '#123456', score: null }, null] }));
+    sm.setGameCode('AB12');
+    const ts = plain((await sm.loadGameState()).teams);
+    assert.deepStrictEqual(ts[0], { id, color: '#123456', score: 500, history: [{ difficulty: 100, scoreChange: -100, correct: false }] });
+    assert.deepStrictEqual(ts[1], { id: 0, color: '#123456', score: 0, history: [{ difficulty: 0, scoreChange: 0 }, null, {}] });
+    assert.deepStrictEqual(ts[2], { color: '#123456' });
+    assert.strictEqual(ts[3].score, null);
+  },
+
+  'N7: leerer Verlauf kommt vom Server als [] (PHP) → gespielte Fragen gehen beim Speichern nicht verloren': async () => {
+    const t = teacher();
+    t.srv.edit(d => { d.session = { playedQuestions: [], playedCells: [] }; });
+    t.env.run("StorageManager.loadGameState().then(gs => { gameData = Object.assign(gs, { categories: __gs.categories }); })");
+    await settle(t.env);
+    t.env.run('resolveQuestion(true)');
+    await settle(t.env);
+    assert.deepStrictEqual(t.srv.st.session.playedQuestions, { q1: { playedBy: 1, correct: true } });
   },
 };
