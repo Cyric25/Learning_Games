@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-16 (AP-6.doc erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-17 (AP-7.1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -450,7 +450,7 @@ Jede Phase endet mit `AP-<N>.rev` (unabhängiges Review) und `AP-<N>.doc` (Dokum
 | 4 | Roster-Spiele | Just One, Insider, Hochstapler laufen über den Kern inkl. Roster-Baustein; Viewer-Filter unverändert wirksam | AP-4.1 … AP-4.4, AP-4.rev, AP-4.doc |
 | 5 | Risiko-Quiz (Master) | Risiko-Quiz-Spielstände, Spielwähler und Schülerbeitritt (jetzt exklusiv, mit Kick) über den Kern; Fragen-DB-Methoden unverändert | AP-5.1 … AP-5.4, AP-5.rev, AP-5.doc |
 | 6 | Abschluss | Vorlagen, CLAUDE.md und Doku beschreiben nur noch den Kern; keine Storage-Duplikate mehr | AP-6.1 … AP-6.2, AP-6.rev, AP-6.doc |
-| 7 | Nachtrag: Altbestandsfehler | Alle Einträge der Sammelliste (Abschnitt 11) sind behoben, bewusst akzeptiert oder als nicht reproduzierbar belegt | AP-7.1 … AP-7.4, AP-7.rev, AP-7.doc |
+| 7 | Nachtrag: Altbestandsfehler | Alle Einträge der Sammelliste (Abschnitt 11) sind behoben, bewusst akzeptiert oder als nicht reproduzierbar belegt | AP-7.1 … AP-7.6, AP-7.rev, AP-7.doc |
 
 ## 7. Arbeitspakete
 
@@ -2206,7 +2206,7 @@ Branch `sv-phase-7`; Merge und Push wie in den anderen Phasen. Das ZIP (einmalig
 
 ### AP-7.1: Sammelliste bestätigen und zuschneiden
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-6.doc
@@ -2218,20 +2218,26 @@ notieren, Eintrag einem AP zuordnen (7.2–7.4, bei Bedarf neue APs ergänzen).
 Einträge, die eine Entscheidung des Betreibers brauchen, dem Orchestrator melden.
 
 **Betroffene Dateien:**
-- `PLAN-spielverwaltung.md` (Abschnitt 11, AP-7.2–7.4)
+- `PLAN-spielverwaltung.md` (Abschnitt 11, AP-7.2–7.6)
 
 **Akzeptanzkriterien:**
-- [ ] Jeder Eintrag ist bestätigt, widerlegt oder zur Entscheidung vorgelegt.
-- [ ] AP-7.2–7.4 nennen konkrete Dateien, Lösungen und Testpfade.
+- [x] Jeder Eintrag ist bestätigt, widerlegt oder zur Entscheidung vorgelegt.
+- [x] AP-7.2–7.6 nennen konkrete Dateien, Lösungen und Testpfade.
 
 **Tests:**
 - entfällt (Reproduktionen im Testprotokoll).
 
 **Übergabenotiz:**
+- **Ergebnis:** Kein Eintrag widerlegt. N15 ist auf QuizPfad und Leiterspiel eingegrenzt, N4 betrifft alle acht Spiele. Neu: N21. Befunde stehen je Eintrag in Abschnitt 11.
+- **Belegart:** Reproduziert per Node gegen den Testserver: N1, N5, N7, N8, N11, N12, N17, N21; offline im Speicher-Nachbau: N18. N3 nur auf der Serverseite geprüft, N6 nur als Logik nachgestellt. Alle übrigen „nur aus dem Code“. **Nichts davon wurde im Browser geprüft**; die APs müssen den Fehler dort vor der Korrektur einmal zeigen.
+- **Zuschnitt und Reihenfolge:** AP-7.2 (alle Kern-Änderungen, `?v=` steigt nur einmal) zuerst. Danach dürfen AP-7.3 (Risiko) und AP-7.4 parallel laufen; AP-7.5 nach AP-7.4 (gleiche Dateien). AP-7.6 (Werkzeug, Vorlagen) ist unabhängig. AP-7.5 und AP-7.6 sind neu.
+- **Modell AP-7.4:** von sonnet auf opus geändert, weil die `api.php`-Regel den Schutz der Geheimfelder betrifft.
+- **Entscheidungen des Betreibers (jeweils mit Empfehlung):** E7 Einzelspiel-ZIPs weiter anbieten? Empfehlung: ja, gemeinsame Ordner und die drei fehlenden Spiele ergänzen (AP-7.6); sonst Funktion und `dist/` entfernen. E8 N9, N12 und den Rest von N17 akzeptieren? Empfehlung: ja. Nur E7 hält ein AP auf (AP-7.6, Teil N19).
+- **Zeilennummern** gelten für den Stand ddb5bde; vor dem Ändern per Suche nachziehen.
 
 ---
 
-### AP-7.2: Härtung gegen eingeschleusten Code
+### AP-7.2: Kern-Änderungen und Härtung der Ids
 
 **Status:** ☐ offen
 **Umfang:** M
@@ -2239,20 +2245,30 @@ Einträge, die eine Entscheidung des Betreibers brauchen, dem Orchestrator melde
 **Abhängigkeiten:** AP-7.1
 
 **Ziel & Kontext:**
-Sammelliste N2, N3, N4. Spielcodes zentral im Kern filtern
-(`gsCreateSelector`), danach den Adapter in `risiko-quiz/js/admin.js`
-entfernen; `playerId` und `team.position` nie roh in `onclick`/`innerHTML`.
-Kern-Änderung per TDD, `game-session.js?v=` auf allen Einbindungsseiten erhöhen.
+Sammelliste N2, N3, N11, N17, N18, N21. Einziges AP der Phase, das
+`js/game-session.js` ändert. TDD: zuerst rote Tests, dann Umsetzung.
+
+**Aufgaben:**
+1. **N21** `mutate`: Viewer-Id zu Beginn festhalten und für Laden, jeden POST und jede Wiederholung desselben Aufrufs verwenden. `roster.join` setzt die Id vorher, bleibt also richtig.
+2. **N11** `gsCreateRoster.join`: ist die Id schon in `players`, nichts speichern und den geladenen Stand zurückgeben (`mine`/`joinRev` wie bisher setzen). Der Test „Re-Join speichert unverändert“ in `tests/game-session.roster.test.js` (~140) beschreibt das alte Verhalten und wird bewusst angepasst; Kopfkommentar nachziehen.
+3. **N17** `gsCreateTeamSeat`: gespeicherte Wahl als `"<teamId>|<resetCount>"` (aus dem Stand nach `claim`, fehlend = 0). `saved()` liefert weiter nur die Zahl (`parseInt` liest auch das neue Format). `reconnect` verwirft die Wahl, wenn der Zusatz vorhanden ist und nicht zu `gs.resetCount` (fehlend = 0) passt. Alte reine Zahlen gelten wie bisher.
+4. **N18** `save` ohne Server und ohne `withTakenTeams`: `takenTeams` aus dem gespeicherten localStorage-Stand übernehmen, falls dort ein Array steht. `stripTakenTeams:false` bleibt ausgenommen.
+5. **N3** `gsCreateSelector.show()`: nur Codes nach `/^[A-Z0-9]{4,6}$/` anzeigen (wie `requireValidCode` in `api.php`). Danach `_rqSelectorStorage` in `risiko-quiz/js/admin.js` (~44–53) entfernen und `_rqCore` direkt übergeben.
+6. **Helfer** `gsSafeId(v)` (`/^[A-Za-z0-9_-]{1,64}$/`, sonst `''`) und `gsSafeNum(v, fallback)` (endliche Zahl, sonst Ersatzwert; `null` bleibt `null`) im Kern, für AP-7.3 und AP-7.5 mitbenutzt.
+7. **N2** in den `sanitize`-Hooks von Just One, Insider und Hochstapler Einträge mit ungültiger Id verwerfen: `players`, `turnOrder`, Schlüssel von `clues`/`votes` und deren Ziele, `guesserId`/`masterId`/`insiderId`/`impostorIds`, `runoffIds`, `votedId`, `speakOrder` (soweit vorhanden). `null` und fehlende Felder bleiben unverändert, denn gefilterte Stände enthalten sie regulär nicht.
+8. `game-session.js?v=7` auf allen Einbindungsseiten (25); `?v=` der geänderten Spieldateien ebenfalls erhöhen.
 
 **Betroffene Dateien:**
-- `js/game-session.js`, `tests/`, `risiko-quiz/js/admin.js`, Just One/Insider/Hochstapler (`js/game.js`, ggf. `js/play.js`), Leiterspiel (`js/leiterspiel.js`, `view.html`)
+- `js/game-session.js`, `tests/`, `risiko-quiz/js/admin.js`, `just-one/js/shared.js`, `insider/js/shared.js`, `hochstapler/js/shared.js`, alle 25 Einbindungsseiten (nur `?v=`)
 
 **Akzeptanzkriterien:**
-- [ ] Präparierte Codes, Ids und Positionen werden in keinem Spiel als Code ausgeführt (Test je Stelle).
-- [ ] Kern-Tests grün, Spielwähler und Kick in allen betroffenen Spielen unverändert bedienbar.
+- [ ] Je Aufgabe 1–7 ein Test, der ohne die Änderung rot ist; alle Kern-Tests grün.
+- [ ] Stände mit ungültigen Ids oder Codes erzeugen keine Karte, keinen Chip und keinen Abstimmungsknopf; gültige Stände bleiben durch `sanitize` inhaltlich gleich.
+- [ ] Gerät mit alter gespeicherter Teamwahl (reine Zahl) verbindet sich nach dem Update wieder.
+- [ ] `?v=6` kommt auf keiner Seite mehr vor; Adapter in Risiko ist weg, Spielliste dort unverändert bedienbar.
 
 **Tests:**
-- Kern-Tests; Browser mit präparierten Ständen auf dem Testserver.
+- `node tests/run-tests.js`; Browser: Spielwähler in einem Team-Spiel, einem Roster-Spiel und Risiko; Beitritt, F5, Kick, Abstimmung in Insider oder Hochstapler, Hinweis in Just One; Gerät schließen → Reset → anderes Gerät nimmt das Team → altes Gerät kommt zur Teamwahl.
 
 **Übergabenotiz:**
 
@@ -2266,18 +2282,30 @@ Kern-Änderung per TDD, `game-session.js?v=` auf allen Einbindungsseiten erhöhe
 **Abhängigkeiten:** AP-7.2
 
 **Ziel & Kontext:**
-Sammelliste N5, N6, N7.
+Sammelliste N5, N6, N7, N14, N16 und der Risiko-Teil von N4. Disjunkt zu AP-7.4/7.5.
+
+**Aufgaben:**
+1. **N7** (zuerst, mit Node-Test): `autosave()` (`game.js` ~657) ohne `withTakenTeams` über `StorageManager.mutate` mit einem tief kopierten Schnappschuss. Gleiche `liveQuestion.id` im Serverstand: `stealCandidates` nach `teamId` vereinigen; `teamPassedQuestion` und `autoResolved`/`autoCorrect`/`selectedMc*` übernehmen, solange der Schnappschuss die Frage noch nicht aufgelöst hat. `pendingCellAction` prüfen (bewusst gelöscht oder nur noch nicht gesehen). `takenTeams` und `_rev` aus dem Serverstand, `resetCount` aus dem Schnappschuss. Alle Saves laufen durch **eine** Warteschlange, damit die Reihenfolge stimmt; Start/Reset bleiben Plain-Saves mit `withTakenTeams`, aber in derselben Warteschlange. Ergebnis `null` → Plain-Save als Rückfall. Auch `menu-save` (~1888) umstellen.
+   Die Lehrkraft entfernt derzeit nirgends einzelne Einträge aus `stealCandidates` (neue Frage = neue `id`), Vereinigen holt also nichts Abgearbeitetes zurück.
+2. **N7**, zweite Quelle: `selectMcOption` (`view.html` ~987–1015) auf `mutate` umstellen.
+3. **N5** `_rqCore.serialize`: `phase` aus `status` setzen (wirkt für `save`, `mutate` und Offline-Registry). Alte Spiele zeigen den richtigen Status nach dem nächsten Speichern. Totes Label `paused` entfernen.
+4. **N6** `game.js` 323: `slotSourceCollapsed.set(cat.id, !collapsed)`. Ebenso `risiko-quiz/js/admin.js` 330/377/429: `isCollapsed(id, map)` statt `map.get(id)` negieren.
+5. **N14** `resetGame`/`replayGame`: `activeTeamIds` behalten; Zeile 487 behandelt eine leere Liste wie „alle“.
+6. **N16** stille Hilfsfunktion, die Modal, Fragen-Timer, Team- und Zellen-Abfragen sowie `currentQuestionId`, `currentSlot`, `stealPhase`, `modalResolved` und `scoresBeforeQuestion` zurücksetzt, ohne zu werten oder zu speichern; Aufruf am Anfang von `resetGame` und `replayGame`.
+7. **N4** Risiko: in `_sanitizeState` (`shared.js`) mit den Helfern aus AP-7.2 klemmen: `team.id`, `team.score`, Verlaufseinträge `difficulty`/`scoreChange`. Anzeigestellen: `game.js` 520–525, 906, 909, 917, 1730, 1767; `view.html` 781, 981. Team-Ids bleiben Zahlen.
 
 **Betroffene Dateien:**
-- `risiko-quiz/js/game.js`, `risiko-quiz/js/admin.js`, `risiko-quiz/js/shared.js`, `risiko-quiz/view.html` (laut AP-7.1)
+- `risiko-quiz/js/game.js`, `js/admin.js`, `js/shared.js`, `risiko-quiz/*.html` und Wurzel-`admin.html` (nur `?v=`, dazu `view.html` inhaltlich), `tests/risiko-storage.test.js`
 
 **Akzeptanzkriterien:**
-- [ ] Spielliste zeigt den echten Status (Läuft/Pausiert/Beendet/Setup).
-- [ ] Erster Klick auf eine Kategorie in „Spielfeld konfigurieren“ klappt sie auf.
-- [ ] „Ich weiß es!“ geht bei gleichzeitigem Speichern der Lehrkraft nicht verloren (Test, der den Konflikt gezielt erzeugt).
+- [ ] Spielliste zeigt Setup, Läuft und Beendet richtig („Pausiert“ gibt es im Spiel nicht).
+- [ ] Erster Klick klappt eine Kategorie auf, in „Spielfeld konfigurieren“ und im Editor des Risiko-Admins.
+- [ ] Eine Meldung „Ich weiß es!“ übersteht ein gleichzeitiges Speichern der Lehrkraft (Test erzeugt den Konflikt; ohne Änderung rot).
+- [ ] Nach Reset und „Nochmal spielen“: kein offenes Modal, kein Timer wertet nach, die bisherigen Teams sind vorausgewählt.
+- [ ] Reset während eines laufenden Autosaves gewinnt: Der alte Stand kommt nicht zurück.
 
 **Tests:**
-- Node-Test für den Schreibkonflikt; Browser mit Lehrkraft + zwei Schülergeräten.
+- `node tests/run-tests.js`; Browser mit Lehrkraft + zwei Schülergeräten: MC, offene Frage mit Stehlen, Reset bei offenem Modal, T3, T4, T5.
 
 **Übergabenotiz:**
 
@@ -2287,25 +2315,94 @@ Sammelliste N5, N6, N7.
 
 **Status:** ☐ offen
 **Umfang:** M
-**Modell:** sonnet
+**Modell:** opus
 **Abhängigkeiten:** AP-7.2
 
 **Ziel & Kontext:**
-Sammelliste N1, N8, N9, N10. N1 laut Entscheidung des Betreibers: Wird einer
-von 2 Hochstaplern gekickt, läuft die Runde mit dem anderen weiter. Dafür in
-`api.php` `protectSecretRoundFields` nur bei gefilterten Viewern anwenden. Der
-Schutz für Schülergeräte (Insider und Hochstapler) muss nachweislich bleiben;
-dazu prüfen, dass jeder Schreibzugriff der Schülerseiten `playerId` mitschickt
-(sonst würden Geheimfelder beim Abstimmen überschrieben). `php -l` ist Pflicht.
+Sammelliste N1, N8, N10, N15. `api.php` ist nur für N1 freigegeben
+(Entscheidung des Betreibers: Runde läuft mit dem anderen Hochstapler weiter).
+
+**Aufgaben:**
+1. **N1 Server:** `protectSecretRoundFields` bleibt für Insider und für jeden POST mit `playerId` unverändert. Nur bei `hs-` **ohne** `playerId` wird die neue `impostorIds` übernommen, wenn **alle** Bedingungen gelten: gleiche `num`; `secretWord` vorhanden und gleich dem gespeicherten; neue Liste nicht leer und echte Teilmenge der gespeicherten; jede entfernte Id fehlt auch in den gesendeten `players`. Sonst wie bisher wiederherstellen. Grund: Geräte mit altem Kern im Cache können noch gefilterte Stände ohne `playerId` senden (N21).
+2. **N1 Client** (`hochstapler/js/game.js` `onKick` ~258): Ist der Gekickte `votedId` und die Phase `voteClosed` oder `lastChance`, Abstimmung neu öffnen (`phase='voting'`, `votes={}`, `votedId=null`, `runoffIds=null`). Bleibt in `runoffIds` weniger als zwei, auf `null` setzen. Prüfen, ob eine Abstimmung, in der nur noch die Stimme des Gekickten fehlte, danach schließbar bleibt.
+3. **N8** `schiffeversenken/index.html` 504–517: `mutate` + Plain-Save durch einen `BsStorage.save(gameState, {withTakenTeams:true})` ersetzen; `resetCount` weiter aus dem geladenen Stand fortführen.
+4. **N10** `leiterspiel.js`: beim Anlegen eines neuen Spiels und beim Zurück zum Spielwähler `gameState` auf den Anfangszustand setzen (Hilfsfunktion). Der Reset-Save in `confirmQuit` muss vorher gebunden sein. Erneutes Öffnen desselben Spiels führt dessen `resetCount` weiter.
+5. **N15** QuizPfad `backToJoin` und Leiterspiel `leaveGame` wie `leaveGame` in `risiko-quiz/view.html`: eigene Team-Id und Code merken, `forget`, dann `release`. Nur wenn eine eigene Id gesetzt ist; nach Kick ist sie `null`, sonst würde der Platz eines anderen Geräts frei.
 
 **Betroffene Dateien:**
-- `api.php` (nur N1), `hochstapler/js/game.js`, `schiffeversenken/index.html`, `Leiterspiel-quiz/js/leiterspiel.js` (laut AP-7.1)
+- `api.php` (nur N1), `hochstapler/js/game.js`, `schiffeversenken/index.html`, `Leiterspiel-quiz/js/leiterspiel.js`, `Leiterspiel-quiz/view.html`, `quizpfad/view.html`, zugehörige `?v=`
 
 **Akzeptanzkriterien:**
-- [ ] Jeder zugeordnete Eintrag behoben und im Browser nachgewiesen.
+- [ ] Kick eines von zwei Hochstaplern: Server behält nur den anderen, die Runde läuft bis zur Auflösung weiter, kein „(entfernt)“ im Ergebnis; Kick des einzigen beendet die Runde wie bisher.
+- [ ] Skript gegen den Server: gefilterte Stände mit und ohne `playerId` ändern weder `secretWord` noch `impostorIds` (Hochstapler) oder `insiderId` (Insider).
+- [ ] Schiffeversenken: Beitritt während des Neustarts hinterlässt kein belegtes Team.
+- [ ] Neues Leiterspiel nach „Beenden“ hat eigenes `createdAt` und keinen geerbten `resetCount`.
+- [ ] Freiwilliges Verlassen gibt das Team sofort frei; „Zurück“ nach einem Kick gibt kein fremdes Team frei.
 
 **Tests:**
-- Testmatrix T1, T3, T4, T5 der geänderten Spiele.
+- `php -l api.php` (Pflicht), `node tests/run-tests.js`; Browser: Hochstapler mit fünf Personen und zwei Hochstaplern (Kick in `hinting`, `voting`, `voteClosed`, `lastChance`), eine Insider-Runde; T1, T3, T4, T5 für Schiffeversenken, Leiterspiel, QuizPfad.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.5: Zahlenfelder in der Anzeige klemmen
+
+**Status:** ☐ offen
+**Umfang:** M
+**Modell:** sonnet
+**Abhängigkeiten:** AP-7.2, AP-7.4 (gleiche Dateien)
+
+**Ziel & Kontext:**
+Sammelliste N4 ohne Risiko-Quiz. Werte im `sanitize`-Hook des jeweiligen
+Spiels mit `gsSafeNum`/`gsSafeId` klemmen, nicht an jeder Anzeigestelle.
+`sanitize` gibt es je Spiel teils mehrfach (Lehrkraft, Schülergerät, Tafel):
+alle Kopien ändern. Reguläre `null`-Werte und Texte bleiben unverändert.
+
+**Aufgaben (Fundstellen der Anzeige):**
+1. **Leiterspiel** `js/leiterspiel.js` ~837, 1394, 1454, 1886, 2018; `view.html` 601, 927: `position`, `score`, `correctCount`, `wrongCount`, Würfelwerte.
+2. **QuizPfad** `js/quizpfad.js` 734, 1226, 1235; `view.html` 502; `board.html` 434, 482–483: `position`, Statistik, `advanceAmount`; `difficulty` kann Text sein → an der Anzeigestelle escapen.
+3. **Labyrinth** `board.html` 412 (`_bEsc(t.name)`), 413; `js/labyrinth.js` 958, 1022, 1028; `js/play.js` 555, 983–984: `score`, `symbolsFound`, `config.symbolsPerTeam`, `movesLeft`.
+4. **Schiffeversenken** `index.html` 555, 665, 689; `board.html` 560: `team.id`, `ship.size`; `liveQuestion.coordinate` nur im gültigen Koordinatenformat.
+5. **Just One, Insider, Hochstapler** `js/shared.js`: `correctCount`, `roundsPlayed`, `settings.targetRounds`/`hintRounds`, `results.*`, Rundennummer, `hintRound`, `timerSec`.
+
+**Betroffene Dateien:**
+- die genannten Dateien, Seiten der sieben Spiele (nur `?v=`), `tests/` (neuer Test für die ladbaren `sanitize`-Hooks)
+
+**Akzeptanzkriterien:**
+- [ ] Textwerte in den genannten Feldern erscheinen nirgends als HTML.
+- [ ] Ein regulärer Stand jedes Spiels ist nach `sanitize` inhaltlich gleich (Test mit echten Beispielständen inkl. `null`-Feldern).
+
+**Tests:**
+- `node tests/run-tests.js`; Browser: je Spiel Lehrkraft-, Schüler- und (falls vorhanden) Tafelansicht einmal im laufenden Spiel, Konsole ohne Fehler.
+
+**Übergabenotiz:**
+
+---
+
+### AP-7.6: Werkzeug und Vorlagen
+
+**Status:** ☐ offen
+**Umfang:** S
+**Modell:** sonnet
+**Abhängigkeiten:** AP-7.1; für Teil N19 Entscheidung E7 (siehe Übergabenotiz AP-7.1)
+
+**Ziel & Kontext:**
+Sammelliste N19, N20. Kein Spielcode.
+
+**Aufgaben:**
+1. **N19** (Empfehlung, falls E7 = ja) `create-zip.ps1`: Just One, Insider und Hochstapler in `$gameMap`; jedes Einzelspiel-ZIP erhält zusätzlich `js/`, `css/`, `lib/`, `api.php`, `.htaccess` (Pfade wie im Projekt) sowie Querbezüge: Insider → `just-one/js/wordlist-shared.js`, Hochstapler → dieselbe Datei und `insider/js/vote-shared.js`. Ausschlussregeln gelten weiter, also keine Spieldaten. `backups/Spiele.zip` (Delta/Full) und die Zuordnung geänderter Dateien bleiben gleich. Bei E7 = nein: Funktion und `dist/` entfernen.
+2. **N20** `_templates/spielverwaltung/index-selector.html` löschen; Verweise in `_templates/README.md` (12, 37, 59), `game-session-setup.js` (81) und `CLAUDE.md` (~1130) auf `gs-selector.html` umstellen.
+
+**Betroffene Dateien:**
+- `create-zip.ps1`, `_templates/`, `CLAUDE.md`, ggf. `docs/entwicklung.md`
+
+**Akzeptanzkriterien:**
+- [ ] Entpacktes Einzel-ZIP von Hochstapler und einem Team-Spiel lädt ohne 404 auf Skripte und Stile.
+- [ ] Suche nach `index-selector` findet außerhalb von Plan und Übergabe nichts.
+
+**Tests:**
+- Skript nur in einer Kopie außerhalb des Repos ausführen. Im Repo entsteht bis zum Phasenende kein ZIP.
 
 **Übergabenotiz:**
 
@@ -2316,7 +2413,7 @@ dazu prüfen, dass jeder Schreibzugriff der Schülerseiten `playerId` mitschickt
 **Status:** ☐ offen
 **Umfang:** M
 **Modell:** opus
-**Abhängigkeiten:** AP-7.1 … AP-7.4
+**Abhängigkeiten:** AP-7.1 … AP-7.6
 
 **Ziel & Kontext:**
 Wie AP-2.rev für Diff `main..sv-phase-7`. Schwerpunkt: Einträge wirklich
@@ -2407,11 +2504,13 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.rev | Gesamtabnahme | opus | ☑ | AP-6.1, AP-6.2 | 0 kritisch, Merge möglich; M1/M2 nur Vorlage → AP-6.fix1, N19 |
 | AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☑ | AP-6.fix1 | CLAUDE.md ohne Copy-Paste-Code, neue Kern-Regel; Merge folgt durch Orchestrator |
-| AP-7.1 | Sammelliste bestätigen | opus | ◐ | AP-6.doc | Abschnitt 11 |
-| AP-7.2 | Härtung (Codes, Ids, Positionen) | opus | ☐ | AP-7.1 | N2–N4 |
-| AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7 |
-| AP-7.4 | Übrige Spiele Altfehler | sonnet | ☐ | AP-7.2 | N1, N8–N10 |
-| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.4 |  |
+| AP-7.1 | Sammelliste bestätigen | opus | ☑ | AP-6.doc | Abschnitt 11; kein Eintrag widerlegt, N21 neu |
+| AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ☐ | AP-7.1 | N2, N3, N11, N17, N18, N21; `?v=7` |
+| AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko); parallel zu AP-7.4 möglich |
+| AP-7.4 | Übrige Spiele Altfehler | opus | ☐ | AP-7.2 | N1 (`api.php`), N8, N10, N15 |
+| AP-7.5 | Zahlenfelder klemmen | sonnet | ☐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
+| AP-7.6 | Werkzeug und Vorlagen | sonnet | ☐ | AP-7.1 | N19 (wartet auf E7), N20 |
+| AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.6 |  |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
 ## 9. Testprotokoll
@@ -2461,6 +2560,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-16 | AP-6.2 | `node --check` aller geänderten JS ok; Inline-Skripte der 25 geänderten Seiten parsen; `node tests/run-tests.js` 168/168 (Guard-Tests nur noch gegen `game-session.js`, 169 → 168). Testserver nach Sync (`session-guard.js` dort 404), Lehrkraft `localhost`, Schüler `127.0.0.1`, je Spiel neues Testspiel über die Lehrkraft-Oberfläche/Funktionen: **Schiffeversenken (7X4L), QuizPfad (D3F8), Labyrinth (2Z2U), Leiterspiel (DNQD), Risiko-Quiz (STPV):** T1 Code-Eingabe → `view`/`play` mit „⏳ Warte auf den Spielstart…“ (Leiterspiel: erst nach Start der Startreihe Teamwahl); T5 Teamwahl, Neuladen → wieder im Team (Schlüssel `*_myteam_<CODE>`); T3 Kick → `takenTeams` leer, Gerät landet nach ~20–30 s in der Teamwahl, Schlüssel weg (Schiffeversenken zeigt „getrennt“-Meldung); T4 Reset (Schiffeversenken `startGame()`, QuizPfad `startGame()`, Labyrinth `resetGameToSetup`, Leiterspiel `confirmQuit`, Risiko `resetGame`) → Server `takenTeams` [], `resetCount` erhöht, Gerät zeigt „Das Spiel wurde zurückgesetzt. Bitte den Spielcode neu eingeben“ und Schlüssel weg. **Just One (D2MC), Insider (BEJP), Hochstapler (QXA3):** T1 Beitritt in der Lobby mit Namen, T5 Neuladen → gleiche `playerId`, kein Doppeleintrag, T3 Kick → `players` leer, Gerät zurück auf Namenseingabe, Id weg; T4 nicht anwendbar (kein Guard-Reset). Seitenladen ohne Konsolenfehler (Konsole nur 3 × HTTP 400 von eigenen Fehl-Fetches mit falschem Prefix `lab-game`): `admin.html`, `risiko-quiz` admin/practice/index/view (+`?tafel=1`), alle sieben Tafelseiten (`board.html`), `spiele.html`, alle Lehrkraft- und Schülerseiten der acht Spiele; 167 Script-/CSS-Requests von 25 Seiten alle 200. Testspiele gelöscht (3W4S/H5RX unberührt, Fragen-/Begriffs-DB unverändert, Begriffe nur im Speicher). Nicht getestet: T6, komplette Spielrunden, geänderte Vorlage zur Laufzeit. |
 | 2026-12-16 | AP-6.rev | Gesamtabnahme nur lesend; 168/168; 23 Mutationsproben (20 erkannt, Rest folgenlos); Schlüsselvergleich alt/neu; Vorlage in Node ausgeführt (M1, M2 reproduziert); Browser: vollständige Runde Just One und QuizPfad, Risiko-Quiz MC und „Nochmal spielen“. Nicht geprüft: `file://`, ungepuffertes SSE, volle Runden der übrigen fünf Spiele | bestanden (0 kritisch) | Opus-Agent |
 | 2026-12-16 | AP-6.doc | Doku-AP; `node tests/run-tests.js` 168/168; Relativlinks und Anker aller geänderten MD-Dateien (und Verweise „CLAUDE.md → …“) per Wegwerf-Skript geprüft (nur Platzhalter-Treffer `data/images/…`, `…`, `Quelle`, schon vorher vorhanden); Grep `XxxStorage` und `?v=5` ohne Treffer außerhalb Plan/Übergabe, `session-guard` nur noch als „gelöscht“-Vermerk; `git diff` nur MD; Aussagen an Code geprüft (`?v=6` auf 25 Seiten, `pollMs:500`, Wrapper um `_joCore/_inCore/_hsCore`). |
+| 2026-12-17 | AP-7.1 | Nur lesend am Code. Node-Skript (Temp, nicht im Repo) mit den echten `js/game-session.js`/`shared.js` gegen den Testserver (Phase-6-Stand): N1, N5, N7, N8, N11, N12, N17, N21 reproduziert; N18 offline im Speicher-Nachbau reproduziert; N3 Serverseite (400 bei ungültigem Code, 403 ohne Token). Testspiel `T71A` in fünf Spielen angelegt und wieder gelöscht. Nicht geprüft: Browser (N2, N4, N6, N9, N10, N14–N16, N19 nur aus dem Code), sowie echte Läufe mit mehreren Geräten. `node tests/run-tests.js` 168/168 | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
