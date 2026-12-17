@@ -273,7 +273,18 @@ const roster = gsCreateRoster({
             if (r.votes[voterId] === id) delete r.votes[voterId];
           }
         }
-        if (r.runoffIds) r.runoffIds = r.runoffIds.filter(x => x !== id);
+        if (r.runoffIds) {
+          r.runoffIds = r.runoffIds.filter(x => x !== id);
+          // Stichwahl mit nur einem Namen ist keine → normale Abstimmung von vorn
+          if (r.runoffIds.length < 2) { r.runoffIds = null; r.votes = {}; }
+        }
+        if (r.votedId === id && (r.phase === 'voteClosed' || r.phase === 'lastChance')) {
+          // Die gewählte Person ist weg → mit den übrigen neu abstimmen
+          r.phase = 'voting';
+          r.votes = {};
+          r.votedId = null;
+          r.runoffIds = null;
+        }
       }
     }
   }
@@ -420,6 +431,8 @@ async function lastChanceResolve(guessedCorrectly) {
 }
 
 function finishRound(r) {
+  // Für die Begründung im Ergebnis: ein späterer Kick ändert impostorIds
+  r.votedImpostor = !!r.votedId && (r.impostorIds || []).includes(r.votedId);
   gameState.roundsPlayed += 1;
   gameState.results[r.result] = (gameState.results[r.result] || 0) + 1;
   gameState.roundHistory.push({
@@ -448,7 +461,7 @@ const RESULT_TEXT = {
 function resultDetail(r) {
   if (r.result !== 'impostor') return 'Enttarnt und das Wort nicht erraten.';
   if (!r.votedId) return 'Keine eindeutige Wahl – unentdeckt geblieben.';
-  if ((r.impostorIds || []).includes(r.votedId)) return 'Enttarnt, aber das Geheimwort erraten!';
+  if (r.votedImpostor ?? (r.impostorIds || []).includes(r.votedId)) return 'Enttarnt, aber das Geheimwort erraten!';
   return 'Ein:e Unschuldige:r wurde gewählt.';
 }
 
