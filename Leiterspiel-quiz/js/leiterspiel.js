@@ -189,6 +189,14 @@ let questionResolved = false;
 let pendingBonusType = null;
 let pendingBonusAfterMove = null;
 let diceOrderState = null;
+let diceAnimInterval = null;  // laufende Würfelanimation (rollDice, freeMove)
+
+// Verzögerter Schritt des laufenden Spiels: entfällt, wenn es inzwischen beendet wurde
+// (gameState ist dann ein anderes Objekt), sonst träfe er das nächste Spiel.
+function later(fn, ms) {
+  const gs = gameState;
+  setTimeout(() => { if (gs === gameState) fn(); }, ms);
+}
 
 // ── Init ─────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1504,7 +1512,7 @@ function rollDice() {
   display.classList.add('rolling');
 
   let animCount = 0;
-  const animInterval = setInterval(() => {
+  const animInterval = diceAnimInterval = setInterval(() => {
     display.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
     animCount++;
     if (animCount >= 10) {
@@ -1531,7 +1539,7 @@ function rollDice() {
         LsStorage.save(gameState);
       }
 
-      setTimeout(() => askQuestion(q), 400);
+      later(() => askQuestion(q), 400);
     }
   }, 80);
 }
@@ -1738,6 +1746,8 @@ async function resolveQuestion(correct) {
   if (questionResolved) return;
   questionResolved = true;
 
+  const gs = gameState;
+
   // Schüler-initiierte Frage (per SSE geöffnet): frisch laden. Hat das
   // Schülergerät die Frage bereits selbst ausgewertet, hier abbrechen —
   // sonst werden Punkte/Bewegung doppelt angewendet (Last-Write-Wins).
@@ -1745,6 +1755,7 @@ async function resolveQuestion(correct) {
       gameState.liveQuestion.id === _lastSSELiveQId) {
     try {
       const fresh = await LsStorage.load(LsStorage.getCode());
+      if (gs !== gameState) return;   // inzwischen beendet: nicht mehr werten
       if (fresh && (fresh.phase === 'finished' || !fresh.liveQuestion || fresh.liveQuestion.resolved)) {
         clearInterval(timerInterval);
         document.getElementById('question-modal').classList.remove('open');
@@ -1816,21 +1827,21 @@ function moveTeam() {
 
   // Check win
   if (newPos === maxField) {
-    setTimeout(() => showWinner(), 500);
+    later(() => showWinner(), 500);
     return;
   }
 
   // Check ladder or snake
   const field = gameState.board[newPos];
   if (field.ladderTo) {
-    setTimeout(() => {
+    later(() => {
       team.position = field.ladderTo;
       updatePieces();
       updateTeamList();
       afterLanding();
     }, 600);
   } else if (field.snakeTo) {
-    setTimeout(() => {
+    later(() => {
       team.position = field.snakeTo;
       updatePieces();
       updateTeamList();
@@ -1847,14 +1858,14 @@ function afterLanding() {
 
   // Check win after ladder
   if (team.position === getFieldCount()) {
-    setTimeout(() => showWinner(), 300);
+    later(() => showWinner(), 300);
     return;
   }
 
   // Check bonus
   if (field.bonusType) {
     pendingBonusAfterMove = field.bonusType;
-    setTimeout(() => showBonusModal(field.bonusType), 400);
+    later(() => showBonusModal(field.bonusType), 400);
   } else {
     nextTurn();
   }
@@ -1948,7 +1959,7 @@ function freeMove() {
   display.classList.add('rolling');
 
   let animCount = 0;
-  const animInterval = setInterval(() => {
+  const animInterval = diceAnimInterval = setInterval(() => {
     display.textContent = DICE_FACES[Math.floor(Math.random() * 6)];
     animCount++;
     if (animCount >= 10) {
@@ -1971,13 +1982,13 @@ function freeMove() {
       updateTeamList();
 
       if (newPos === maxField) {
-        setTimeout(() => showWinner(), 500);
+        later(() => showWinner(), 500);
         return;
       }
 
       const field = gameState.board[newPos];
       if (field.ladderTo) {
-        setTimeout(() => {
+        later(() => {
           team.position = field.ladderTo;
           updatePieces();
           updateTeamList();
@@ -1985,7 +1996,7 @@ function freeMove() {
           nextTurn();
         }, 600);
       } else if (field.snakeTo) {
-        setTimeout(() => {
+        later(() => {
           team.position = field.snakeTo;
           updatePieces();
           updateTeamList();
@@ -2207,8 +2218,25 @@ async function enterGame(code) {
 }
 
 // ── Reset & Quit ─────────────────────────────────────────────
+// Offene Frage, Bonusfenster, Timer und Würfelanimation still verwerfen (ohne zu werten
+// oder zu speichern). Verzögerte Schritte verwirft later(), sobald gameState neu ist.
+function discardQuestion() {
+  clearInterval(timerInterval);
+  clearInterval(diceAnimInterval);
+  currentQuestion = null;
+  questionResolved = false;
+  pendingBonusAfterMove = null;
+  _lastSSELiveQId = null;
+  document.getElementById('question-modal').classList.remove('open');
+  document.getElementById('bonus-modal').classList.remove('open');
+  const dice = document.getElementById('dice-display');
+  dice.classList.remove('rolling');
+  dice.textContent = '🎲';
+}
+
 function resetToSetup() {
   if (lsSub) { lsSub.unsubscribe(); lsSub = null; }
+  discardQuestion();
   gameState = initialGameState();
   window.removeEventListener('resize', drawLaddersAndSnakes);
   // Clean up custom board state
