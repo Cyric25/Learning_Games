@@ -1,6 +1,6 @@
 # Projektplan: Gemeinsamer Kern „Spielverwaltung + Anmeldung"
 
-_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-17 (AP-7.7 erledigt)_
+_Erstellt am: 2026-12-16 · Letzte Aktualisierung: 2026-12-17 (AP-7.fix1 erledigt)_
 
 > **Status des Plans: freigegeben** – Entscheidungen E1–E6 am 2026-12-16
 > vom Betreiber getroffen (Abschnitt 4.0). AP-1.1 kann starten.
@@ -2563,7 +2563,7 @@ behoben, keine Nebenwirkungen in anderen Spielen. Nur lesend.
 
 ### AP-7.fix1: Korrekturen aus dem Review Phase 7
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** S
 **Modell:** opus
 **Abhängigkeiten:** AP-7.rev
@@ -2579,14 +2579,24 @@ M1 und G1 aus AP-7.rev, nur Risiko-Quiz. Kern (`?v=8`) und `api.php` bleiben unv
 - `risiko-quiz/js/shared.js`, `risiko-quiz/js/game.js`, Einbindungsseiten (nur `?v=`), `tests/risiko-storage.test.js`
 
 **Akzeptanzkriterien:**
-- [ ] Nach einem fremden Reset bzw. einem höheren `resetCount` am Server sieht die Lehrkraft einen Hinweis, und ihre nächste Aktion kommt wieder am Server an (Test, ohne Änderung rot).
-- [ ] Ein eigener Reset und normale Autosaves verhalten sich wie vorher (alle bisherigen Tests grün).
-- [ ] Klau-Kandidat erscheint bei „Weiß nicht“ sofort.
+- [x] Nach einem fremden Reset bzw. einem höheren `resetCount` am Server sieht die Lehrkraft einen Hinweis, und ihre nächste Aktion kommt wieder am Server an (Test, ohne Änderung rot: bae8aff; Browser mit zwei Lehrkraft-Tabs).
+- [x] Ein eigener Reset und normale Autosaves verhalten sich wie vorher (alle bisherigen Tests unverändert grün, 396/396).
+- [x] Klau-Kandidat erscheint bei „Weiß nicht“ sofort (Node-Test; Browser: Stand mit beidem kam in einem Stück an, Kandidat sofort in der Liste).
 
 **Tests:**
 - `node tests/run-tests.js`; Browser: M1-Ablauf mit zwei Lehrkraft-Tabs, Klau-Phase mit „Ich weiß es!“ vor „Weiß nicht“.
 
 **Übergabenotiz:**
+- **Commits:** bae8aff (4 neue Tests, rot), dbb4438 (Umsetzung, `?v=`). Kern (`?v=8`) und `api.php` unverändert.
+- **M1, Ablauf:** `_runSaveJob` merkt sich bei `rqMergeTeacherState → null` den `resetCount` des Servers, schreibt nichts (auch kein Rückfall), ruft `StorageManager.onTeacherStateOutdated(resetCount)` und liefert `null`. `game.js` → `onTeacherStateOutdated`: nichts tun, wenn `gameData.resetCount` schon so hoch ist (Altsave aus der Zeit vor der Übernahme) oder die Übernahme für diesen Wert läuft; sonst `adoptServerState`: `discardQuestion()` (Modal, Fragen-Timer, Team- und Zellen-Abfrage, SSE-Abo, Klau-Zustand), Belegungs-Poll aus, Endbildschirm/Korrektur-/Start-Modal/Menü zu, Hinweis, Stand laden, `loadGame(code, stand)` (neuer optionaler Parameter, sonst wie F5: Setup → Spalten/Teams, laufend → Brett, Abfragen neu). Danach gilt der Serverwert, Saves gehen durch. Kein Neuladen in einer Schleife: Auslöser ist nur ein eigener Save, je Vorfall höchstens eine Übernahme.
+- **Hinweis:** nicht blockierendes Band `#rq-sync-notice` oben (Inline-Stil in `game.js`, keine CSS-Änderung), schließt per Klick oder nach 10 s; einmal je `resetCount` des Servers. Lädt der Stand nicht (oder nur ein älterer Cache), steht dort „…konnte nicht geladen werden. Bitte die Seite neu laden.“; der nächste Save versucht es erneut, dann ohne ersten Hinweis.
+- **Menü → Speichern** = `saveFromMenu()`: Erfolg nur bei Ergebnis, sonst „Spielstand wurde nicht gespeichert (Verbindungsfehler)…“; beim fremden Reset nur der Hinweis oben (Zähler `syncOutdatedCount`), kein zweites `alert`.
+- **Weitere `null`-Fälle, die als Erfolg galten:** Ohne Server liefert `_rqCore.save` immer `null`, obwohl lokal geschrieben (Start/Reset und Rückfall unter `file://`) → jetzt der Schnappschuss. Legacy ohne Code → `true` (Fehler werden dort wie bisher verschluckt). Wartet schon ein neuerer Save, liefert der gescheiterte weiterhin `null` (Menü meldet dann Fehler, obwohl der neuere evtl. ankommt; nur bei Fehler + gleichzeitigem Autosave).
+- **Rückfall-Plain-Save** bleibt (Bestandstest verlangt ihn; hilft, wenn nur das Laden scheitert). Rest wie AP-7.3: Er kann eine gleichzeitige Meldung überschreiben und — wenn der Server-Reset genau dann nicht ladbar war — auch einen fremden Reset (Server prüft `resetCount` beim Plain-Save nicht; `api.php` außerhalb des Scopes).
+- **G1:** Der Abgleich „Klau-Kandidaten vor der Steal-Phase“ steht jetzt vor dem Zweig „Weiß nicht“; `startStealPhase` rendert die Liste daraus. Danach kehrt der Zweig zurück; der nächste Stand geht in den `stealPhase`-Zweig, der nur bei geänderter Länge neu rendert → kein doppelter Kandidat, kein zweiter Start.
+- **Beobachtung (nicht behoben, außerhalb des APs):** Öffnet ein zweiter Lehrkraft-Tab ein laufendes Spiel, verwirft `loadGame` die offene Frage am Server (bekanntes F5-Verhalten). Zwei Lehrkraft-Tabs mit **gleichem** `resetCount` überschreiben sich weiterhin gegenseitig (z. B. der zurückgesetzte Tab im Setup gegen den, der danach neu gestartet hat) — nicht Teil von M1.
+- **`?v=`:** `risiko-quiz/js/shared.js?v=5` (Risiko `index/admin/view/practice.html`, Wurzel-`admin.html`), `risiko-quiz/js/game.js?v=6`. Datei-Map ergänzt (`loadGame(code, known)`, neue Funktionen).
+- **Für AP-7.doc:** `docs/spiele/risiko-quiz.md` (Feldtabelle: `resetCount`-Zeile → Übernahme + Hinweis; Menü-Speichern; `?v=`), CLAUDE.md/Datei-Map (`shared.js?v=5`, `game.js?v=6`).
 
 ---
 
@@ -2670,7 +2680,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☑ | AP-7.1 | N19 (E7 = ja), N20 behoben; `backups/Spiele.zip` unverändert |
 | AP-7.7 | Nebenfunde N24–N30 | opus | ☑ | AP-7.5 | N24–N30 behoben; `?v=8`; 392 Tests |
 | AP-7.rev | Review Phase 7 | opus | ☑ | AP-7.1–7.7 | 0 kritisch, Merge möglich; M1, G1 → AP-7.fix1; G2 akzeptiert |
-| AP-7.fix1 | Korrekturen aus dem Review | opus | ◐ | AP-7.rev | M1, G1 (Risiko-Quiz) |
+| AP-7.fix1 | Korrekturen aus dem Review | opus | ☑ | AP-7.rev | Commit dbb4438 (rot: bae8aff); M1, G1; `shared.js?v=5`, `game.js?v=6`; 396 Tests |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.fix1 |  |
 
 ## 9. Testprotokoll
@@ -2728,6 +2738,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-17 | AP-7.7 | Rot vorab (536a5d8: 50 Fehlschläge in den 84 neuen Tests), danach `node tests/run-tests.js` 392/392 (+84). `node --check` aller geänderten JS, Inline-Skripte der 25 geänderten Seiten parsen. **Browser** (Testserver, Lehrkraft `localhost`, Schüler `127.0.0.1`, `s2`–`s4.localhost`): **Leiterspiel** zwei Spiele hintereinander ohne Neuladen, Startreihe beide Male mit echten Klicks ausgewürfelt, Start per Klick, danach Team am Zug (N27); Beenden bei offener Frage: Modal zu, 1 POST (Reset), Server `setup` (N28); F5 bei offener Frage: Fenster sofort, Restzeit 25 s statt 30 s; echte Antwort; F5 danach: kein Fenster mehr. **QuizPfad** T1 Warten, Teamwahl per Klick bei offener Frage → Fenster sofort; F5 bei offener Frage (offen und MC) → sofort; F5 nach echter Antwort → Ergebnis „✗ Falsch!“, Knöpfe gesperrt; T4 Neustart → Code-Eingabe, Schlüssel gelöscht. **Labyrinth** F5 mitten in der eigenen MC-Frage → dieselbe Frage, Restzeit 47 s statt 60 s; echte Antwort, F5, Ergebnis mit „Weiter“, echter Klick → Tür passiert, nächstes Team; T5 F5 → wieder im Team. **Schiffeversenken** F5 → Frage sofort, Restzeit 44 s statt 60 s, echte Antwort wertet einmal. **Risiko-Quiz** Klau-Phase: „Weiß nicht“ per Klick bleibt 35 s lang (über den SSE-Puffer) „⏳ Warte auf Spielleiter…“; „Ich weiß es!“ per Klick → „✋ Gemeldet!“, Kandidat am Server. **N26** in allen fünf Team-Spielen: Gerät in der Teamwahl, Lehrkraft setzt zurück/startet neu, Gerät wählt sofort → nichts belegt, Meldung, nach 3 s Code-Eingabe. **N29** Leiterspiel, QuizPfad, Risiko: Kick mit simuliertem 500 → Meldung, Team bleibt belegt; ein echtes HTTP 500 beim Beitritt (Leiterspiel) → Teamliste blieb, zweiter Versuch klappt. **N25** Hochstapler mit 4 Geräten: Lehrkraft entfernt Dora in `voting`, Doras Gerät stimmt per Klick ab → keine Stimme, Kick-Bildschirm, danach Namenseingabe; die drei übrigen Stimmen schließen die Abstimmung. Konsole: nur die HTTP 500 (N29). **Nur Node:** N24 Fragenwechsel/neu geöffnete Frage beim Drücken, N25 Insider/Just One und Kick per 409/SSE während des Speicherns, N26 `file://`/Cache-Fall, N28 ausstehender Sieg/Leiter/Bonus, N30 Labyrinth offene Frage/„Zug beenden“. **Nicht geprüft:** ob Doras Gerät den Kick vor dem Klick schon per SSE hatte (Ergebnis in beiden Fällen gleich), Tafelansichten. Testspiele gelöscht, Datenbank unverändert | bestanden | Opus-Agent |
 | 2026-12-17 | AP-7.6 | `create-zip.ps1` nur in einem lokalen Klon ohne Remote ausgeführt, altes und neues Skript: Dateiliste `backups/Spiele.zip` identisch (Delta 28, `-Full` 118 Dateien). Baseline vor Änderung an `js/game-session.js` → alle 13 Einzel-ZIPs plus `root`. Entpackte ZIPs Hochstapler, QuizPfad, Insider, Just One: per Skript keine fehlenden lokalen Skripte/Stile; im Browser Hochstapler `index.html`/`view.html` und QuizPfad `index.html` ohne 404 auf Skripte/Stile (nur erwartetes `data/questions.json`). Nicht geprüft: Spielabläufe aus den ZIPs, Hook-Lauf im Hauptordner | bestanden | Sonnet-Agent |
 | 2026-12-17 | AP-7.rev | Review nur lesend; 392/392; `php -l`; `isImpostorKick` isoliert in PHP CLI; M1 in Node und Browser reproduziert; Browser: Hochstapler Kick in `lastChance` (5 Personen, 2 Hochstapler), Leiterspiel zwei Spiele nacheinander und Verlassen, Risiko-Quiz N6, N7, Klau-Phase, Reset bei offenem Modal. Nicht geprüft: `file://`, ungepuffertes SSE, Insider/Just One/QuizPfad/Labyrinth/Schiffeversenken im Browser | bestanden (0 kritisch, M1 → fix1) | Opus-Agent |
+| 2026-12-17 | AP-7.fix1 | Rot vorab (bae8aff: 4 neue Tests rot, 392 grün), danach `node tests/run-tests.js` 396/396; `node --check` `game.js`, `shared.js`, Testdatei; Inline-Skripte der fünf `?v=`-Seiten geparst. **Browser** (Testserver, Lehrkraft-Tabs `localhost`, Schüler `127.0.0.1` und `s2.localhost`, neues Testspiel per Klick angelegt): **M1** Tab 2 öffnet dasselbe Spiel und setzt per Skript zurück (`resetGame()`, `confirm` überschrieben, weil das Menü ein Passwort verlangt); Tab 1 steht in der Klau-Phase und klickt „Weiter →“ → ein Hinweis oben, Modal zu, kein Abo/Klau-Zustand, Spalten-Screen, Server unverändert (`_rev` 13); danach in Tab 1 per Klick Spalte, Teams, Start → `_rev` 14/16, `running`, `resetCount` 1; `saveFromMenu()` per Skript (`alert` mitgeschnitten) → „Spielstand gespeichert.“, `_rev` 17. **G1** nach erneutem Beitritt: „Ich weiß es!“ (Team 2) und direkt danach „Weiß nicht“ (Team 1) per Klick; Mitschnitt von `handleTeamAction` (Wrapper, Inspektion): Stand `pass=true, sc=1` kam vor der Klau-Phase in einem Stück an → Klau-Phase mit „🥇 🙋 Team 2“ sofort, ein Listeneintrag, Server-Kandidat einmal. Erster Versuch davor: Gerät 1 gewann die Schreibreihenfolge, der Kandidat kam erst mit dem nächsten Stand (kein G1-Fall). Konsole: nur 409 (CAS-Konflikt) auf einem Schülergerät. **Nur Node:** dauerhaft höherer `resetCount` mit laufendem Serverspiel, Altsave während der Übernahme, Menü-Fehlschlag, `file://`. **Nicht geprüft:** Menü per Klick (Passwortsperre), Laden scheitert während der Übernahme, ungepuffertes SSE. Testspiel gelöscht, fremde Spiele `3W4S`/`H5RX` unverändert, Datenbank unverändert | bestanden | Opus-Agent |
 
 ## 10. Dokumentation
 
