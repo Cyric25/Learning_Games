@@ -33,7 +33,9 @@ const slotSourceCollapsed = new Map(); // catId → bool
 
 // Klau-Modus
 let stealPhase = false;
-let stealTeamsRemaining = [];  // team IDs die noch nicht versucht haben
+let stealTeamsRemaining = [];  // gemeldete Team-IDs in Meldereihenfolge, die noch antworten dürfen
+let stealTriedTeams = [];      // in dieser Übernahme schon gewertete Teams
+const STEAL_PENALTY = 100;     // „Weiß nicht" und falsche Übernahme kosten fest 100 Punkte
 let stealCurrentTeamId = null; // Team das gerade antwortet
 let stealOriginalTeamId = null;
 
@@ -1148,26 +1150,7 @@ function openQuestion(slot, questionId) {
   // Timer zurücksetzen und starten — nur wenn Timer aktiviert ist.
   // Ohne diese Prüfung wertet das Lehrergerät nach Ablauf automatisch
   // "falsch", obwohl die Schüler gar keinen Timer sehen.
-  const settings = gameData.meta.settings;
-  const timerEl  = document.getElementById('modal-timer');
-  if (settings.timerEnabled === false) {
-    clearInterval(timerInterval);
-    if (timerEl) timerEl.style.display = 'none';
-  } else {
-    if (timerEl) timerEl.style.display = '';
-    timerRemaining = settings.timerSeconds;
-    const numberEl = document.getElementById('timer-number');
-    const ringFill = document.getElementById('timer-ring-fill');
-    if (numberEl) numberEl.textContent = timerRemaining;
-    if (ringFill) {
-      ringFill.style.transition = 'none';
-      ringFill.style.strokeDashoffset = '0';
-      void ringFill.getBoundingClientRect();
-      ringFill.style.transition = '';
-    }
-    if (timerEl) timerEl.className = '';
-    startTimer();
-  }
+  restartModalTimer();
 
   document.getElementById('question-modal').classList.add('open');
 }
@@ -1224,6 +1207,12 @@ function startTimer() {
 }
 
 async function timerExpired() {
+  // Zeit des übernehmenden Teams abgelaufen → wie „Falsch" (−100), nächstes Team
+  if (stealPhase && stealCurrentTeamId !== null) {
+    playTimerSound();
+    resolveStealAnswer(false);
+    return;
+  }
   if (modalResolved) return;
   const lq = gameData.liveQuestion;
   // Kurz vor der Wertung frischen Stand laden: Hat der Schüler in letzter
@@ -1277,12 +1266,12 @@ function weissNicht() {
     GameModel.markCellPlayed(gameData, currentSlot, q.difficulty);
   }
 
-  // Optionaler Punkteabzug (Einstellung: stealPenalty)
-  if (gameData.meta.settings.stealPenalty && currentTeam && q) {
+  // „Weiß nicht" kostet immer fest 100 Punkte (unabhängig vom Feldwert)
+  if (currentTeam && q) {
     const scoreBefore = currentTeam.score;
     const penalty = gameData.meta.settings.allowNegative
-      ? -q.difficulty
-      : -Math.min(currentTeam.score, q.difficulty);
+      ? -STEAL_PENALTY
+      : -Math.min(currentTeam.score, STEAL_PENALTY);
     currentTeam.score = scoreBefore + penalty;
     currentTeam.history.push({
       questionId: currentQuestionId,
@@ -1300,10 +1289,6 @@ function weissNicht() {
     // Frage mit Spieler vermerken (für Verlauf-Animation beim Schließen)
     if (!gameData.session) gameData.session = { playedQuestions: {}, playedCells: {} };
     gameData.session.playedQuestions[currentQuestionId] = { playedBy: currentTeam.id, correct: false, passed: true };
-  } else {
-    // Kein Abzug: Frage ohne Spieler-Zuordnung als gespielt markieren
-    if (!gameData.session) gameData.session = { playedQuestions: {}, playedCells: {} };
-    gameData.session.playedQuestions[currentQuestionId] = { playedBy: null, correct: false, passed: true };
   }
 
   // Schüler-Ansicht: Antwort NICHT zeigen – erst nach Steal-Phase
@@ -1385,17 +1370,19 @@ function startStealPhase(originalTeamId) {
   stealPhase = true;
   stealOriginalTeamId = originalTeamId;
   stealCurrentTeamId = null;
-  // Nur Teams mit ≥100 Punkten dürfen klauen
-  stealTeamsRemaining = GameModel.getActiveTeams(gameData)
-    .filter(t => t.id !== originalTeamId && GameModel.canTeamSteal(t))
-    .map(t => t.id);
+  stealTriedTeams = [];
+  clearInterval(timerInterval);   // Zeit steht ab der Entscheidung auf allen Ansichten
+  // Antworten dürfen nur Teams, die sich VOR der Entscheidung mit „Ich weiß es!"
+  // gemeldet haben — in der Reihenfolge ihrer Meldung (≥100 Punkte, s. canTeamSteal)
+  stealTeamsRemaining = [];
+  addStealCandidates(gameData.liveQuestion?.stealCandidates || []);
 
   document.getElementById('btn-correct').style.display = 'none';
   document.getElementById('btn-wrong').style.display = 'none';
   document.getElementById('btn-modal-close').style.display = 'none';
 
-  // Sichtbarkeit zurücksetzen – können von vorherigem Klau-Durchlauf noch versteckt sein
-  document.getElementById('steal-team-buttons').style.display = 'flex';
+  // Keine freie Teamwahl mehr: die Reihenfolge ergibt sich aus den Meldungen
+  document.getElementById('steal-team-buttons').style.display = 'none';
   document.getElementById('btn-steal-skip').style.display = '';
 
   // liveQuestion für view.html aktualisieren
@@ -1406,66 +1393,48 @@ function startStealPhase(originalTeamId) {
     gameData.liveQuestion.stealPickedTeam = null;
   }
 
-  renderStealButtons();
-  // renderStealButtons() ruft bei 0 berechtigten Teams sofort endStealPhase()
-  // auf — dann hier abbrechen, statt die Sektion wieder einzublenden
-  if (!stealPhase) return;
-  renderStealCandidates(gameData.liveQuestion?.stealCandidates || []);
+  if (stealTeamsRemaining.length === 0) { endStealPhase(); return; }
   document.getElementById('modal-steal-section').style.display = '';
+  stealTeamClick(stealTeamsRemaining[0]);
 
-  // Poll neu starten um Kandidaten aus view.html zu empfangen
+  // Poll neu starten: Meldungen, die der Server noch vor der Entscheidung
+  // angenommen hat, können verspätet eintreffen (addStealCandidates)
   startTeamActionPoll();
 }
 
-function renderStealButtons() {
-  const container = document.getElementById('steal-team-buttons');
-  container.innerHTML = '';
-
-  if (stealTeamsRemaining.length === 0) {
-    endStealPhase();
-    return;
-  }
-
-  stealTeamsRemaining.forEach(teamId => {
-    const team = gameData.teams.find(t => t.id === teamId);
-    if (!team) return;
-    const btn = document.createElement('button');
-    btn.className = 'steal-team-btn';
-    btn.style.setProperty('--steal-color', team.color);
-    btn.innerHTML = `<span class="steal-dot" style="background:${team.color};"></span>${escHtml(team.name)}`;
-    btn.addEventListener('click', () => stealTeamClick(teamId));
-    container.appendChild(btn);
+// Gemeldete Teams in Meldereihenfolge an die Warteschlange hängen. Die Reihenfolge
+// der Liste ist die Reihenfolge, in der der Server die Meldungen angenommen hat (CAS).
+function addStealCandidates(candidates) {
+  let added = false;
+  (candidates || []).forEach(c => {
+    const id = Number(c && c.teamId);
+    const team = gameData.teams.find(t => t.id === id);
+    if (!team || id === stealOriginalTeamId || !GameModel.canTeamSteal(team)) return;
+    if (stealTeamsRemaining.includes(id) || stealTriedTeams.includes(id)) return;
+    stealTeamsRemaining.push(id);
+    added = true;
   });
+  return added;
 }
 
-function renderStealCandidates(candidates) {
+function renderStealCandidates() {
   const container = document.getElementById('steal-candidates-list');
   if (!container) return;
   container.innerHTML = '';
-
-  if (!candidates || candidates.length === 0) {
-    container.innerHTML = '<div class="steal-candidates-empty">⏳ Warte auf Meldungen…</div>';
+  const order = stealTeamsRemaining.slice();
+  if (!order.length) {
+    container.innerHTML = '<div class="steal-candidates-empty">Keine weiteren Meldungen.</div>';
     return;
   }
-
-  // Nach Meldezeitpunkt sortieren, bereits ausgeschiedene Teams überspringen
-  const sorted = [...candidates]
-    .filter(c => stealTeamsRemaining.includes(Number(c.teamId)))
-    .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-
-  sorted.forEach(({ teamId, teamName }, pos) => {
-    const id = Number(teamId);
+  order.forEach((id, pos) => {
     const team = gameData.teams.find(t => t.id === id);
     if (!team) return;
-    const btn = document.createElement('button');
-    btn.className = 'steal-team-btn steal-candidate-btn';
-    btn.style.setProperty('--steal-color', team.color);
-    // Erster (= schnellster) Kandidat wird hervorgehoben
-    const prefix = pos === 0 ? '🥇 ' : `${pos + 1}. `;
-    btn.innerHTML = `<span class="steal-dot" style="background:${team.color};"></span>${prefix}🙋 ${escHtml(teamName || team.name)}`;
-    if (pos === 0) btn.style.fontSize = '1.1em';
-    btn.addEventListener('click', () => stealTeamClick(id));
-    container.appendChild(btn);
+    const el = document.createElement('div');
+    el.className = 'steal-team-btn steal-candidate-btn' + (id === stealCurrentTeamId ? ' steal-current' : '');
+    el.style.setProperty('--steal-color', team.color);
+    const prefix = id === stealCurrentTeamId ? '🎤 ' : `${pos + 1}. `;
+    el.innerHTML = `<span class="steal-dot" style="background:${team.color};"></span>${prefix}${escHtml(team.name)}`;
+    container.appendChild(el);
   });
 }
 
@@ -1479,17 +1448,47 @@ function stealTeamClick(teamId) {
   document.getElementById('modal-score-preview').textContent = `Kontostand: ${team.score} → ?`;
 
   document.getElementById('steal-team-buttons').style.display = 'none';
-  document.getElementById('btn-steal-skip').style.display = 'none';
   document.getElementById('btn-correct').style.display = '';
   document.getElementById('btn-correct').disabled = false;
   document.getElementById('btn-wrong').style.display = '';
   document.getElementById('btn-wrong').disabled = false;
+  renderStealCandidates();
+
+  // Neuer Timer für das antwortende Team (alle Ansichten rechnen ab stealOpenedAt)
+  const stealOpenedAt = Date.now();
+  restartModalTimer();
 
   // view.html: ausgewähltes Team mitteilen (zeigt "Du bist dran!"-Banner)
   if (gameData.liveQuestion) {
     gameData.liveQuestion.stealPickedTeam = teamId;
+    gameData.liveQuestion.stealOpenedAt = stealOpenedAt;
     autosave();
   }
+}
+
+// Modal-Timer mit voller Zeit neu starten (Frage öffnen, Übernahme durch ein
+// gemeldetes Team). Ohne aktivierten Timer: ausgeblendet, keine Wertung.
+function restartModalTimer() {
+  clearInterval(timerInterval);
+  const settings = gameData.meta.settings;
+  const timerEl  = document.getElementById('modal-timer');
+  if (settings.timerEnabled === false) {
+    if (timerEl) timerEl.style.display = 'none';
+    return;
+  }
+  if (timerEl) timerEl.style.display = '';
+  timerRemaining = settings.timerSeconds;
+  const numberEl = document.getElementById('timer-number');
+  const ringFill = document.getElementById('timer-ring-fill');
+  if (numberEl) numberEl.textContent = timerRemaining;
+  if (ringFill) {
+    ringFill.style.transition = 'none';
+    ringFill.style.strokeDashoffset = '0';
+    void ringFill.getBoundingClientRect();
+    ringFill.style.transition = '';
+  }
+  if (timerEl) timerEl.className = '';
+  startTimer();
 }
 
 function resolveStealAnswer(correct) {
@@ -1497,14 +1496,15 @@ function resolveStealAnswer(correct) {
   const team = gameData.teams.find(t => t.id === teamId);
   const q = GameModel.findQuestion(gameData, currentQuestionId);
   if (!team || !q) return;
-
+  clearInterval(timerInterval);
+  stealTriedTeams.push(teamId);
   const scoreBefore = team.score;
   let scoreChange;
   if (correct) {
     scoreChange = q.difficulty;
   } else {
-    // Fixes -100 Strafe beim Klauen (nicht der volle Fragewert)
-    const penalty = 100;
+    // Fixe Strafe beim Übernehmen (nicht der volle Fragewert)
+    const penalty = STEAL_PENALTY;
     scoreChange = gameData.meta.settings.allowNegative
       ? -penalty
       : -Math.min(team.score, penalty);
@@ -1549,21 +1549,16 @@ function resolveStealAnswer(correct) {
     // view.html: stealPickedTeam zurücksetzen
     if (gameData.liveQuestion) {
       gameData.liveQuestion.stealPickedTeam = null;
-      autosave();
+      gameData.liveQuestion.stealOpenedAt = null;
     }
-    document.getElementById('btn-correct').style.display = 'none';
-    document.getElementById('btn-wrong').style.display = 'none';
-    // verbleibende Teams zeigen oder Phase beenden
-    renderStealButtons();
-    if (stealTeamsRemaining.length > 0) {
-      document.getElementById('steal-team-buttons').style.display = '';
-      document.getElementById('btn-steal-skip').style.display = '';
-    }
-    autosave();
+    // Nächstes gemeldetes Team ist automatisch dran — sonst Phase beenden
+    if (stealTeamsRemaining.length > 0) stealTeamClick(stealTeamsRemaining[0]);
+    else endStealPhase();
   }
 }
 
 function endStealPhase() {
+  clearInterval(timerInterval);
   stealPhase = false;
   stealCurrentTeamId = null;
   stealTeamsRemaining = [];
@@ -1591,6 +1586,7 @@ function endStealPhase() {
   if (gameData.liveQuestion) {
     gameData.liveQuestion.stealPhase = false;
     gameData.liveQuestion.stealPickedTeam = null;
+    gameData.liveQuestion.stealOpenedAt = null;
   }
 
   document.getElementById('btn-modal-close').style.display = '';
@@ -1743,14 +1739,16 @@ function handleTeamAction(gs) {
   }
 
   // Klau-Kandidaten aktualisieren (während Steal-Phase)
+  // Neue Meldungen kann der Server nach der Entscheidung nicht mehr annehmen
+  // (view.html prüft das im CAS); was hier neu ankommt, wurde also noch vorher gemeldet.
   if (stealPhase && lq.stealCandidates) {
     const prevLen = gameData.liveQuestion?.stealCandidates?.length || 0;
     if (lq.stealCandidates.length !== prevLen) {
-      if (prevLen === 0 && lq.stealCandidates.length > 0) {
-        clearInterval(timerInterval);
-      }
       if (gameData.liveQuestion) gameData.liveQuestion.stealCandidates = [...lq.stealCandidates];
-      renderStealCandidates(lq.stealCandidates);
+      if (addStealCandidates(lq.stealCandidates)) {
+        if (stealCurrentTeamId === null) stealTeamClick(stealTeamsRemaining[0]);
+        else renderStealCandidates();
+      }
     }
   }
 }
@@ -1975,8 +1973,9 @@ function bindEvents() {
     else if (!modalResolved) resolveQuestion(false);
   });
 
+  // Übernahme abbrechen (z. B. Team antwortet nicht): ohne Wertung beenden
   document.getElementById('btn-steal-skip').addEventListener('click', () => {
-    if (stealPhase && stealCurrentTeamId === null) endStealPhase();
+    if (stealPhase) endStealPhase();
   });
 
   document.getElementById('btn-modal-close').addEventListener('click', closeModal);

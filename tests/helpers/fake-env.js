@@ -156,6 +156,7 @@ function createElementFake(id, doc) {
     getAttribute(k) { return k in el.attributes ? el.attributes[k] : null; },
     addEventListener() {},
     removeEventListener() {},
+    getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 }; },
     // Minimal: nur Klassen-Selektor '.name' auf Elemente aus innerHTML (<tag class="… name …">Text</tag>);
     // textContent des Treffers lesen/schreiben veraendert el.innerHTML
     querySelector(sel) {

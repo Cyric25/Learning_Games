@@ -1478,6 +1478,19 @@ body.teacher .menu-lp-login { display: none; }
 .steal-candidate-btn:hover {
   background: rgba(46, 204, 113, 0.25) !important;
 }
+/* Warteschlange der gemeldeten Teams: reine Anzeige, Reihenfolge = Meldung */
+#steal-candidates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+}
+#steal-candidates-list .steal-team-btn { cursor: default; transform: none; opacity: 0.6; }
+#steal-candidates-list .steal-team-btn.steal-current {
+  opacity: 1;
+  border-color: var(--warning) !important;
+  background: rgba(243, 156, 18, 0.18) !important;
+}
 
 /* ── view.html – Screen-Architektur ────────────────────────── */
 .vq-screen {

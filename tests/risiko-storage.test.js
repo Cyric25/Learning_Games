@@ -737,4 +737,43 @@ module.exports = {
     assert.deepStrictEqual(t.srv.st.liveQuestion.stealCandidates, [MELDUNG(2)]);
     assert.strictEqual(t.srv.st.liveQuestion.stealPhase, true);
   },
+
+  'Regeln: „Weiß nicht" kostet fest 100, Zeit steht, gemeldetes Team ist automatisch dran (neuer Timer)': async () => {
+    const t = teacher();
+    t.env.run('gameData.teams[0].score = 500; gameData.liveQuestion.stealCandidates = [' + JSON.stringify(MELDUNG(2)) + '];');
+    t.env.run('weissNicht()');
+    const gd = t.gd();
+    assert.strictEqual(gd.teams[0].score, 400, '−100 statt Feldwert');
+    assert.strictEqual(gd.liveQuestion.stealPhase, true);
+    assert.strictEqual(gd.liveQuestion.stealPickedTeam, 2, 'erstes gemeldetes Team automatisch gewählt');
+    assert.ok(gd.liveQuestion.stealOpenedAt > 0, 'neuer Timer für die Übernahme');
+    assert.strictEqual(t.env.run('timerRemaining'), 30);
+  },
+
+  'Regeln: Übernahme falsch −100 → nächstes Team der Meldereihenfolge, richtig +Feldwert': async () => {
+    const t = teacher();
+    t.env.run('gameData.liveQuestion.stealCandidates = [' + JSON.stringify(MELDUNG(3)) + ',' + JSON.stringify(MELDUNG(2)) + '];');
+    t.env.run('resolveQuestion(false)');
+    assert.strictEqual(t.gd().teams[0].score, 400, 'falsche Antwort des Teams am Zug kostet den Feldwert (100)');
+    assert.strictEqual(t.gd().liveQuestion.stealPickedTeam, 3, 'Reihenfolge der Meldung, nicht der Team-Id');
+    t.env.run('resolveStealAnswer(false)');
+    assert.strictEqual(t.gd().teams[2].score, 400, 'falsch beim Übernehmen −100');
+    assert.strictEqual(t.gd().liveQuestion.stealPickedTeam, 2, 'nächstes gemeldetes Team');
+    t.env.run('resolveStealAnswer(true)');
+    assert.strictEqual(t.gd().teams[1].score, 600, 'richtig beim Übernehmen +Feldwert');
+    assert.strictEqual(t.env.run('stealPhase'), false);
+    assert.strictEqual(t.gd().liveQuestion.answer, 'A');
+  },
+
+  'Regeln: Übernahme-Zeit abgelaufen zählt als falsch, ohne Meldungen keine Übernahme': async () => {
+    const t = teacher();
+    t.env.run('gameData.liveQuestion.stealCandidates = [' + JSON.stringify(MELDUNG(2)) + '];');
+    t.env.run('resolveQuestion(false)');
+    await t.env.run('timerExpired()');
+    assert.strictEqual(t.gd().teams[1].score, 400);
+    assert.strictEqual(t.env.run('stealPhase'), false, 'keine weiteren Meldungen → Ende');
+    const u = teacher();
+    u.env.run('resolveQuestion(false)');
+    assert.strictEqual(u.env.run('stealPhase'), false, 'niemand gemeldet → keine Übernahme');
+  },
 };

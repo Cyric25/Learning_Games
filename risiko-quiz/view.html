@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Risiko-Quiz – Spieleransicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
-  <link rel="stylesheet" href="css/game.css?v=3">
+  <link rel="stylesheet" href="css/game.css?v=4">
   <style>
     .board-cell { cursor: default; pointer-events: none; }
     /* Wählbare Zellen für aktives Team */
@@ -356,6 +356,7 @@ function correctSet(q) {
 // ── State ───────────────────────────────────────────────────────
 let viewData    = null;
 let sqTimerInt  = null;
+let sqTimerKey  = null;   // welcher Timer gerade läuft (Frage / Übernahme / gestoppt), s. syncSQTimer
 let lastLiveQ   = null;   // gezeigte Frage (questionKey)
 let myTeamId    = null;   // null | 'spectator' | numeric team.id
 let hasRaisedHand = false;
@@ -811,6 +812,7 @@ function updateLiveQuestion(gs) {
     });
   }
   if (lq.resolved || lq.answer) showSQAnswer(q, lq);
+  syncSQTimer(gs, lq);
   updateActionButtons(gs, q, lq);
   document.getElementById('student-question').classList.add('open');
 }
@@ -873,9 +875,30 @@ function buildSQ(q, gs, lq) {
   document.getElementById('btn-sq-ich-weiss-es').disabled = false;
   document.getElementById('btn-sq-ich-weiss-es').textContent = '🙋 Ich weiß es!';
 
-  const timerEnabled = gs.meta?.settings?.timerEnabled !== false;
-  if (timerEnabled) startSQTimer(lq, gs.meta?.settings?.timerSeconds || 30);
-  else document.getElementById('sq-timer-num').textContent = '∞';
+  sqTimerKey = null;   // syncSQTimer startet den passenden Timer
+}
+
+// Zeit auf dem Gerät passend zum Stand: läuft für das Team am Zug ab openedAt,
+// steht still, sobald entschieden ist („Weiß nicht", gewertet), und läuft für ein
+// übernehmendes Team neu ab stealOpenedAt.
+function syncSQTimer(gs, lq) {
+  const numEl = document.getElementById('sq-timer-num');
+  if (gs.meta?.settings?.timerEnabled === false) {
+    clearInterval(sqTimerInt); sqTimerKey = 'off'; numEl.textContent = '∞'; return;
+  }
+  const total = gs.meta?.settings?.timerSeconds || 30;
+  let key, start = null;
+  if (lq.stealPhase && lq.stealPickedTeam != null && lq.stealOpenedAt) {
+    key = 'steal|' + lq.stealPickedTeam + '|' + lq.stealOpenedAt; start = lq.stealOpenedAt;
+  } else if (lq.stealPhase || lq.teamPassedQuestion || lq.resolved || lq.autoResolved || lq.answer) {
+    key = 'stop';
+  } else {
+    key = 'main|' + (lq.openedAt || ''); start = lq.openedAt;
+  }
+  if (key === sqTimerKey) return;
+  sqTimerKey = key;
+  if (start === null) { clearInterval(sqTimerInt); return; }   // Anzeige bleibt auf dem letzten Wert stehen
+  startSQTimer(start, total);
 }
 
 function updateActionButtons(gs, q, lq) {
@@ -895,7 +918,13 @@ function updateActionButtons(gs, q, lq) {
 
   document.getElementById('turn-indicator').style.display = isMyTurn ? '' : 'none';
   const turnOther = document.getElementById('turn-other');
-  if (!isMyTurn) {
+  if (lq.stealPhase) {
+    document.getElementById('turn-indicator').style.display = 'none';
+    const pickedName = lq.stealPickedTeam != null && lq.stealPickedTeam !== myTeamId
+      ? (gs.teams?.find(t => t.id == lq.stealPickedTeam)?.name || '') : '';
+    turnOther.style.display = pickedName ? '' : 'none';
+    turnOther.textContent   = pickedName ? `Antwortet jetzt: ${pickedName}` : '';
+  } else if (!isMyTurn) {
     const activeName = gs.teams?.find(t => t.id == activeTeamId)?.name || '';
     turnOther.style.display = activeName ? '' : 'none';
     turnOther.textContent   = activeName ? `Gerade dran: ${activeName}` : '';
@@ -913,36 +942,30 @@ function updateActionButtons(gs, q, lq) {
       return;
     }
     document.getElementById('steal-picked-banner').style.display = 'none';
+    // Nach der Entscheidung kann sich niemand mehr melden — gemeldete Teams sehen nur ihren Status
     const alreadyRaised = hasRaisedHand || (lq.stealCandidates || []).some(c => c.teamId == myTeamId);
-    const canSteal = GameModel.canTeamSteal(myTeam) && myTeamId !== lq.teamId;
-    if (canSteal && !alreadyRaised) {
-      document.getElementById('btn-sq-ich-weiss-es').style.display = '';
-    } else if (alreadyRaised) {
-      const btn = document.getElementById('btn-sq-ich-weiss-es');
-      btn.style.display = ''; btn.disabled = true; btn.textContent = '✋ Gemeldet!';
-    } else { document.getElementById('btn-sq-ich-weiss-es').style.display = 'none'; }
+    const btn = document.getElementById('btn-sq-ich-weiss-es');
+    if (alreadyRaised) { btn.style.display = ''; btn.disabled = true; btn.textContent = '✋ Gemeldet – warte…'; }
+    else btn.style.display = 'none';
   } else {
     document.getElementById('steal-picked-banner').style.display = 'none';
-    // Frühes Melden: Klauen-Button auch VOR der Steal-Phase zeigen
+    // Melden nur, solange das Team am Zug noch nicht entschieden hat
     const canEarlyRaise = !isMyTurn && settings.stealMode && q.type !== 'mc'
+      && !lq.teamPassedQuestion && !lq.autoResolved
       && GameModel.canTeamSteal(myTeam) && myTeamId !== activeTeamId;
-    if (canEarlyRaise) {
-      const alreadyRaised = hasRaisedHand || (lq.stealCandidates || []).some(c => c.teamId == myTeamId);
-      const btn = document.getElementById('btn-sq-ich-weiss-es');
-      btn.style.display = '';
-      if (alreadyRaised) {
-        btn.disabled = true; btn.textContent = '✋ Gemeldet!';
-      } else {
-        btn.disabled = false; btn.textContent = '🙋 Ich weiß es!';
-      }
+    const alreadyRaised = hasRaisedHand || (lq.stealCandidates || []).some(c => c.teamId == myTeamId);
+    const btn = document.getElementById('btn-sq-ich-weiss-es');
+    if (alreadyRaised && !isMyTurn) {
+      btn.style.display = ''; btn.disabled = true; btn.textContent = '✋ Gemeldet!';
+    } else if (canEarlyRaise) {
+      btn.style.display = ''; btn.disabled = false; btn.textContent = '🙋 Ich weiß es!';
     } else {
-      document.getElementById('btn-sq-ich-weiss-es').style.display = 'none';
+      btn.style.display = 'none';
     }
   }
 }
 
 function showSQAnswer(q, lq) {
-  clearInterval(sqTimerInt);
   if (q.type === 'mc') {
     const cs = correctSet(q);
     const selectedArr = Array.isArray(lq.selectedMcIndices) && lq.selectedMcIndices.length > 0
@@ -959,7 +982,7 @@ function showSQAnswer(q, lq) {
 }
 
 function hideSQ() {
-  lastLiveQ = null; hasRaisedHand = false; clearInterval(sqTimerInt);
+  lastLiveQ = null; hasRaisedHand = false; clearInterval(sqTimerInt); sqTimerKey = null;
   document.getElementById('student-question').classList.remove('open');
 }
 
@@ -1069,6 +1092,9 @@ async function pressIchWeissEs() {
     ok = await mutateShownQuestion((gs) => {
       const myTeam = gs.teams?.find(t => t.id === myTeamId);
       if (!myTeam) return false;
+      // Hat das Team am Zug schon entschieden (Weiß nicht / gewertet), ist Melden vorbei
+      const cur = gs.liveQuestion;
+      if (cur.stealPhase || cur.resolved || cur.teamPassedQuestion || cur.autoResolved || cur.answer) return false;
       const candidates = gs.liveQuestion.stealCandidates || [];
       if (!candidates.find(c => c.teamId == myTeamId)) {
         candidates.push({ teamId: myTeamId, teamName: myTeam.name, timestamp: Date.now() });
@@ -1093,7 +1119,7 @@ async function selectCell(slotIdx, diff) {
 }
 
 // ── Timer ────────────────────────────────────────────────────────
-function startSQTimer(lq, total) {
+function startSQTimer(startedAt, total) {
   clearInterval(sqTimerInt);
   const timerEl = document.getElementById('sq-timer');
   const ringFill = document.getElementById('sq-ring-fill');
@@ -1103,7 +1129,7 @@ function startSQTimer(lq, total) {
   // klemmen (reine Anzeige, Wertung macht das Lehrergerät). Kein Neustart
   // bei abgelaufener Zeit: Nach einem Reload während einer alten Frage
   // soll 0 angezeigt werden, nicht die volle Zeit.
-  const base = Math.min(Date.now(), lq.openedAt || Date.now());
+  const base = Math.min(Date.now(), startedAt || Date.now());
   function tick() {
     const elapsed = Math.floor((Date.now() - base) / 1000);
     const remaining = Math.max(0, total - elapsed);
