@@ -2233,13 +2233,14 @@ Einträge, die eine Entscheidung des Betreibers brauchen, dem Orchestrator melde
 - **Zuschnitt und Reihenfolge:** AP-7.2 (alle Kern-Änderungen, `?v=` steigt nur einmal) zuerst. Danach dürfen AP-7.3 (Risiko) und AP-7.4 parallel laufen; AP-7.5 nach AP-7.4 (gleiche Dateien). AP-7.6 (Werkzeug, Vorlagen) ist unabhängig. AP-7.5 und AP-7.6 sind neu.
 - **Modell AP-7.4:** von sonnet auf opus geändert, weil die `api.php`-Regel den Schutz der Geheimfelder betrifft.
 - **Entscheidungen des Betreibers (jeweils mit Empfehlung):** E7 Einzelspiel-ZIPs weiter anbieten? Empfehlung: ja, gemeinsame Ordner und die drei fehlenden Spiele ergänzen (AP-7.6); sonst Funktion und `dist/` entfernen. E8 N9, N12 und den Rest von N17 akzeptieren? Empfehlung: ja. Nur E7 hält ein AP auf (AP-7.6, Teil N19).
+- **Vorentscheidung des Orchestrators (2026-12-17), Betreiber kann widersprechen:** E7 = ja (Einzel-ZIPs ergänzen), E8 = ja (N9, N12, Rest von N17 akzeptiert). Der Betreiber hat Phase 7 ohne Rückfrage bis zum Gesamt-ZIP beauftragt; beides ist leicht umkehrbar.
 - **Zeilennummern** gelten für den Stand ddb5bde; vor dem Ändern per Suche nachziehen.
 
 ---
 
 ### AP-7.2: Kern-Änderungen und Härtung der Ids
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.1
@@ -2505,7 +2506,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-6.fix1 | Korrekturen aus der Gesamtabnahme | sonnet | ☑ | AP-6.rev | M1, M2, G2 (nur Vorlage) |
 | AP-6.doc | Abschlussdokumentation | sonnet | ☑ | AP-6.fix1 | CLAUDE.md ohne Copy-Paste-Code, neue Kern-Regel; Merge folgt durch Orchestrator |
 | AP-7.1 | Sammelliste bestätigen | opus | ☑ | AP-6.doc | Abschnitt 11; kein Eintrag widerlegt, N21 neu |
-| AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ☐ | AP-7.1 | N2, N3, N11, N17, N18, N21; `?v=7` |
+| AP-7.2 | Kern-Änderungen und Härtung der Ids | opus | ◐ | AP-7.1 | N2, N3, N11, N17, N18, N21; `?v=7` |
 | AP-7.3 | Risiko-Quiz Altfehler | opus | ☐ | AP-7.2 | N5–N7, N14, N16, N4 (Risiko); parallel zu AP-7.4 möglich |
 | AP-7.4 | Übrige Spiele Altfehler | opus | ☐ | AP-7.2 | N1 (`api.php`), N8, N10, N15 |
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☐ | AP-7.2, AP-7.4 | N4 (übrige Spiele) |
