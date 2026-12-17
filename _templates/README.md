@@ -9,8 +9,7 @@ Fertige Templates zum Kopieren — Platzhalter `Xxx`/`xxx`/`PREFIX` durch den Sp
 | Datei | Inhalt | Wann verwenden |
 |-------|--------|----------------|
 | `spielverwaltung/gs-selector.html` | HTML-Block Spielwähler-Screen (kanonisches Markup, `gs-screen`) | Standard |
-| `spielverwaltung/index-selector.html` | HTML-Block Spielwähler-Screen (älteres Markup mit Inline-Stil, ohne `gs-screen`) | Nur Legacy; neue Spiele nehmen `gs-selector.html` |
-| `spielverwaltung/gs-styles.css` | Alle `.gs-*` CSS-Regeln (kanonisch) | Für beide Selector-Varianten |
+| `spielverwaltung/gs-styles.css` | Alle `.gs-*` CSS-Regeln (kanonisch) | Beitrittsscreens von `view.html`/`board.html` |
 | `spielverwaltung/game-session-setup.js` | Kommentierte Beispielkonfiguration des Kerns `js/game-session.js`: `gsCreateStorage` + Wrapper, `gsCreateSelector` (+ Hoisting/window-Exports), `gsCreateTeamSeat` (Lehrkraft + Schüler) bzw. `gsCreateRoster`, copyCode/showLobbyScreen, Liste der bekannten Fallen | Immer |
 
 ### Setup-Flow (3 Screens: Setup → Kategorien → Lobby)
@@ -34,7 +33,7 @@ Fertige Templates zum Kopieren — Platzhalter `Xxx`/`xxx`/`PREFIX` durch den Sp
 ## Screen-Ablauf (vollständig)
 
 ```
-#game-selector     ← Spielwähler (gs-selector.html / index-selector.html)
+#game-selector     ← Spielwähler (gs-selector.html)
         ↓
 #setup-screen      ← Teams & Einstellungen (setup-screen.html)
         ↓
@@ -56,7 +55,6 @@ Screens ohne Spielverwaltung (z.B. Memory, Einzelspieler):
 
 1. **HTML**: Spielwähler als ersten `.screen.active` einfügen
    - `gs-selector.html` (kanonisches Markup `gs-screen`; Lehrermodus-Gate siehe CLAUDE.md → Einheitlicher Spielwähler-Look)
-   - `index-selector.html` ist älteres Markup (Inline-Stil) und wird für neue Spiele nicht mehr verwendet
 2. **HTML**: Setup-Screen einfügen → `setup-screen.html`
 3. **HTML**: Kategorie-Screen einfügen → `cat-selector.html`
 4. **HTML**: Lobby-Screen einfügen → `lobby-screen.html`

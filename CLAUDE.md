@@ -1127,7 +1127,6 @@ Das Spiel behält ein dünnes Wrapper-Objekt mit den Methodennamen (`QpStorage`,
 | Datei | Inhalt |
 |-------|--------|
 | `gs-selector.html` | HTML-Block Spielwähler-Screen (kanonisches Markup, `gs-screen`) |
-| `index-selector.html` | HTML-Block Spielwähler-Screen (älteres Markup mit Inline-Stil, ohne `gs-screen` — für neue Spiele `gs-selector.html` verwenden) |
 | `gs-styles.css` | `.gs-*` CSS-Regeln (Variante A + B) — nur noch für die Beitrittsscreens von `view.html`/`board.html`; der Spielwähler selbst nutzt `css/spielwaehler.css` |
 | `game-session-setup.js` | Beispielkonfiguration des Kerns `js/game-session.js` (Storage + Wrapper, Spielwähler, Team-Sitz/Roster, Lobby-Hilfen) |
 | `cat-selector.html` | HTML-Block Kategorieauswahl (Setup-Screen) |

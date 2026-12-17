@@ -79,7 +79,7 @@ const XxStorage = {
 };
 
 // ══ 2. Spielwähler (Lehrkraft) ═════════════════════════════════════════════
-// Kanonisches Markup + css/spielwaehler.css: siehe index-selector.html.
+// Kanonisches Markup + css/spielwaehler.css: siehe gs-selector.html.
 // Pflichtfelder des Spielstands: meta{gameCode,title,createdAt}, phase, usedQuestionIds,
 // activeCategoryIds, liveQuestion (+ takenTeams/resetCount bei Team-Spielen).
 let gameState = null, xxSub = null, resetCount = 0;
