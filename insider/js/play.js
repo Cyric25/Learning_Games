@@ -161,16 +161,22 @@ function handleKicked() {
 // mutate()-Aufruf die Abstimmung (vtCloseVote) – die Auszählung braucht
 // nur die votes, nie die gefilterten Geheimfelder.
 async function submitVote(suspectId) {
-  if (!myPlayerId) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
+  const me = myPlayerId;   // festhalten: ein Kick während des Speicherns leert myPlayerId
+  if (!me) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
+  let kicked = null;
   const ns = await InStorage.mutate(draft => {
+    kicked = roster.isKicked(draft, me) ? draft : null;
+    if (kicked) return false;
     const r = draft.currentRound;
     if (!r || r.phase !== 'voting') return false;
-    if (suspectId === myPlayerId || suspectId === r.masterId) return false;
+    if (suspectId === me || suspectId === r.masterId) return false;
     if (r.runoffIds && !r.runoffIds.includes(suspectId)) return false;
-    r.votes[myPlayerId] = suspectId;
+    r.votes[me] = suspectId;
     const voterIds = (draft.players || []).map(p => p.id);
     if (vtAllVoted(r.votes, voterIds)) vtCloseVote(r);
   });
+  if (myPlayerId !== me) return;   // Kick wurde währenddessen schon angezeigt
+  if (kicked) { onRemoteUpdate(kicked); return; }
   if (ns) {
     remoteState = ns;
     renderPlayScreen(ns);

@@ -140,24 +140,30 @@ function handleKicked() {
 // noch nicht aufgelöst ist – die UI blendet es zusätzlich clientseitig aus.
 
 async function submitClue() {
-  if (!myPlayerId) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
+  const me = myPlayerId;   // festhalten: ein Kick während des Speicherns leert myPlayerId
+  if (!me) return; // gekicktes/nicht beigetretenes Gerät schreibt nichts
   const input = document.getElementById('clue-input');
   const text = (input ? input.value : '').trim().slice(0, 60);
   const errEl = document.getElementById('clue-error');
   if (errEl) errEl.textContent = '';
   if (!text) return;
 
+  let kicked = null;
   const ns = await JoStorage.mutate(draft => {
+    kicked = roster.isKicked(draft, me) ? draft : null;
+    if (kicked) return false;
     const r = draft.currentRound;
     if (!r || r.phase !== 'collecting') return false;
-    if (r.guesserId === myPlayerId) return false;
-    r.clues[myPlayerId] = text;
+    if (r.guesserId === me) return false;
+    r.clues[me] = text;
     if (Object.keys(r.clues).length >= joExpectedClueCount(draft)) {
       r.phase = 'review';
       r.struckIds = joComputeDuplicateStrikes(r.clues);
     }
   });
 
+  if (myPlayerId !== me) return;   // Kick wurde währenddessen schon angezeigt
+  if (kicked) { onRemoteUpdate(kicked); return; }
   if (!ns) {
     if (errEl) errEl.textContent = 'Hinweis konnte nicht gespeichert werden – bitte erneut versuchen.';
     return;
