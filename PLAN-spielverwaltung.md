@@ -2486,7 +2486,7 @@ Sammelliste N19, N20. Kein Spielcode.
 
 ### AP-7.7: Nebenfunde aus AP-7.3 und AP-7.4
 
-**Status:** ☐ offen
+**Status:** ◐ in Arbeit
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.5 (gleiche Dateien)
@@ -2621,7 +2621,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.4 | Übrige Spiele Altfehler | opus | ☑ | AP-7.2 | N1 (`api.php`), N8, N10, N15 behoben; 265 Tests; neu N25–N29 |
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☑ | AP-7.2, AP-7.4 | N4 (übrige Spiele), N23 (Labyrinth, Schiffeversenken) behoben; 308 Tests |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ◐ | AP-7.1 | N19 (E7 = ja, Vorentscheidung), N20 |
-| AP-7.7 | Nebenfunde N24–N30 | opus | ☐ | AP-7.5 | `?v=8` |
+| AP-7.7 | Nebenfunde N24–N30 | opus | ◐ | AP-7.5 | `?v=8` |
 | AP-7.rev | Review Phase 7 | opus | ☐ | AP-7.1–7.7 |  |
 | AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
 
