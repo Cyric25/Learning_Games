@@ -42,7 +42,7 @@ function buildCategoryUI() {
     if (cat.questions && cat.questions.length > 0) return [cat.id];
     return (cat.subcategories || []).flatMap(s => collectLeaves(s));
   }
-  rawCategories.forEach(cat => collectLeaves(cat).forEach(id => selectedCategoryIds.add(id)));
+  // Kategorienauswahl startet bewusst leer (keine Vorauswahl) — Lehrkraft wählt aktiv
 
   rawCategories.forEach((cat, i) => {
     _buildCatNode(list, cat, CAT_ICONS[i % CAT_ICONS.length]);

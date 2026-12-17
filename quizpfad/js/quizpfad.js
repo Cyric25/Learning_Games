@@ -424,22 +424,24 @@ function renderCategorySelector() {
   const list = document.getElementById('cat-select-list');
   list.innerHTML = '';
   selectedCategoryIds.clear();
-  fragenBank.kategorien.forEach(k => selectedCategoryIds.add(k.id));
+  // Kategorienauswahl startet bewusst leer (keine Vorauswahl) — Lehrkraft wählt aktiv
 
   fragenBank.kategorien.forEach(kat => {
     const qCount = fragenBank.fragen.filter(q => q.kategorie === kat.id).length;
     const item = document.createElement('div');
-    item.className = 'cat-select-item selected';
+    const sel = selectedCategoryIds.has(kat.id);
+    item.className = 'cat-select-item' + (sel ? ' selected' : '');
     item.dataset.catId = kat.id;
     item.innerHTML =
       '<div class="cat-select-color" style="background:' + kat.farbe + ';"></div>' +
       '<span class="cat-select-icon">' + kat.icon + '</span>' +
       '<span class="cat-select-name">' + escapeHtml(kat.name) + '</span>' +
       '<span class="cat-select-count">' + qCount + ' Fragen</span>' +
-      '<div class="cat-select-check">✓</div>';
+      '<div class="cat-select-check">' + (sel ? '✓' : '') + '</div>';
     item.onclick = () => {
-      if (selectedCategoryIds.has(kat.id)) { selectedCategoryIds.delete(kat.id); item.classList.remove('selected'); }
-      else { selectedCategoryIds.add(kat.id); item.classList.add('selected'); }
+      const check = item.querySelector('.cat-select-check');
+      if (selectedCategoryIds.has(kat.id)) { selectedCategoryIds.delete(kat.id); item.classList.remove('selected'); check.textContent = ''; }
+      else { selectedCategoryIds.add(kat.id); item.classList.add('selected'); check.textContent = '✓'; }
       updateCatSelectInfo();
     };
     list.appendChild(item);

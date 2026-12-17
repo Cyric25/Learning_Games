@@ -440,6 +440,7 @@ Jedes Spiel, das die zentrale DB nutzt, bietet im Setup-Screen eine **Kategoriea
 Fertige Kopiervorlage: `_templates/spielverwaltung/cat-selector.html/.js/.css`
 
 **Verhalten:**
+- **Anfangs ist nichts ausgewählt** (keine Vorauswahl); Start ist gesperrt, bis mindestens eine Kategorie mit Fragen gewählt ist
 - Oberkategorien (Top-Level aus `questions.json`) standardmäßig **eingeklappt**
 - Klick auf Oberkategorie → klappt auf und zeigt Unterkategorien
 - Unterkategorien einzeln an/ab-wählbar (Blatt-Ebenen)

@@ -270,7 +270,7 @@ function buildCategoryUI() {
     if ((cat.questions||[]).length > 0) return [cat.id];
     return (cat.subcategories||[]).flatMap(s => collectLeaves(s));
   }
-  rawCategories.forEach(cat => collectLeaves(cat).forEach(id => selectedCategoryIds.add(id)));
+  // Kategorienauswahl startet bewusst leer (keine Vorauswahl) — Lehrkraft wählt aktiv
 
   function countLeafQ(cat) {
     const subs = cat.subcategories || [];
