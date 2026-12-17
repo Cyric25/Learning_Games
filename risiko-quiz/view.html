@@ -329,7 +329,7 @@
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
 <script src="../js/game-session.js?v=7"></script>
-<script src="js/shared.js?v=3"></script>
+<script src="js/shared.js?v=4"></script>
 <script>
 // ── Kompatibilität ──────────────────────────────────────────────
 if (typeof GameModel !== 'undefined') {
@@ -989,17 +989,19 @@ async function selectMcOption(idxOrArr, q, lq) {
   if (!myTeamId || myTeamId === 'spectator') return;
   const selectedArr = Array.isArray(idxOrArr) ? idxOrArr : [idxOrArr];
   try {
-    const gs = await StorageManager.loadGameState();
-    if (!gs?.liveQuestion || gs.liveQuestion.id !== lq.id) return;
-    if (gs.liveQuestion.resolved || gs.liveQuestion.autoResolved) return;
-    const activeId = gs.liveQuestion.teamId ?? GameModel.getCurrentTeam(gs)?.id;
-    if (activeId !== myTeamId) return;
-    const isCorrect = isMcCorrect(q, selectedArr);
-    gs.liveQuestion.selectedMcIndex   = selectedArr[0] ?? null;
-    gs.liveQuestion.selectedMcIndices = selectedArr;
-    gs.liveQuestion.autoResolved      = true;
-    gs.liveQuestion.autoCorrect       = isCorrect;
-    await StorageManager.saveGameState(gs);
+    // CAS wie bei „Ich weiß es!“: überschreibt weder Meldungen noch einen Stand der Lehrkraft.
+    // Das Gerät trägt nur die Antwort ein, Punkte und Teamwechsel macht die Lehrkraft-Seite.
+    const result = await StorageManager.mutate((gs) => {
+      const cur = gs.liveQuestion;
+      if (!cur || cur.id !== lq.id || cur.resolved || cur.autoResolved) return false;
+      const activeId = cur.teamId ?? GameModel.getCurrentTeam(gs)?.id;
+      if (activeId !== myTeamId) return false;
+      cur.selectedMcIndex   = selectedArr[0] ?? null;
+      cur.selectedMcIndices = selectedArr;
+      cur.autoResolved      = true;
+      cur.autoCorrect       = isMcCorrect(q, selectedArr);
+    });
+    if (!result) return;   // nicht (mehr) dran, schon gewertet, zurückgesetzt oder Verbindungsfehler
     const cs = correctSet(q);
     document.querySelectorAll('.sq-mc-opt').forEach((el, i) => {
       el.classList.remove('mc-selected-pending', 'clickable'); el.style.cursor = 'default';
@@ -1053,7 +1055,7 @@ async function selectCell(slotIdx, diff) {
   if (!myTeamId || myTeamId === 'spectator') return;
   try {
     await StorageManager.mutate((gs) => {
-      if (!gs || gs.liveQuestion?.id || gs.pendingCellAction) return false;
+      if (!gs || gs.status !== 'running' || gs.liveQuestion?.id || gs.pendingCellAction) return false;
       const activeTeam = GameModel.getActiveTeams(gs)[gs.currentTeamIndex];
       if (!activeTeam || activeTeam.id !== myTeamId) return false;
       gs.pendingCellAction = { slotIdx, diff, teamId: myTeamId, timestamp: Date.now() };
