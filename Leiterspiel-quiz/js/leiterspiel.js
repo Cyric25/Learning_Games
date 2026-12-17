@@ -153,18 +153,25 @@ let selectedCategoryIds = new Set();
 let activeFragenBank = null;
 let selectedCustomBoardId = null; // set in setup screen, cleared on reset
 
-let gameState = {
-  meta: { gameCode: '', title: 'Schlangen & Leitern', createdAt: '' },
-  board: [],
-  teams: [],
-  turnOrder: [],
-  currentTurnIdx: 0,
-  phase: 'setup',
-  usedQuestionIds: new Set(),
-  pendingDice: null,
-  singlePlayerMode: false,
-  liveQuestion: null
-};
+// Anfangszustand: beim Laden der Seite, für jedes neue Spiel und beim Zurück zum
+// Spielwähler. Immer ein neues Objekt, damit nichts (resetCount, createdAt, …) aus dem
+// vorigen Spiel übrig bleibt. Der Modus folgt der Auswahl im Setup, die stehen bleibt.
+function initialGameState() {
+  const mode = document.querySelector('#mode-row .param-btn.active');
+  return {
+    meta: { gameCode: '', title: 'Schlangen & Leitern', createdAt: '' },
+    board: [],
+    teams: [],
+    turnOrder: [],
+    currentTurnIdx: 0,
+    phase: 'setup',
+    usedQuestionIds: new Set(),
+    pendingDice: null,
+    singlePlayerMode: !!mode && mode.dataset.mode === 'solo',
+    liveQuestion: null
+  };
+}
+let gameState = initialGameState();
 
 let lsSub = null;  // SSE subscription handle
 
@@ -2060,7 +2067,8 @@ const selector = gsCreateSelector({
     meta: { gameCode: code, title: 'Schlangen & Leitern', createdAt: new Date().toISOString() },
     phase: 'setup', teams: [], usedQuestionIds: new Set(), liveQuestion: null
   }),
-  onCreated: async () => {
+  onCreated: async (code, gs) => {
+    gameState = { ...initialGameState(), meta: gs.meta };
     showScreen('setup-screen');
     document.getElementById('setup-game-title').value = '';
     showCodeBanner();
@@ -2192,14 +2200,7 @@ async function enterGame(code) {
 // ── Reset & Quit ─────────────────────────────────────────────
 function resetToSetup() {
   if (lsSub) { lsSub.unsubscribe(); lsSub = null; }
-  gameState.phase = 'setup';
-  gameState.teams = [];
-  gameState.turnOrder = [];
-  gameState.currentTurnIdx = 0;
-  gameState.usedQuestionIds = new Set();
-  gameState.pendingDice = null;
-  gameState.liveQuestion = null;
-  gameState.takenTeams = [];
+  gameState = initialGameState();
   window.removeEventListener('resize', drawLaddersAndSnakes);
   // Clean up custom board state
   _customBoard = null;
@@ -2228,7 +2229,6 @@ function confirmQuit() {
       };
       if (typeof sgMarkReset === 'function') sgMarkReset(ns);
       ns.takenTeams = [];   // Belegung leeren (auch ohne sgMarkReset)
-      gameState.resetCount = ns.resetCount;
       // withTakenTeams:true → der Server übernimmt die leere Belegung (Plain-Save würde sie
       // sonst aus dem gespeicherten Stand zurückmergen: alle Teams blieben „belegt")
       LsStorage.save(ns, { withTakenTeams: true }); // Code/Payload werden synchron gebunden
