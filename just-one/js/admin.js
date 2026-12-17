@@ -211,6 +211,10 @@ function renderWordEditor() {
   const textarea = document.getElementById('word-textarea');
   const saveBtn = document.getElementById('btn-save-words');
   const countEl = document.getElementById('word-count');
+  // Zeilen-Vorschau leeren: textarea.value = … löst kein input-Event aus, sonst bliebe
+  // die Formel der vorher gewählten Unterkategorie stehen (erscheint wieder bei Klick/Eingabe)
+  const linePrev = document.getElementById('word-line-preview');
+  if (linePrev) { linePrev.innerHTML = ''; linePrev.style.display = 'none'; }
 
   const cat = wordlistData.categories.find(c => c.id === selectedCatId);
   const sub = cat && cat.subcategories.find(s => s.id === selectedSubcatId);
