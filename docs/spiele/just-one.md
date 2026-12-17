@@ -184,6 +184,10 @@ nach Trefferquote (nicht die Skala aus der Spielschachtel):
 90%+ „Telepathisch!", 70%+ „Klasse gespielt!", 50%+ „Solide Teamleistung.",
 30%+ „Ausbaufähig …", darunter „Puh, das war knifflig …".
 
+## Spielcode in der Kopfzeile
+
+Der Code steht im Setup (`#setup-code-banner`), groß in der Lobby (`#lobby-code-val`) und während des Spiels fest in der Spiel-Kopfzeile: Chip `#game-code-link` („📱 CODE ↗“, Link auf `view.html?code=…`) neben „📺 Tafel“, gefüllt in `renderGameScreen()`. So finden Nachzügler:innen und neu geladene Geräte den Code auch nach dem Start. Die Buttons stehen in `.game-header-btns`; CSS in `just-one/css/game.css`.
+
 ## Theme
 
 Standard-Palette Orange (Light) / Dunkelblau (`body.dark`), kein

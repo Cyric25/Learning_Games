@@ -144,6 +144,10 @@ binden `../js/game-session.js?v=8` **vor** `js/shared.js` ein.
   liefert der Server den vollen Stand (Lehrkraft-Pfad ohne Authentifizierung, siehe
   [architektur.md §8](../architektur.md#sicherheit)).
 
+## Spielcode in der Kopfzeile
+
+Der Code steht im Setup (`#setup-code-banner`), groß in der Lobby (`#lobby-code-val`) und während des Spiels fest in der Spiel-Kopfzeile: Chip `#game-code-link` („📱 CODE ↗“, Link auf `view.html?code=…`) neben „📺 Tafel“, gefüllt in `renderGameScreen()`. So finden Nachzügler:innen und neu geladene Geräte den Code auch nach dem Start. Die Buttons stehen in `.game-header-btns`; CSS in `insider/css/insider.css`.
+
 ## Theme
 
 Standard-Palette Orange (Light) / Dunkelblau (`body.dark`), kein

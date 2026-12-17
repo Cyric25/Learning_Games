@@ -436,6 +436,9 @@ function renderGameScreen(state) {
   document.getElementById('game-round-info').textContent =
     'Runde ' + (state.roundsPlayed + (state.currentRound ? 1 : 0) || 1) + ' · ' + state.roundsPlayed + ' gespielt';
   document.getElementById('game-board-link').href = 'board.html?code=' + InStorage.getCode();
+  // Schüler-Code fest in der Spiel-Kopfzeile (Nachzügler / Neuladen nach dem Start)
+  document.getElementById('game-code-val').textContent = InStorage.getCode() || '----';
+  document.getElementById('game-code-link').href = 'view.html?code=' + encodeURIComponent(InStorage.getCode() || '');
   renderPlayerChips('game-player-list', state.players || [], true);
 
   const body = document.getElementById('game-body');

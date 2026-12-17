@@ -233,3 +233,8 @@
   .settings-row { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
   .settings-text-input { width: 100%; }
 }
+
+/* Spiel-Kopfzeile: Buttons gruppiert, Schüler-Code fest sichtbar */
+.game-header-btns { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+.game-header-btns .header-btn { white-space: nowrap; }
+.header-code strong { color: var(--accent); letter-spacing: 2px; }
