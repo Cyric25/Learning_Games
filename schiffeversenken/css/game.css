@@ -341,13 +341,13 @@ button { cursor: pointer; font-family: inherit; }
 }
 .grid-row { display: flex; gap: 2px; }
 .grid-cell-header {
-  width: 38px; height: 38px;
+  width: calc(38px * 10 / var(--gs, 10)); height: calc(38px * 10 / var(--gs, 10));
   display: flex; align-items: center; justify-content: center;
   font-size: .72rem; font-weight: 700; color: var(--text-secondary);
   flex-shrink: 0;
 }
 .grid-cell {
-  width: 38px; height: 38px;
+  width: calc(38px * 10 / var(--gs, 10)); height: calc(38px * 10 / var(--gs, 10));
   border-radius: 4px;
   border: 1px solid var(--border);
   background: var(--grid-water);
@@ -516,8 +516,8 @@ button { cursor: pointer; font-family: inherit; }
   .game-topbar { flex-wrap: wrap; gap: .4rem; padding: .5rem .7rem; }
   .topbar-btns { gap: .3rem; flex-wrap: wrap; }
   .topbar-btns .header-btn { padding: 4px 9px; font-size: .78rem; }
-  .grid-cell        { width: 30px; height: 30px; font-size: .6rem; }
-  .grid-cell-header { width: 30px; height: 30px; font-size: .6rem; }
+  .grid-cell        { width: calc(30px * 10 / var(--gs, 10)); height: calc(30px * 10 / var(--gs, 10)); font-size: .6rem; }
+  .grid-cell-header { width: calc(30px * 10 / var(--gs, 10)); height: calc(30px * 10 / var(--gs, 10)); font-size: .6rem; }
   .game-right { padding: .7rem .8rem; }
   .modal-card { padding: 1.3rem; }
   .modal-question-text { font-size: 1rem; }
@@ -525,8 +525,8 @@ button { cursor: pointer; font-family: inherit; }
   .btn-modal-correct, .btn-modal-wrong, .btn-modal-next { padding: .6rem 1.1rem; font-size: .92rem; }
 }
 @media (max-width: 480px) {
-  .grid-cell        { width: 25px; height: 25px; font-size: .52rem; }
-  .grid-cell-header { width: 25px; height: 25px; font-size: .55rem; }
+  .grid-cell        { width: calc(25px * 10 / var(--gs, 10)); height: calc(25px * 10 / var(--gs, 10)); font-size: .52rem; }
+  .grid-cell-header { width: calc(25px * 10 / var(--gs, 10)); height: calc(25px * 10 / var(--gs, 10)); font-size: .55rem; }
   .game-topbar-title { font-size: .88rem; }
   .turn-banner { font-size: .82rem; padding: .4rem .7rem; }
   .modal-card { padding: 1rem; }

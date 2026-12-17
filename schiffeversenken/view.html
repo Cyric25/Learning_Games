@@ -123,12 +123,12 @@
     .grid-outer { display: inline-flex; flex-direction: column; gap: 1px; }
     .grid-row { display: flex; gap: 1px; }
     .grid-cell-hdr {
-      width: 34px; height: 34px; display: flex;
+      width: calc(34px * 10 / var(--gs, 10)); height: calc(34px * 10 / var(--gs, 10)); display: flex;
       align-items: center; justify-content: center;
       font-size: .65rem; font-weight: 700; color: var(--text-2); flex-shrink: 0;
     }
     .grid-cell {
-      width: 34px; height: 34px; border-radius: 3px;
+      width: calc(34px * 10 / var(--gs, 10)); height: calc(34px * 10 / var(--gs, 10)); border-radius: 3px;
       border: 1px solid var(--border); background: var(--bg-field);
       display: flex; align-items: center; justify-content: center;
       font-size: .6rem; position: relative; flex-shrink: 0;
@@ -274,14 +274,14 @@
 
     /* ── Mobile ── */
     @media (max-width: 600px) {
-      .grid-cell     { width: 30px; height: 30px; }
-      .grid-cell-hdr { width: 30px; height: 30px; }
+      .grid-cell     { width: calc(30px * 10 / var(--gs, 10)); height: calc(30px * 10 / var(--gs, 10)); }
+      .grid-cell-hdr { width: calc(30px * 10 / var(--gs, 10)); height: calc(30px * 10 / var(--gs, 10)); }
       .card          { padding: 1.5rem 1rem; }
       .q-card        { padding: 1.3rem; }
     }
     @media (max-width: 420px) {
-      .grid-cell     { width: 26px; height: 26px; font-size: .52rem; }
-      .grid-cell-hdr { width: 26px; height: 26px; font-size: .6rem; }
+      .grid-cell     { width: calc(26px * 10 / var(--gs, 10)); height: calc(26px * 10 / var(--gs, 10)); font-size: .52rem; }
+      .grid-cell-hdr { width: calc(26px * 10 / var(--gs, 10)); height: calc(26px * 10 / var(--gs, 10)); font-size: .6rem; }
       .coord-input   { font-size: 1.1rem; letter-spacing: 3px; max-width: 110px; }
       .btn-fire      { padding: 8px 14px; font-size: .9rem; }
       .q-card        { padding: 1rem; }
@@ -397,7 +397,7 @@
     <div class="shot-input-row">
       <input type="text" class="coord-input" id="coord-input" maxlength="3" placeholder="A1"
         autocomplete="off" spellcheck="false"
-        oninput="this.value=this.value.toUpperCase().replace(/[^A-J0-9]/g,'').slice(0,3)"
+        oninput="this.value=this.value.toUpperCase().replace(/[^A-L0-9]/g,'').slice(0,3)"
         onkeydown="if(event.key==='Enter')fireShot()">
       <button class="btn-fire" onclick="fireShot()">💥 Schießen</button>
     </div>
@@ -427,11 +427,13 @@
 <button id="board-view-btn" onclick="window.location.href='board.html?code='+gameCode" title="Tafelansicht öffnen">📺 Tafelansicht</button>
 
 <script src="../js/game-session.js?v=8"></script>
-<script src="js/shared.js?v=3"></script>
+<script src="js/shared.js?v=4"></script>
 <script>
 const TEAM_COLORS = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
 const TEAM_EMOJIS = ['🔵','🔴','🟢','🟡'];
-const COLS = ['A','B','C','D','E','F','G','H','I','J'];
+// Rastergröße kommt aus dem Spielstand (bsGridSize); Solo-Modus ohne gridSize → 10×10
+let GRID_N = 10;
+let COLS = bsCols(GRID_N);
 const CAT_ICONS = ['📚','🔬','🌍','⚡','🎯','🏛️','🧮','🌿','⚗️','🎨'];
 
 let remoteState = null;
@@ -892,6 +894,8 @@ let _shownLqId = null;
 function renderPlayerGrid() {
   const container = document.getElementById('player-grid');
   if (!container || !remoteState) return;
+  GRID_N = bsGridSize(remoteState); COLS = bsCols(GRID_N);
+  container.style.setProperty('--gs', GRID_N);   // Zellgröße skaliert mit der Rastergröße
   container.innerHTML = '';
 
   const headerRow = document.createElement('div');
@@ -900,7 +904,7 @@ function renderPlayerGrid() {
   COLS.forEach(c => headerRow.appendChild(makeHdrCell(c)));
   container.appendChild(headerRow);
 
-  for (let row = 1; row <= 10; row++) {
+  for (let row = 1; row <= GRID_N; row++) {
     const rowEl = document.createElement('div');
     rowEl.className = 'grid-row';
     rowEl.appendChild(makeHdrCell(String(row)));
@@ -1004,11 +1008,12 @@ async function fireShot() {
   const raw = (input ? input.value : '').trim().toUpperCase();
 
   // Format validieren
-  const match = raw.match(/^([A-J])(\d{1,2})$/);
-  if (!match) { errEl.textContent = 'Format: A1 bis J10'; return; }
+  const n = bsGridSize(remoteState), lastCol = bsCols(n)[n - 1];
+  const match = raw.match(/^([A-L])(\d{1,2})$/);
+  if (!match || bsCols(n).indexOf(match[1]) < 0) { errEl.textContent = 'Format: A1 bis ' + lastCol + n; return; }
   const col = match[1];
   const row = parseInt(match[2]);
-  if (row < 1 || row > 10) { errEl.textContent = 'Zeile 1–10'; return; }
+  if (row < 1 || row > n) { errEl.textContent = 'Zeile 1–' + n; return; }
   const coord = `${col}${row}`;
 
   // Bereits beschossen?
@@ -1108,7 +1113,7 @@ async function startSolo() {
       const sC = Math.floor(Math.random() * (maxC + 1));
       const sR = Math.floor(Math.random() * (maxR + 1));
       const coords = Array.from({length: size}, (_, k) => {
-        const c = COLS[sC + (horiz ? k : 0)];
+        const c = bsCols(10)[sC + (horiz ? k : 0)];
         const r = sR + 1 + (horiz ? 0 : k);
         return `${c}${r}`;
       });

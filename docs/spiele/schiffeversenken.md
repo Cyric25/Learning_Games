@@ -1,6 +1,7 @@
 # Schiffeversenken-Quiz
 
-Schiffe versenken für die Klasse: Teams beschießen ein 10×10-Gitter; ein Treffer
+Schiffe versenken für die Klasse: Teams beschießen ein gemeinsames Gitter (Größe nach
+Gruppenzahl: 2 → 8×8, 3 → 10×10, 4 → 12×12); ein Treffer
 setzt eine richtig beantwortete Frage voraus. Wer alle gegnerischen Schiffe
 versenkt bzw. als Letztes übrig bleibt, gewinnt.
 
@@ -23,7 +24,7 @@ gemeinsam genutzt — im Gegensatz zu den anderen Spielen keine Duplikate.
 
 Schiffeversenken ist das Pilotspiel für `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)). Alle drei Seiten
-binden `<script src="../js/game-session.js?v=8">` vor `js/shared.js?v=3` ein; das
+binden `<script src="../js/game-session.js?v=8">` vor `js/shared.js?v=4` ein; das
 frühere `js/session-guard.js` wurde in Phase 6 gelöscht (der Guard steckt im Kern).
 
 - **Storage:** `shared.js` konfiguriert `_bsCore = gsCreateStorage({apiPrefix:'bs-',
@@ -73,7 +74,7 @@ Team mehr.
 
 **`sanitize`-Hook (seit Phase 7):** klemmt `team.id`, `ship.size`, `winner`,
 `currentTurnIndex`, `liveQuestion.teamIdx` mit `gsSafeNum`; `liveQuestion.coordinate`
-nur im Format `A1` bis `J10`, sonst `''`. **N23:** PHP liefert leere Objekte als `[]`
+nur im Format `A1` bis `L12`, sonst `''`; `gridSize` nur 8/10/12 (sonst 10, fehlend bleibt fehlend). **N23:** PHP liefert leere Objekte als `[]`
 (`grid` im Setup, `questionPlayCounts` und `questionCycleState.subByTop` vor der ersten
 Frage; nur `view.html` schreibt sie). Der Hook macht aus leerem `[]` wieder `{}`, sonst
 gingen Zähler und Zyklusstand verloren und die Fragenwiederholung wäre nicht mehr
@@ -98,7 +99,17 @@ zur Ansicht („Warte auf Antwort…“); die Lösung erscheint erst nach „�
 **Trefferdarstellung (alle Ansichten):** Treffer immer in voller Teamfarbe des
 getroffenen Schiffs; ein versenktes Schiff zeigt Schraffur + ⚓ (`.sunk`/`.sunk-ship`),
 nicht mehr 55 % Deckkraft — blasse Felder sahen aus wie ungetroffene bzw. eigene Schiffe.
-`css/game.css?v=3` (index/solo).
+`css/game.css?v=4` (index/solo).
+
+**Feldgröße nach Gruppenzahl:** `startGame()` setzt `gridSize = bsGridSizeFor(teams.length)`
+(2 → 8, 3 → 10, 4 → 12; Helfer in `js/shared.js`: `bsGridSizeFor`, `bsGridSize(gs)` mit
+Rückfall 10 für Altspiele, `bsCols(n)` = Spalten A…L) und platziert die Schiffe (6/4/2 je
+Team) im n×n-Raster — die Schiffsdichte bleibt so bei ca. 33–38 %. Keine Einstellung im
+Setup. Lehrkraft (`renderSLGrid`), Schülergerät (`renderPlayerGrid`, Eingabeprüfung
+„A1 bis L12“) und Tafel (`renderBoardGrid`, Zellgröße durch `GRID_N + 1`) lesen die Größe
+aus dem Spielstand. Die Zellgröße skaliert über die CSS-Variable `--gs` auf `.grid-outer`
+(`calc(38px * 10 / var(--gs, 10))`), das Raster bleibt also etwa gleich breit; 12×12 passt
+auf ein 375-px-Handy. Solo (`solo.html` und Solo-Modus in `view.html`) bleibt 10×10.
 
 **Schiffe ausblenden (Spielleiter):** Button „🙈 Schiffe“ / „👁 Schiffe“ in der Kopfzeile
 blendet ungetroffene Schiffe im Spielleiter-Raster aus (`toggleShipVisibility`,

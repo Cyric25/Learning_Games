@@ -283,11 +283,13 @@
 </div>
 
 <script src="../js/game-session.js?v=8"></script>
-<script src="js/shared.js?v=3"></script>
+<script src="js/shared.js?v=4"></script>
 <script>
 const TEAM_COLORS = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
 const TEAM_EMOJIS = ['🔵','🔴','🟢','🟡'];
-const COLS = ['A','B','C','D','E','F','G','H','I','J'];
+// Rastergröße kommt aus dem Spielstand (bsGridSize)
+let GRID_N = 10;
+let COLS = bsCols(GRID_N);
 
 let boardState = null;
 let boardCode  = null;
@@ -451,13 +453,14 @@ function renderTurnInfo() {
 function renderBoardGrid() {
   const container = document.getElementById('board-grid');
   if (!container || !boardState) return;
+  GRID_N = bsGridSize(boardState); COLS = bsCols(GRID_N);
 
   // Zellgröße dynamisch berechnen
   const available = Math.min(
     document.querySelector('.board-left').clientWidth - 32,
     document.querySelector('.board-left').clientHeight - 130
   );
-  const cellSize = Math.floor((available - 28) / 11); // 11 = 10 cols + 1 header
+  const cellSize = Math.floor((available - 28) / (GRID_N + 1)); // Spalten + 1 Kopfspalte
 
   container.innerHTML = '';
 
@@ -476,7 +479,7 @@ function renderBoardGrid() {
   });
   container.appendChild(headerRow);
 
-  for (let row = 1; row <= 10; row++) {
+  for (let row = 1; row <= GRID_N; row++) {
     const rowEl = document.createElement('div');
     rowEl.className = 'grid-row';
     const rh = document.createElement('div');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Schiffeversenken-Quiz</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚓</text></svg>">
-  <link rel="stylesheet" href="css/game.css?v=3">
+  <link rel="stylesheet" href="css/game.css?v=4">
 <link rel="stylesheet" href="../css/spielwaehler.css">
   <style>
     body:not(.teacher) .gs-teacher-action { display: none !important; }
@@ -190,12 +190,14 @@
 </div>
 
 <script src="../js/game-session.js?v=8"></script>
-<script src="js/shared.js?v=3"></script>
+<script src="js/shared.js?v=4"></script>
 <script>
 // ── Konstanten ────────────────────────────────────────────────────
 const TEAM_COLORS  = ['#3b82f6','#ef4444','#22c55e','#f59e0b'];
 const TEAM_EMOJIS  = ['🔵','🔴','🟢','🟡'];
-const COLS = ['A','B','C','D','E','F','G','H','I','J'];
+// Rastergröße kommt aus dem Spielstand (bsGridSize); COLS/GRID_N werden beim Zeichnen gesetzt
+let GRID_N = 10;
+let COLS = bsCols(GRID_N);
 const CAT_ICONS = ['📚','🔬','🌍','⚡','🎯','🏛️','🧮','🌿','⚗️','🎨','💡','🦁','🎵','🏔️','🌊'];
 
 // ── State ─────────────────────────────────────────────────────────
@@ -438,7 +440,8 @@ function setMcTimer(sec) {
 window.setMcTimer = setMcTimer;
 
 // ── Schiff-Platzierung ────────────────────────────────────────────
-function placeShipsForAllTeams(teams) {
+function placeShipsForAllTeams(teams, n) {
+  const cols = bsCols(n);
   const occupied = new Set();
   teams.forEach(team => {
     team.ships = [];
@@ -447,12 +450,12 @@ function placeShipsForAllTeams(teams) {
       while (!placed && tries < 500) {
         tries++;
         const horiz = Math.random() > 0.5;
-        const maxColIdx = horiz ? (10 - size) : 9;
-        const maxRowIdx = horiz ? 9 : (10 - size);
+        const maxColIdx = horiz ? (n - size) : n - 1;
+        const maxRowIdx = horiz ? n - 1 : (n - size);
         const startCol = Math.floor(Math.random() * (maxColIdx + 1));
         const startRow = Math.floor(Math.random() * (maxRowIdx + 1));
         const coords = Array.from({length: size}, (_, k) => {
-          const c = COLS[startCol + (horiz ? k : 0)];
+          const c = cols[startCol + (horiz ? k : 0)];
           const r = startRow + 1 + (horiz ? 0 : k);
           return `${c}${r}`;
         });
@@ -476,7 +479,8 @@ async function startGame() {
     id: i, name: t.name, color: t.color, emoji: t.emoji,
     ships: [], eliminated: false
   }));
-  placeShipsForAllTeams(teams);
+  const gridSize = bsGridSizeFor(teams.length);   // 2 → 8×8, 3 → 10×10, 4 → 12×12
+  placeShipsForAllTeams(teams, gridSize);
 
   const grid = {};
   teams.forEach(t => {
@@ -493,6 +497,7 @@ async function startGame() {
     phase: 'playing',
     teams,
     takenTeams: [],
+    gridSize,
     grid,
     turnOrder: teams.map(t => t.id),
     currentTurnIndex: 0,
@@ -589,6 +594,8 @@ function renderSLGrid() {
   updateShipToggleBtn();
   const container = document.getElementById('sl-grid');
   if (!container || !gameState) return;
+  GRID_N = bsGridSize(gameState); COLS = bsCols(GRID_N);
+  container.style.setProperty('--gs', GRID_N);   // Zellgröße skaliert mit der Rastergröße (game.css)
   container.innerHTML = '';
 
   const headerRow = document.createElement('div');
@@ -597,7 +604,7 @@ function renderSLGrid() {
   COLS.forEach(c => headerRow.appendChild(makeHeaderCell(c)));
   container.appendChild(headerRow);
 
-  for (let row = 1; row <= 10; row++) {
+  for (let row = 1; row <= GRID_N; row++) {
     const rowEl = document.createElement('div');
     rowEl.className = 'grid-row';
     rowEl.appendChild(makeHeaderCell(String(row)));

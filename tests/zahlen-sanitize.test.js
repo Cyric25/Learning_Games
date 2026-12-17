@@ -249,8 +249,13 @@ only('Zahlen, Koordinate und Ids werden geklemmt', 'schiffeversenken').forEach((
   assert.deepStrictEqual(Object.keys(out.teams[1].ships[0]), ['coords'], 'fehlende size nicht angelegt');
   assert.ok(isNum(out.liveQuestion.teamIdx));
   assert.strictEqual(out.liveQuestion.coordinate, '', 'ungueltige Koordinate wird verworfen');
-  ['A1', 'J10', 'E5'].forEach(c => assert.strictEqual(san({ liveQuestion: { coordinate: c } }).liveQuestion.coordinate, c));
-  ['K1', 'A0', 'A11', 'a1', 'A1 ', '1A', 5].forEach(c => assert.strictEqual(san({ liveQuestion: { coordinate: c } }).liveQuestion.coordinate, '', String(c)));
+  // Raster bis 12×12 (4 Gruppen): Spalten A–L, Zeilen 1–12
+  ['A1', 'J10', 'E5', 'K1', 'L12', 'A11'].forEach(c => assert.strictEqual(san({ liveQuestion: { coordinate: c } }).liveQuestion.coordinate, c));
+  ['M1', 'A0', 'A13', 'L13', 'a1', 'A1 ', '1A', 5].forEach(c => assert.strictEqual(san({ liveQuestion: { coordinate: c } }).liveQuestion.coordinate, '', String(c)));
+  // gridSize: nur 8/10/12, sonst 10; fehlend/null bleibt
+  [[8, 8], [10, 10], [12, 12], ['12', 12], [9, 10], [BAD, 10], ['<b>', 10]].forEach(([v, w]) => assert.strictEqual(san({ gridSize: v }).gridSize, w, String(v)));
+  assert.ok(!('gridSize' in san({ phase: 'playing' })), 'fehlende gridSize nicht angelegt');
+  assert.strictEqual(san({ gridSize: null }).gridSize, null);
   assert.strictEqual(san({ liveQuestion: { coordinate: null } }).liveQuestion.coordinate, null);
   assert.strictEqual(san({ liveQuestion: null }).liveQuestion, null);
 });
