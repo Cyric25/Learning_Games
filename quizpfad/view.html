@@ -682,8 +682,12 @@
 
   function backToJoin() {
     if (sub) { sub.unsubscribe(); sub = null; }
+    // Eigenen Platz auch am Server freigeben, sonst bliebe das Team belegt. Nur mit eigener
+    // Id (nach einem Kick ist sie null); das Verlassen wartet nicht auf den Server.
+    const ownId = myTeamId, code = gameCode;
     myTeamId = null;
-    if (gameCode) seat.forget(gameCode);
+    if (code) seat.forget(code);
+    if (code && ownId !== null) seat.release(code, ownId).catch(() => {});
     showScreen('screen-join');
   }
 

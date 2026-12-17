@@ -660,7 +660,11 @@ function leaveGame() {
   if (sub) { sub.unsubscribe(); sub = null; }
   clearQTimer();
   document.getElementById('q-overlay').classList.remove('open');
-  if (gameCode) seat.forget(gameCode);   // Teamwahl vergessen (ls_myteam_<CODE>)
+  // Eigenen Platz auch am Server freigeben, sonst bliebe das Team belegt. Nur mit eigener
+  // Id (nach einem Kick ist sie null); das Verlassen wartet nicht auf den Server.
+  const ownId = myTeamIdx, code = gameCode;
+  if (code) seat.forget(code);   // Teamwahl vergessen (ls_myteam_<CODE>), vor release
+  if (code && ownId !== null) seat.release(code, ownId).catch(() => {});
   myTeamIdx = null;
   myTeamIdxSpectator = false;
   gameCode = null;
