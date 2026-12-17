@@ -1052,6 +1052,7 @@ function openQuestion(slot, questionId) {
   document.getElementById('modal-category').textContent = slot.displayName;
   document.getElementById('modal-risk').textContent = `Risiko: ${q.difficulty} Punkte`;
   document.getElementById('modal-question-text').innerHTML = renderRichContent(q.question);
+  rqMarkLongText(document.getElementById('modal-question-text'), q);
   document.getElementById('modal-answer-reveal').style.display = 'none';
 
   // Team info

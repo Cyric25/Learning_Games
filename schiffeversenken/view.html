@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Schiffeversenken – Spieler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚓</text></svg>">
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <style>
     :root {
       --bg:       #ffffff;
@@ -200,6 +201,10 @@
       background: var(--bg-card); border-radius: 18px;
       padding: 1.8rem; width: 100%; max-width: 500px;
       box-shadow: 0 20px 60px rgba(0,0,0,.7);
+      /* lange Fragen/Antworten: Karte scrollt */
+      box-sizing: border-box;
+      max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem);
+      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     }
     .q-header { font-size: .85rem; color: var(--text-2); margin-bottom: .8rem; }
     .q-coord { font-family: monospace; font-weight: 800; color: var(--accent); }

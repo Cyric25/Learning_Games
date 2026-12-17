@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>QuizPfad – Spieleransicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <style>
     :root {
       --bg-body: #f5e6d3;
@@ -105,7 +106,7 @@
     /* ── Question overlay ── */
     #question-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100; align-items: center; justify-content: center; padding: 1rem; }
     #question-overlay.open { display: flex; }
-    .q-card { background: var(--bg-card); border-radius: 20px; padding: 2rem; max-width: 560px; width: 100%; max-height: 85vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+    .q-card { background: var(--bg-card); border-radius: 20px; padding: 2rem; max-width: 560px; width: 100%; box-sizing: border-box; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
     .q-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
     .q-team-badge { padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 700; color: #fff; }
     .q-diff { margin-left: auto; font-size: 0.78rem; padding: 3px 10px; border-radius: 8px; background: var(--bg-field); color: var(--text-light); font-weight: 600; }

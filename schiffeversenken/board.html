@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Schiffeversenken – Tafelansicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <style>
     :root {
       --bg-body:      #ffffff;
@@ -193,6 +194,10 @@
       width: 100%; max-width: 600px;
       box-shadow: 0 8px 40px rgba(0,0,0,.35);
       animation: bqFadeIn .2s ease;
+      /* lange Fragen/Antworten: Karte scrollt */
+      box-sizing: border-box;
+      max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);
+      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     }
     @keyframes bqFadeIn { from { opacity:0; transform:translateY(-12px); } to { opacity:1; transform:none; } }
     .bq-label {

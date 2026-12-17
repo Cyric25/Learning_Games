@@ -429,6 +429,10 @@ button { cursor: pointer; font-family: inherit; }
   background: var(--bg-secondary); border: 1px solid var(--border);
   border-radius: 18px; padding: 2rem; width: 100%; max-width: 560px;
   box-shadow: 0 20px 60px rgba(0,0,0,.6);
+  /* lange Fragen/Antworten: Karte scrollt */
+  box-sizing: border-box;
+  max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem);
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 .modal-header {
   display: flex; align-items: center; gap: .8rem; margin-bottom: 1.2rem;

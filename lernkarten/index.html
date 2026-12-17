@@ -6,6 +6,7 @@
   <title>Lernkarten</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
   <!-- KaTeX-CSS injiziert js/rich-content.js (zentrales lib/katex/) -->
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <style>
     /* ─── CSS Variablen: Light (Standard) ─────────────── */
     :root {
@@ -324,10 +325,14 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
+      justify-content: safe center;   /* lange Fragen/Optionen: oben nichts abschneiden, Karte scrollt */
       align-items: center;
       box-shadow: var(--shadow-card);
       overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
     }
+    .card-face > * { flex-shrink: 0; }
     .card-front {
       background: var(--bg-container);
       border: 2px solid var(--border);

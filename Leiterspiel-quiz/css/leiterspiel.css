@@ -922,6 +922,8 @@ body.dark .cat-select-item.selected { background: rgba(255,255,255,0.06); }
   z-index: 100;
   align-items: center;
   justify-content: center;
+  padding: 1rem;
+  box-sizing: border-box;
   animation: fadeIn 0.3s ease;
 }
 .modal-overlay.open { display: flex; }
@@ -938,8 +940,12 @@ body.dark .cat-select-item.selected { background: rgba(255,255,255,0.06); }
   padding: clamp(20px, 3vh, 36px);
   max-width: 600px;
   width: 90vw;
-  max-height: 85vh;
+  box-sizing: border-box;
+  max-height: calc(100vh - 2rem);          /* lange Fragen/Antworten: Karte scrollt */
+  max-height: calc(100dvh - 2rem);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   animation: slideIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   border: 2px solid var(--border);
 }

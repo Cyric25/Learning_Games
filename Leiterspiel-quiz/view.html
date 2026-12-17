@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Schlangen &amp; Leitern – Schüler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐍</text></svg>">
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <style>
     :root {
       --bg: linear-gradient(135deg, #f7971e 0%, #E34F20 100%);
@@ -228,7 +229,9 @@
       width: 100%; max-width: 480px;
       padding: 24px 20px;
       box-shadow: 0 8px 40px rgba(0,0,0,.4);
-      max-height: 90vh; overflow-y: auto;
+      box-sizing: border-box;
+      max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     }
     .q-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .q-cat { font-size: .8rem; color: var(--text-2); }

@@ -396,7 +396,9 @@ body.light .team-card.conn .team-kick-btn:hover { background: #dc2626; border-co
   justify-content: flex-start;            /* buttons bleiben immer sichtbar */
   padding: clamp(0.8rem, 2.5vh, 2rem) clamp(1rem, 3vw, 2rem);
   gap: clamp(0.5rem, 1.5vh, 1rem);        /* ersetzt individuelle margins */
-  overflow-y: auto;                        /* Fallback-Scroll wenn nötig */
+  overflow-y: auto;                        /* ganzes Fenster scrollt bei langem Inhalt */
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   animation: fadeIn 0.25s ease;
 }
 
@@ -435,8 +437,7 @@ body.light .team-card.conn .team-kick-btn:hover { background: #dc2626; border-co
   align-items: center;                     /* Box wächst nur mit Inhalt, nicht auf volle Zeilenhöhe */
   width: 100%;
   max-width: min(1100px, 90vw);
-  flex: 1;                                 /* füllt verfügbaren Platz */
-  min-height: 0;                           /* darf unter Inhaltsgröße schrumpfen */
+  flex: 1 0 auto;                          /* füllt freien Platz, wächst mit langem Inhalt → #question-modal scrollt */
 }
 
 #modal-question-box {
@@ -445,14 +446,11 @@ body.light .team-card.conn .team-kick-btn:hover { background: #dc2626; border-co
   padding: clamp(1.2rem, 2.5vw, 2rem);
   flex: 1;
   min-width: 0;
-  min-height: 0;
   text-align: center;
   border: 2px solid var(--border);
-  overflow-y: auto;                        /* langer Text scrollt im Kasten */
   display: flex;
   flex-direction: column;
-  justify-content: center;                 /* Inhalt zentriert */
-  max-height: min(62vh, 540px);            /* begrenzt Höhe bei langen Fragen */
+  justify-content: center;                 /* Inhalt zentriert (kein eigener Scroll → oben nichts abgeschnitten) */
 }
 
 #modal-question-text {
@@ -462,6 +460,9 @@ body.light .team-card.conn .team-kick-btn:hover { background: #dc2626; border-co
   margin-bottom: 1rem;
   color: var(--text-primary);
 }
+/* Lange Fragen kleiner (rqMarkLongText in shared.js) */
+#modal-question-text.rq-long  { font-size: clamp(1.2rem, 2.4vw, 1.9rem); }
+#modal-question-text.rq-xlong { font-size: clamp(1.05rem, 1.8vw, 1.5rem); line-height: 1.35; }
 
 #modal-mc-options {
   display: grid;
@@ -596,6 +597,17 @@ body.light .timer-ring-bg { stroke: rgba(0, 0, 0, 0.15); }
   gap: 1.5rem;
   flex-wrap: wrap;
   justify-content: center;
+  /* Bei langen Fragen scrollt das Fenster – Richtig/Falsch bleiben unten angeheftet */
+  position: sticky;
+  bottom: calc(-1 * clamp(0.8rem, 2.5vh, 2rem));
+  z-index: 2;
+  width: calc(100% + 2 * clamp(1rem, 3vw, 2rem));
+  margin: 0 calc(-1 * clamp(1rem, 3vw, 2rem));
+  padding: 0.6rem clamp(1rem, 3vw, 2rem) clamp(0.8rem, 2.5vh, 2rem);
+  background: linear-gradient(to bottom, transparent, rgba(10, 10, 20, 0.95) 0.6rem);
+}
+body.light #modal-actions {
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.6) 0.6rem);
 }
 
 .action-btn {

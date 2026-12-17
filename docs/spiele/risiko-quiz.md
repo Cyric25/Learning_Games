@@ -209,8 +209,24 @@ gewählt werden, wie in den anderen Team-Spielen
    Schüler/Tafel (`shownScores` in view.html, Punkte während offener Frage
    eingefroren). Gemeinsame Funktion `rqFloatScoreDelta` (shared.js).
    Schülergerät: „🚪 Spiel verlassen" (`leaveGame`) → zurück zu `index.html`.
-4. **Steal-Modus** (optional): Nach falscher Antwort dürfen Teams mit ≥100 Punkten
-   „Ich weiß es!" drücken; das schnellste Team darf klauen.
+4. **Steal-Modus / Übernahme** (optional, nur offene Fragen):
+   - **Melden:** Teams mit ≥100 Punkten drücken „Ich weiß es!", **solange das Team
+     am Zug noch nicht entschieden hat** (Antwort gewertet oder „Weiß nicht").
+     Danach lehnt der CAS in `pressIchWeissEs` jede Meldung ab
+     (`stealPhase`/`resolved`/`teamPassedQuestion`/`autoResolved`/`answer`).
+   - **„Weiß nicht"** kostet das Team am Zug immer fest **−100** (`STEAL_PENALTY`,
+     der frühere Schalter „Abzug bei Weiß nicht" / `stealPenalty` entfällt);
+     eine falsche Antwort kostet den Feldwert.
+   - **Zeit:** Mit der Entscheidung steht der Timer auf allen Ansichten still
+     (Lehrkraft: `startStealPhase`, Schülergerät: `syncSQTimer`).
+   - **Übernahme:** Nur gemeldete Teams antworten, automatisch in
+     Meldereihenfolge (Reihenfolge der `stealCandidates`-Liste = Annahme durch den
+     Server), jedes mit **neuem Timer** (`liveQuestion.stealOpenedAt`, volle
+     `timerSeconds`). Richtig → +Feldwert, Ende; falsch oder Zeit abgelaufen →
+     −100, nächstes gemeldetes Team. Keine Meldung → keine Übernahme.
+     „Übernahme beenden →" bricht ohne Wertung ab. Meldungen, die der Server noch
+     vor der Entscheidung angenommen hat und die verspätet eintreffen, werden
+     hinten angehängt (`addStealCandidates`).
 5. **Ende**: Rangliste.
 
 ## Besonderheiten
@@ -219,8 +235,9 @@ gewählt werden, wie in den anderen Team-Spielen
   Lehrergerät kein Countdown (sonst würde er automatisch „falsch" werten). Beim
   Ablauf lädt das Lehrergerät kurz frisch, um eine in letzter Sekunde
   eingegangene Schülerantwort zu bevorzugen. Schülergeräte rechnen die Restzeit
-  aus `liveQuestion.openedAt` (gegen Uhren-Skew geklemmt, kein Neustart nach
-  Reload).
+  aus `liveQuestion.openedAt` bzw. bei einer Übernahme aus
+  `liveQuestion.stealOpenedAt` (gegen Uhren-Skew geklemmt, kein Neustart nach
+  Reload); nach der Entscheidung steht die Anzeige still (`syncSQTimer`).
 - **Schüleraktionen über CAS:** „Ich weiß es!" (`pressIchWeissEs`), Zellen-Auswahl
   (`selectCell`) und „Weiß nicht" (`pressWeissNicht`) nutzen
   `StorageManager.mutate` — so gehen bei gleichzeitigen Meldungen keine verloren.
@@ -238,7 +255,8 @@ gewählt werden, wie in den anderen Team-Spielen
 
 `init` / `joinGame` / `createNewGame` / `loadGame` (Einstieg) · `openQuestion` ·
 `selectMcAnswer` · `startTimer` / `timerExpired` · `resolveQuestion` ·
-`startStealPhase` / `stealTeamClick` · `handleTeamAction` (SSE-Empfang) ·
+`startStealPhase` / `addStealCandidates` / `stealTeamClick` / `resolveStealAnswer` ·
+`restartModalTimer` · `handleTeamAction` (SSE-Empfang) ·
 `showEndScreen` · `offerTeacherResume` / `resumeTeacherGame`.
 
 Zeilennummern in `memory/reference_file_map.md` (regelmäßig veraltet — im Zweifel

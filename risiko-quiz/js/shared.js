@@ -309,6 +309,16 @@ function rqMergeTeacherState(snap, srv, handledCell) {
   return out;
 }
 
+// Lange Fragen (Text + MC-Optionen) bekommen kleinere Schrift, damit sie ohne
+// viel Scrollen lesbar bleiben: Klassen rq-long / rq-xlong (CSS in game.css bzw. view.html)
+function rqMarkLongText(el, q) {
+  if (!el) return;
+  const len = (el.textContent || '').length +
+    (Array.isArray(q && q.options) ? q.options.join(' ').length * 0.6 : 0);
+  el.classList.toggle('rq-long', len > 140 && len <= 320);
+  el.classList.toggle('rq-xlong', len > 320);
+}
+
 // ============================================================
 // GameModel
 // ============================================================

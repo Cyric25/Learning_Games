@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Risiko-Quiz – Spieleransicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
-  <link rel="stylesheet" href="css/game.css?v=4">
+  <link rel="stylesheet" href="../css/skalierung.css?v=1">
+  <link rel="stylesheet" href="css/game.css?v=5">
   <style>
     .board-cell { cursor: default; pointer-events: none; }
     /* Wählbare Zellen für aktives Team */
@@ -16,10 +17,16 @@
     #student-question {
       display: none; position: fixed; inset: 0;
       background: rgba(10,10,20,0.97); z-index: 200;
-      flex-direction: column; align-items: center; justify-content: center;
+      flex-direction: column; align-items: center; justify-content: flex-start;
       padding: 2rem 2rem 1rem; animation: fadeIn 0.25s ease;
+      /* Lange Fragen/Antworten: ganzes Overlay scrollt (oben nichts abgeschnitten) */
+      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     }
     #student-question.open { display: flex; }
+    /* Vertikal zentriert, solange der Inhalt passt (auto-Margins statt justify-content:center) */
+    #student-question > :first-child { margin-top: auto; }
+    #student-question > :last-child  { margin-bottom: auto; }
+    #sq-meta, #sq-content-row, #sq-action-area { flex-shrink: 0; }
 
     #sq-meta {
       display: flex; justify-content: space-between;
@@ -42,6 +49,9 @@
       font-size: clamp(1.6rem,4vw,3rem); font-weight: 600;
       line-height: 1.4; color: var(--text-primary); margin-bottom: 1rem;
     }
+    /* Lange Fragen kleiner (rqMarkLongText in shared.js) */
+    #sq-text.rq-long  { font-size: clamp(1.25rem,2.8vw,2rem); }
+    #sq-text.rq-xlong { font-size: clamp(1.05rem,2vw,1.5rem); line-height: 1.35; }
     #sq-mc {
       display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 1rem;
     }
@@ -329,7 +339,7 @@
 <script src="../lib/katex/katex.min.js"></script>
 <script src="../js/rich-content.js"></script>
 <script src="../js/game-session.js?v=8"></script>
-<script src="js/shared.js?v=5"></script>
+<script src="js/shared.js?v=6"></script>
 <script>
 // ── Kompatibilität ──────────────────────────────────────────────
 if (typeof GameModel !== 'undefined') {
@@ -823,6 +833,7 @@ function buildSQ(q, gs, lq) {
   document.getElementById('sq-category').textContent = cat && sub ? `${cat.name} / ${sub.name}` : (cat?.name || '');
   document.getElementById('sq-risk').textContent = q.difficulty + ' Punkte';
   document.getElementById('sq-text').innerHTML = renderRichContent(q.question);
+  rqMarkLongText(document.getElementById('sq-text'), q);
   document.getElementById('sq-answer').style.display = 'none';
 
   const mcEl = document.getElementById('sq-mc');

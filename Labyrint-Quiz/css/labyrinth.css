@@ -823,8 +823,12 @@ body:not(.dark) #maze-canvas        { border-color: var(--border-card); box-shad
   border: 1px solid var(--border-card);
   box-shadow: var(--shadow-lg);
   width: min(560px,95vw);
-  max-height: 90vh;
+  box-sizing: border-box;
+  max-height: calc(100vh - 2rem);          /* lange Fragen/Antworten: Karte scrollt */
+  max-height: calc(100dvh - 2rem);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 1.4rem;
   position: relative;
 }

@@ -301,6 +301,21 @@ Für Seiten mit Light-als-Standard (SLF, index):
 
 ### Skalierung / Layout
 
+**Gemeinsame Grundschrift (alle 47 Seiten):** `css/skalierung.css` setzt
+`html { font-size: clamp(13px, 11.5px + 0.25vw, 15px) }` und wird auf **jeder**
+Seite als **erstes** Stylesheet eingebunden (`css/skalierung.css?v=1`, Pfadtiefe
+beachten). Da fast alle Schriftgrößen in `rem` stehen, skaliert damit alles
+gleichmäßig kleiner und stufenlos mit der Bildschirmbreite. Keine Seite setzt eine
+eigene `html`-Schriftgröße. **Neue Seiten binden die Datei ebenfalls ein.**
+
+**Frage-Fenster scrollen (alle Quiz-Spiele, alle Ansichten):** Inhalts-Container
+von Modals/Overlays bekommen `max-height: calc(100vh - X); max-height: calc(100dvh - X);
+overflow-y: auto; overscroll-behavior: contain` — lange Fragen/MC-Optionen werden
+nie abgeschnitten. Bei Flex-Zentrierung den Anfang nicht abschneiden (Container
+scrollt, nicht `justify-content:center` mit Überlauf). Risiko-Quiz: lange Fragen
+bekommen zusätzlich kleinere Schrift (`rqMarkLongText`, Klassen `rq-long`/`rq-xlong`),
+die Lehrkraft-Knopfleiste `#modal-actions` ist unten angeheftet (`position: sticky`).
+
 `index.html` und `stadt-land-fluss/index.html`:
 - `html, body { height: 100%; }` für korrekte Flex-Höhe
 - `.page-wrap { flex: 1; }` → füllt verfügbaren Raum
@@ -545,6 +560,12 @@ session: {
 }
 cellKey = `${categoryId}-${subcategoryId}-${difficulty}`
 ```
+
+### Steal-Modus / Übernahme (Regeln)
+- „Weiß nicht" (nur Team am Zug, Schülergerät) kostet fest **−100** (`STEAL_PENALTY`); falsche Antwort kostet den Feldwert.
+- Mit der Entscheidung des Teams am Zug steht die Zeit auf allen Ansichten still.
+- „Ich weiß es!" geht nur, **solange das Team am Zug nicht entschieden hat** (CAS in `pressIchWeissEs` prüft das).
+- Danach antworten nur gemeldete Teams, automatisch in Meldereihenfolge, jeweils mit neuem Timer (`liveQuestion.stealOpenedAt`): richtig +Feldwert, falsch/Zeit −100 → nächstes Team. Details: `docs/spiele/risiko-quiz.md`.
 
 ### Theme (Risiko-Quiz spezifisch)
 - Standard: Dark (`:root` in game.css / admin.css)
