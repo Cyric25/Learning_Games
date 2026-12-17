@@ -2534,7 +2534,7 @@ Sammelliste N24–N30, vor dem Review, damit es auch diese Änderungen prüft.
 
 ### AP-7.rev: Unabhängiges Review Phase 7
 
-**Status:** ◐ in Arbeit
+**Status:** ☑ erledigt
 **Umfang:** M
 **Modell:** opus
 **Abhängigkeiten:** AP-7.1 … AP-7.7
@@ -2547,10 +2547,44 @@ behoben, keine Nebenwirkungen in anderen Spielen. Nur lesend.
 - keine
 
 **Akzeptanzkriterien:**
-- [ ] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
+- [x] Alle APs geprüft, Befunde dokumentiert, keine Datei verändert.
 
 **Tests:**
 - entfällt.
+
+**Übergabenotiz:**
+- **Urteil:** 0 kritisch, 1 mittel, 2 gering. Alle als behoben markierten Einträge N1–N30 bestätigt; Merge nach `main` möglich, M1 vorher beheben. `isImpostorKick` zusätzlich isoliert in PHP geprüft: Keine Ausnahme schwächt den Geheimfeld-Schutz, gecachte Altgeräte erfüllen die Bedingungen nie.
+- **M1 (Regression, reproduziert in Node und Browser):** Steht im Serverstand ein höherer `resetCount` (zweiter Lehrkraft-Tab setzt zurück oder ein Gerät postet ihn), verwirft `rqMergeTeacherState` jeden Autosave der Lehrkraft still (`outdated`, kein Rückfall), bis sie neu lädt; „Menü → Speichern“ meldet trotzdem Erfolg. → AP-7.fix1.
+- **G1 (Altbestand):** `handleTeamAction` (`game.js` ~1652) kehrt im Zweig „Weiß nicht“ zurück, bevor gemeldete `stealCandidates` übernommen werden; der Klau-Kandidat erscheint erst mit dem nächsten Stand. → AP-7.fix1.
+- **G2 (nur Deploy-Übergang):** Eine gecachte `?v=6`-Seite belegt nach Reset neu und lässt ein altes `_rc` stehen; die neue Seite verwirft die Wahl beim Reconnect, die Lehrkraft muss trennen. Akzeptiert.
+- **Neue Felder im Spielstand:** Risiko `phase` (Spiegel von `status`), Hochstapler `currentRound.votedImpostor`; localStorage `xx_myteam_<CODE>_rc`.
+
+---
+
+### AP-7.fix1: Korrekturen aus dem Review Phase 7
+
+**Status:** ◐ in Arbeit
+**Umfang:** S
+**Modell:** opus
+**Abhängigkeiten:** AP-7.rev
+
+**Ziel & Kontext:**
+M1 und G1 aus AP-7.rev, nur Risiko-Quiz. Kern (`?v=8`) und `api.php` bleiben unverändert.
+
+**Aufgaben:**
+1. **M1:** Verwirft die Zusammenführung einen Save wegen neuerem Reset am Server, darf die Lehrkraft-Seite nicht still weiterspielen: Hinweis zeigen und den Serverstand übernehmen (z. B. `loadGame(code)`), danach speichern ihre Aktionen wieder. „Menü → Speichern“ meldet einen Fehlschlag als Fehler.
+2. **G1:** `handleTeamAction`: gemeldete `stealCandidates` vor dem Zweig „Weiß nicht“ übernehmen.
+
+**Betroffene Dateien:**
+- `risiko-quiz/js/shared.js`, `risiko-quiz/js/game.js`, Einbindungsseiten (nur `?v=`), `tests/risiko-storage.test.js`
+
+**Akzeptanzkriterien:**
+- [ ] Nach einem fremden Reset bzw. einem höheren `resetCount` am Server sieht die Lehrkraft einen Hinweis, und ihre nächste Aktion kommt wieder am Server an (Test, ohne Änderung rot).
+- [ ] Ein eigener Reset und normale Autosaves verhalten sich wie vorher (alle bisherigen Tests grün).
+- [ ] Klau-Kandidat erscheint bei „Weiß nicht“ sofort.
+
+**Tests:**
+- `node tests/run-tests.js`; Browser: M1-Ablauf mit zwei Lehrkraft-Tabs, Klau-Phase mit „Ich weiß es!“ vor „Weiß nicht“.
 
 **Übergabenotiz:**
 
@@ -2635,8 +2669,9 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | AP-7.5 | Zahlenfelder klemmen | sonnet | ☑ | AP-7.2, AP-7.4 | N4 (übrige Spiele), N23 (Labyrinth, Schiffeversenken) behoben; 308 Tests |
 | AP-7.6 | Werkzeug und Vorlagen | sonnet | ☑ | AP-7.1 | N19 (E7 = ja), N20 behoben; `backups/Spiele.zip` unverändert |
 | AP-7.7 | Nebenfunde N24–N30 | opus | ☑ | AP-7.5 | N24–N30 behoben; `?v=8`; 392 Tests |
-| AP-7.rev | Review Phase 7 | opus | ◐ | AP-7.1–7.7 |  |
-| AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.rev |  |
+| AP-7.rev | Review Phase 7 | opus | ☑ | AP-7.1–7.7 | 0 kritisch, Merge möglich; M1, G1 → AP-7.fix1; G2 akzeptiert |
+| AP-7.fix1 | Korrekturen aus dem Review | opus | ◐ | AP-7.rev | M1, G1 (Risiko-Quiz) |
+| AP-7.doc | Doku Phase 7 | sonnet | ☐ | AP-7.fix1 |  |
 
 ## 9. Testprotokoll
 
@@ -2692,6 +2727,7 @@ Legende: ☐ offen · ◐ in Arbeit · ☑ erledigt · ✗ blockiert
 | 2026-12-17 | AP-7.5 | Rot vorab (26 Fehlschläge in `tests/zahlen-sanitize.test.js`), danach `node tests/run-tests.js` 308/308 (+43). `node --check` aller geänderten Dateien ok. Browser (Testserver, je ein eigenes Spiel, danach gelöscht): Labyrinth (Lehrkraft, 2 Schüler, Tafel; Beitritt, Zug, Symbol, Tür, Reset, F5), Schiffeversenken, Leiterspiel, QuizPfad (Tafel), Just One, Insider, Hochstapler (je Lehrkraft, 3 bis 4 Schüler, Tafel; volle Runde); feindliche POSTs mit `<b>x</b>` erscheinen geklemmt bzw. escaped; Konsolen ohne Fehler (nur ein alter 403 aus meinem ersten DELETE-Versuch). Registry des Testservers danach unverändert. |
 | 2026-12-17 | AP-7.7 | Rot vorab (536a5d8: 50 Fehlschläge in den 84 neuen Tests), danach `node tests/run-tests.js` 392/392 (+84). `node --check` aller geänderten JS, Inline-Skripte der 25 geänderten Seiten parsen. **Browser** (Testserver, Lehrkraft `localhost`, Schüler `127.0.0.1`, `s2`–`s4.localhost`): **Leiterspiel** zwei Spiele hintereinander ohne Neuladen, Startreihe beide Male mit echten Klicks ausgewürfelt, Start per Klick, danach Team am Zug (N27); Beenden bei offener Frage: Modal zu, 1 POST (Reset), Server `setup` (N28); F5 bei offener Frage: Fenster sofort, Restzeit 25 s statt 30 s; echte Antwort; F5 danach: kein Fenster mehr. **QuizPfad** T1 Warten, Teamwahl per Klick bei offener Frage → Fenster sofort; F5 bei offener Frage (offen und MC) → sofort; F5 nach echter Antwort → Ergebnis „✗ Falsch!“, Knöpfe gesperrt; T4 Neustart → Code-Eingabe, Schlüssel gelöscht. **Labyrinth** F5 mitten in der eigenen MC-Frage → dieselbe Frage, Restzeit 47 s statt 60 s; echte Antwort, F5, Ergebnis mit „Weiter“, echter Klick → Tür passiert, nächstes Team; T5 F5 → wieder im Team. **Schiffeversenken** F5 → Frage sofort, Restzeit 44 s statt 60 s, echte Antwort wertet einmal. **Risiko-Quiz** Klau-Phase: „Weiß nicht“ per Klick bleibt 35 s lang (über den SSE-Puffer) „⏳ Warte auf Spielleiter…“; „Ich weiß es!“ per Klick → „✋ Gemeldet!“, Kandidat am Server. **N26** in allen fünf Team-Spielen: Gerät in der Teamwahl, Lehrkraft setzt zurück/startet neu, Gerät wählt sofort → nichts belegt, Meldung, nach 3 s Code-Eingabe. **N29** Leiterspiel, QuizPfad, Risiko: Kick mit simuliertem 500 → Meldung, Team bleibt belegt; ein echtes HTTP 500 beim Beitritt (Leiterspiel) → Teamliste blieb, zweiter Versuch klappt. **N25** Hochstapler mit 4 Geräten: Lehrkraft entfernt Dora in `voting`, Doras Gerät stimmt per Klick ab → keine Stimme, Kick-Bildschirm, danach Namenseingabe; die drei übrigen Stimmen schließen die Abstimmung. Konsole: nur die HTTP 500 (N29). **Nur Node:** N24 Fragenwechsel/neu geöffnete Frage beim Drücken, N25 Insider/Just One und Kick per 409/SSE während des Speicherns, N26 `file://`/Cache-Fall, N28 ausstehender Sieg/Leiter/Bonus, N30 Labyrinth offene Frage/„Zug beenden“. **Nicht geprüft:** ob Doras Gerät den Kick vor dem Klick schon per SSE hatte (Ergebnis in beiden Fällen gleich), Tafelansichten. Testspiele gelöscht, Datenbank unverändert | bestanden | Opus-Agent |
 | 2026-12-17 | AP-7.6 | `create-zip.ps1` nur in einem lokalen Klon ohne Remote ausgeführt, altes und neues Skript: Dateiliste `backups/Spiele.zip` identisch (Delta 28, `-Full` 118 Dateien). Baseline vor Änderung an `js/game-session.js` → alle 13 Einzel-ZIPs plus `root`. Entpackte ZIPs Hochstapler, QuizPfad, Insider, Just One: per Skript keine fehlenden lokalen Skripte/Stile; im Browser Hochstapler `index.html`/`view.html` und QuizPfad `index.html` ohne 404 auf Skripte/Stile (nur erwartetes `data/questions.json`). Nicht geprüft: Spielabläufe aus den ZIPs, Hook-Lauf im Hauptordner | bestanden | Sonnet-Agent |
+| 2026-12-17 | AP-7.rev | Review nur lesend; 392/392; `php -l`; `isImpostorKick` isoliert in PHP CLI; M1 in Node und Browser reproduziert; Browser: Hochstapler Kick in `lastChance` (5 Personen, 2 Hochstapler), Leiterspiel zwei Spiele nacheinander und Verlassen, Risiko-Quiz N6, N7, Klau-Phase, Reset bei offenem Modal. Nicht geprüft: `file://`, ungepuffertes SSE, Insider/Just One/QuizPfad/Labyrinth/Schiffeversenken im Browser | bestanden (0 kritisch, M1 → fix1) | Opus-Agent |
 
 ## 10. Dokumentation
 
