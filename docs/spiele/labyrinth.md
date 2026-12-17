@@ -25,7 +25,7 @@ das Ziel erreichen.
 Labyrinth läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html`,
 `play.html` und `board.html` binden `../js/game-session.js?v=8` ein
-(`labyrinth.js?v=6`, `play.js?v=5`).
+(`labyrinth.js?v=7`, `css/labyrinth.css?v=2`, `play.js?v=5`).
 
 - **Storage:** `labyrinth.js`, `play.js` und `board.html` definieren je
   `_labCore = gsCreateStorage({apiPrefix:'labyrinth-', lsKey:c=>'lab_'+c,
@@ -58,8 +58,11 @@ Labyrinth läuft über `js/game-session.js`
   sofortiger Poll nach SSE-Fehler; Dedup über alle Kanäle; `reconnect` führt
   ein während der Abwesenheit gekicktes Team direkt zur Teamwahl; die Kartenliste
   sortiert nach `updatedAt||createdAt`.
-- **Bekannte Einschränkung:** Das Code-Badge erscheint wie bisher nur im
-  Setup, nicht beim Wiedereintritt in ein laufendes Spiel (dort `showGameCode`).
+- **Spielcode ohne schwebendes Badge:** `showCodeBanner()` ruft nicht
+  `selector.showCodeBanner()` auf, sondern füllt feste Stellen: Setup
+  (`#setup-code-banner`), Kategorien (`.lab-code-line`) und die Kopfzeile des
+  Spielfelds (`#lab-header-code` → `play.html`, `#lab-header-board` → `board.html`);
+  auch beim Wiedereintritt in ein laufendes Spiel.
 - **`sanitize`-Hook (`_labSan`, seit Phase 7):** klemmt Zahlen mit `gsSafeNum`
   (`teams[].score/symbolsFound`, `currentTeamIdx`, `diceValue`, `stepsRemaining`,
   `diceValues[]`, `config.teamCount/symbolsPerTeam/timerSeconds/mazeSize`,

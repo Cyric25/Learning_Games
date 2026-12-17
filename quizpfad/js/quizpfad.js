@@ -226,12 +226,8 @@ const selector = gsCreateSelector({
     }
   },
   onReset: () => { if (qpSub) { qpSub.unsubscribe(); qpSub = null; } },
-  // Code-Badge wie bisher (QuizPfad-Stil, zusätzlich Tafel-Link)
-  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-sidebar,#fff);color:var(--text-primary,#333);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px;border:1px solid var(--border);',
-  renderBanner: code =>
-    '<span>📱 Schüler:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
-    '<a href="view.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Ansicht ↗</a>' +
-    '<a href="board.html?code=' + code + '" target="_blank" style="color:var(--accent-teal,#2a9d8f);font-size:.8rem;text-decoration:none">Tafel ↗</a>'
+  // Kein schwebendes Code-Badge: der Code steht fest in den Kopfzeilen (showCodeBanner unten);
+  // der Tafel-Link ist der Button „📺 Tafelansicht“ im Spielfeld-Header
 });
 
 async function showGameSelector() { return selector.show(); }
@@ -241,7 +237,15 @@ async function _gsEnter(code) { return selector.enter(code); }
 async function _gsDelete(code) { return selector.remove(code); }
 window._gsEnter  = _gsEnter;
 window._gsDelete = _gsDelete;
-function showCodeBanner() { selector.showCodeBanner(); }
+// Spielcode fest in den Kopfzeilen von Setup und Spielfeld (Link zur Schüleransicht)
+function showCodeBanner() {
+  const code = QpStorage.getCode(); if (!code) return;
+  document.querySelectorAll('.qp-code-val').forEach(el => { el.textContent = code; });
+  document.querySelectorAll('.qp-code-link').forEach(el => {
+    el.href = 'view.html?code=' + encodeURIComponent(code);
+    el.style.display = '';
+  });
+}
 function resetToSelector() { return selector.resetToSelector(); }
 
 // ── SSE Subscription ─────────────────────────────────────────

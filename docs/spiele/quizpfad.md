@@ -18,7 +18,7 @@ Mäander-Pfad vor (Schlangenlayout). Nutzt die zentrale Fragendatenbank.
 
 QuizPfad läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); alle drei Seiten
-binden `../js/game-session.js?v=8` ein (der Session-Guard steckt im Kern; `quizpfad.js?v=5`).
+binden `../js/game-session.js?v=8` ein (der Session-Guard steckt im Kern; `quizpfad.js?v=6`, `css/quizpfad.css?v=2`).
 
 - **Storage:** `quizpfad.js`, `view.html` und `board.html` definieren je
   `_qpCore = gsCreateStorage({apiPrefix:'qp-', lsKey:c=>'qp_gs_'+c,
@@ -29,8 +29,9 @@ binden `../js/game-session.js?v=8` ein (der Session-Guard steckt im Kern; `quizp
 - **Spielwähler (`quizpfad.js`):** `const selector = gsCreateSelector({storage:_qpCore, …})`;
   `showGameSelector`, `joinAsStudent`, `createNewGame`, `_gsEnter`, `_gsDelete`,
   `showCodeBanner`, `resetToSelector` delegieren an `selector`. Das
-  Lehrermodus-Gate bleibt in `index.html`; Code-Badge `#code-banner` mit
-  bisherigem Stil/Markup (`bannerStyle`/`renderBanner`).
+  Lehrermodus-Gate bleibt in `index.html`; kein schwebendes Code-Badge mehr:
+  `showCodeBanner()` zeigt den Code fest in den Kopfzeilen von Setup und Spielfeld
+  (`.qp-code-link` → `view.html`, `.qp-code-val`); Tafel-Link = „📺 Tafelansicht“.
 - **Team-Beitritt/Kick:** `const seat = gsCreateTeamSeat({storage:_qpCore,
   exclusive:true, savedKey:c=>'qp_myteam_'+c, …})` in `view.html`
   (`join`/`check`/`reconnect`/`claim`/`forget`) und `quizpfad.js`

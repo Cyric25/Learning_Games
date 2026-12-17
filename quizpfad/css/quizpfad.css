@@ -236,6 +236,9 @@ body {
 }
 .header-btn:hover { background: var(--bg-field-hover); }
 
+/* Spielcode fest in der Kopfzeile (statt schwebendem Badge) */
+.header-code strong { color: var(--accent); letter-spacing: 2px; margin: 0 2px; }
+
 /* Category Selection */
 .cat-select-actions {
   display: flex;

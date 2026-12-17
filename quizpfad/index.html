@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>QuizPfad</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
-  <link rel="stylesheet" href="css/quizpfad.css">
+  <link rel="stylesheet" href="css/quizpfad.css?v=2">
   <link rel="stylesheet" href="../css/spielwaehler.css">
   <style>
     body:not(.teacher) .gs-teacher-action { display: none !important; }
@@ -54,6 +54,8 @@
       <div class="setup-header">
         <button class="header-btn" onclick="resetToSelector()">&#8592; Spielwähler</button>
         <div class="setup-header-btns">
+          <a class="header-btn header-code qp-code-link" target="_blank" style="display:none;"
+             title="Schüleransicht in neuem Tab öffnen">📱 Schüler: <strong class="qp-code-val"></strong> ↗</a>
           <button class="header-btn" id="btn-theme-setup" onclick="toggleTheme()">🌙 Darkmode</button>
         </div>
       </div>
@@ -98,6 +100,8 @@
         <button class="header-btn" onclick="confirmQuit()">&#8592; Beenden</button>
         <h2>QuizPfad</h2>
         <span class="round-info" id="round-info">Runde 1</span>
+        <a class="header-btn header-code qp-code-link" target="_blank" style="display:none;"
+           title="Schüleransicht in neuem Tab öffnen">📱 Schüler: <strong class="qp-code-val"></strong> ↗</a>
         <a id="btn-board-view" href="#" target="_blank" class="header-btn" style="font-size:0.8rem;">📺 Tafelansicht</a>
         <button class="header-btn" id="btn-theme-game" onclick="toggleTheme()">🌙</button>
       </div>
@@ -175,7 +179,7 @@
 
   <!-- ── Scripts ─────────────────────────────────────────── -->
   <script src="../js/game-session.js?v=8"></script>
-  <script src="js/quizpfad.js?v=5"></script>
+  <script src="js/quizpfad.js?v=6"></script>
 
   <script>
   // Update Tafelansicht-Link when code is available

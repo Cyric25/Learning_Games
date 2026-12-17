@@ -545,6 +545,12 @@ body:not(.dark) #maze-canvas        { border-color: var(--border-card); box-shad
   padding: 0.6rem;
 }
 
+.board-header-right { display: flex; align-items: center; gap: 8px; }
+.lab-code-line { margin-top: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; }
+.lab-code-line strong { color: var(--accent); letter-spacing: 2px; cursor: pointer; }
+/* Spielcode fest in der Kopfzeile (statt schwebendem Badge) */
+.header-code strong { color: var(--accent); letter-spacing: 2px; margin: 0 2px; }
+
 .board-header {
   display: flex;
   justify-content: space-between;

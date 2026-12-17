@@ -382,7 +382,7 @@ Wichtige Optionen von `gsCreateSelector`: `storage` (Pflicht), `viewUrl`,
 `pageUrl`, `statusLabels`, `createSkeleton`, `onCreated`, `onEnter`,
 `showScreen`, `confirmDelete`, `onReset`, `bannerLinks` sowie für abweichende
 Spiele `expiryHint` (`true`; `false` = kein „· Xh Ym übrig“), `bannerId`
-(`'code-banner'`; Leiterspiel `'ls-code-banner'`, zeigt den Code aber fest in der Kopfzeile statt schwebend), `bannerStyle` (Inline-Stil
+(`'code-banner'`; Leiterspiel `'ls-code-banner'`; Leiterspiel, QuizPfad und Labyrinth rufen das Badge nicht mehr auf und zeigen den Code fest in der Kopfzeile), `bannerStyle` (Inline-Stil
 wie bisher; `null` = kein Inline-Stil, Spiel-CSS gilt) und `renderBanner(code)`
 (eigenes Badge-HTML, muss `.code-val` enthalten). `gsCreateTeamSeat`: `storage`
 (Pflicht), `exclusive` (`true`), `savedKey`, `teamIds`, `guard`; Reihenfolge

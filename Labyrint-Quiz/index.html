@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Labyrinth-Quiz</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
-  <link rel="stylesheet" href="css/labyrinth.css">
+  <link rel="stylesheet" href="css/labyrinth.css?v=2">
   <link rel="stylesheet" href="../css/spielwaehler.css">
   <style>
     body:not(.teacher) .gs-teacher-action { display: none !important; }
@@ -194,6 +194,8 @@
 
       <div class="cat-screen-header">
         <h2 class="cat-screen-title">Kategorien auswählen</h2>
+        <p class="lab-code-line" style="display:none;">📱 Spielcode:
+          <strong class="lab-code-val" onclick="copyCode(this)" title="Spielcode kopieren"></strong></p>
         <p style="color:var(--text-secondary);font-size:0.9rem;">
           Wähle die Themengebiete für dieses Spiel.
         </p>
@@ -221,7 +223,13 @@
       <div class="board-header">
         <button class="header-btn" onclick="confirmQuit()">&#8592; Beenden</button>
         <h2>🏰 Labyrinth-Quiz</h2>
-        <button class="header-btn" id="btn-theme-game" onclick="toggleTheme()">🌙</button>
+        <div class="board-header-right">
+          <a class="header-btn header-code" id="lab-header-code" target="_blank" style="display:none;"
+             title="Spieleransicht in neuem Tab öffnen">📱 Code: <strong class="lab-code-val"></strong> ↗</a>
+          <a class="header-btn" id="lab-header-board" target="_blank" style="display:none;"
+             title="Tafelansicht in neuem Tab öffnen">📺 Tafel</a>
+          <button class="header-btn" id="btn-theme-game" onclick="toggleTheme()">🌙</button>
+        </div>
       </div>
 
       <!-- Game Code Banner -->
@@ -307,7 +315,7 @@
   <script src="js/maze.js"></script>
   <script src="js/renderer.js"></script>
   <script src="../js/game-session.js?v=8"></script>
-  <script src="js/labyrinth.js?v=6"></script>
+  <script src="js/labyrinth.js?v=7"></script>
   <!-- Teacher Mode -->
   <script>
   (function() {

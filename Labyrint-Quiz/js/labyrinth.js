@@ -190,6 +190,7 @@ const selector = gsCreateSelector({
       applyStateToGrid(localGrid, state.symbols || []);
       showScreen('game-screen');
       showGameCode();
+      showCodeBanner();
       const canvas = document.getElementById('maze-canvas');
       if (renderer) renderer.destroy();
       renderer = new MazeRenderer(canvas);
@@ -218,12 +219,7 @@ const selector = gsCreateSelector({
     gameCode = null; window.gameCode = null;
     gameState = null; localGrid = null; renderer = null;
   },
-  // Code-Badge wie bisher (Labyrinth-Stil, Spieler- und Tafel-Link)
-  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-card,#1e1b4b);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;border:1px solid var(--border-card,rgba(255,255,255,0.15));',
-  renderBanner: code =>
-    '<span>📱 Code:</span><strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>'
-    + '<a href="play.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Spieler ↗</a>'
-    + '<a href="board.html?code=' + code + '" target="_blank" style="color:var(--accent);font-size:.8rem;text-decoration:none">Tafel ↗</a>'
+  // Kein schwebendes Code-Badge: der Code steht fest in den Screens (showCodeBanner unten)
 });
 
 function showGameSelector() { return selector.show(); }
@@ -233,7 +229,17 @@ async function _gsEnter(code) { return selector.enter(code); }
 async function _gsDelete(code) { return selector.remove(code); }
 window._gsEnter = _gsEnter;
 window._gsDelete = _gsDelete;
-function showCodeBanner() { selector.showCodeBanner(); }
+// Spielcode fest in den Screens statt schwebend: Setup (#setup-code-banner), Kategorien
+// (.lab-code-line) und Spielfeld-Kopfzeile (Links zur Spieler- und Tafelansicht)
+function showCodeBanner() {
+  const code = gameCode || _labCore.getCode(); if (!code) return;
+  const c = encodeURIComponent(code);
+  document.querySelectorAll('#setup-code-value, .lab-code-val').forEach(el => { el.textContent = code; });
+  document.querySelectorAll('#setup-code-banner, .lab-code-line, #lab-header-code, #lab-header-board')
+    .forEach(el => { el.style.display = ''; });
+  const play = document.getElementById('lab-header-code'); if (play) play.href = 'play.html?code=' + c;
+  const board = document.getElementById('lab-header-board'); if (board) board.href = 'board.html?code=' + c;
+}
 function resetToSelector() { return selector.resetToSelector(); }
 
 // Setzt ein Spiel (gleicher Code) auf den Setup-Stand zurück und markiert den
