@@ -31,19 +31,10 @@ async function init() {
 // Kartenliste/Löschen kommen aus dem Kern (js/game-session.js → gsCreateSelector).
 // Im Spiel bleiben: createNewGame (eindeutiger Code per Registry-Abgleich) und
 // enterGame (lädt zusätzlich die Fragenbank, blendet Admin-Bereiche ein).
-// storage = _rqCore (shared.js), nie StorageManager. Der Adapter filtert Codes
-// strikt: Registry ist unauthentifiziert beschreibbar, Codes landen in
-// Inline-onclick-Handlern (XSS-Schutz; der Kern escaped nur &, <, >, ").
-const _rqSelectorStorage = Object.assign({}, _rqCore, {
-  async loadGamesRegistry() {
-    const registry = (await _rqCore.loadGamesRegistry()) || {};
-    const out = {};
-    Object.keys(registry).forEach(code => { if (/^[A-Z0-9]{4,6}$/.test(code)) out[code] = registry[code]; });
-    return out;
-  }
-});
+// storage = _rqCore (shared.js), nie StorageManager. Ungültige Codes aus der
+// Registry filtert der Kern (sie landen in Inline-onclick-Handlern).
 const selector = gsCreateSelector({
-  storage: _rqSelectorStorage,
+  storage: _rqCore,
   defaultTitle: 'Unbenannt',
   statusLabels: { running: '🟢 Läuft', finished: '🏁 Beendet', paused: '⏸ Pausiert' },
   pageUrl: code => 'admin.html' + (code ? '?code=' + code : ''),

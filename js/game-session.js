@@ -61,6 +61,7 @@
  *                                // (Container, .code-val, Links) → Spiel-CSS gilt
  *     renderBanner: code => '…'  // inneres HTML selbst liefern (MUSS .code-val enthalten)
  *   });
+ *   show() zeigt nur Codes nach [A-Z0-9]{4,6} (wie api.php), andere Registry-Einträge nicht.
  *   Methoden: show() · create() · enter(code) · remove(code) · joinAsStudent() ·
  *             showCodeBanner() · resetToSelector()
  * Die öffentlichen Namen bleiben im Spiel als Function Declarations, die nur delegieren
@@ -403,7 +404,8 @@ function gsCreateSelector(cfg) {
       const list = document.getElementById('gs-game-list');
       list.innerHTML = '<p class="gs-empty">Lade Spiele…</p>';
       const registry = await storage.loadGamesRegistry();
-      const entries = Object.entries(registry || {});
+      // Nur gültige Codes (wie requireValidCode in api.php): sie landen in onclick-Handlern
+      const entries = Object.entries(registry || {}).filter(([code]) => /^[A-Z0-9]{4,6}$/.test(code));
       if (entries.length === 0) { list.innerHTML = '<p class="gs-empty">Noch keine Spiele vorhanden.</p>'; return; }
       entries.sort((a, b) => (b[1].updatedAt || b[1].createdAt || '').localeCompare(a[1].updatedAt || a[1].createdAt || ''));
       list.innerHTML = entries.map(([code, info]) => {
