@@ -221,7 +221,17 @@
   // XSS-Schutz: color aus Remote-State klemmen (State ist per Code beschreibbar)
   function _qpSafeColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : '#888'; }
   function _qpSanitizeTeams(st) {
-    if (st && Array.isArray(st.teams)) st.teams.forEach(t => { if (t && 'color' in t) t.color = _qpSafeColor(t.color); });
+    // Zahlen aus Remote-State klemmen (landen per innerHTML in der Anzeige); null/fehlend bleibt.
+    // liveQuestion.difficulty darf Text sein (Sonderwert) und wird beim Anzeigen escapet.
+    const num = (o, f, fb) => { if (o && o[f] !== undefined) o[f] = gsSafeNum(o[f], fb); };
+    if (st && Array.isArray(st.teams)) st.teams.forEach(t => {
+      if (t && 'color' in t) t.color = _qpSafeColor(t.color);
+      if (t) { num(t, 'position', 0); num(t, 'correctCount'); num(t, 'wrongCount'); }
+    });
+    if (st) {
+      num(st, 'round', 1); num(st, 'fieldCount', 30); num(st, 'currentTeamIdx');
+      if (st.liveQuestion && typeof st.liveQuestion === 'object') { num(st.liveQuestion, 'teamIdx'); num(st.liveQuestion, 'advanceAmount', 1); }
+    }
     return st;
   }
   // Spielspezifische Hooks für den Kern (usedQuestionIds: Set <-> Array)
