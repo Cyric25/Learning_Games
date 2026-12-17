@@ -125,7 +125,7 @@ function filterHsState($state, $viewerPlayerId) {
 // (num-Vergleich), damit beim Rundenwechsel keine Felder einer alten Runde
 // wiederauferstehen. Lehrkraft-Saves (ungefiltert, Felder vorhanden und
 // identisch) sind davon effektiv unberührt; geändert werden Geheimfelder
-// nur über eine neue Runde (neue num).
+// nur über eine neue Runde (neue num). Einzige Ausnahme: isImpostorKick().
 function protectSecretRoundFields($incoming, $cur, $fields) {
     if (!is_array($incoming) || !is_array($cur)) return $incoming;
     $in = $incoming['currentRound'] ?? null;
@@ -138,6 +138,27 @@ function protectSecretRoundFields($incoming, $cur, $fields) {
         }
     }
     return $incoming;
+}
+
+// Hochstapler: Kickt die Lehrkraft (POST ohne playerId) einen von mehreren
+// Hochstaplern, darf impostorIds schrumpfen. true nur, wenn alles passt: gleiche
+// Runde, Geheimwort vorhanden und unverändert, neue Liste = gespeicherte Liste
+// ohne mindestens eine, aber nicht alle Ids, und genau die entfernten Personen
+// fehlen in players. Gefilterte Stände ohne playerId (Geräte mit altem Skript im
+// Cache) erfüllen das nie: Hochstaplern fehlt das Wort, allen anderen die Liste.
+function isImpostorKick($incoming, $cur) {
+    $in = $incoming['currentRound'] ?? null;
+    $st = $cur['currentRound'] ?? null;
+    if (!is_array($in) || !is_array($st) || !isset($in['num'], $st['num']) || $in['num'] !== $st['num']) return false;
+    $word = $st['secretWord'] ?? null;
+    if (!is_string($word) || $word === '' || ($in['secretWord'] ?? null) !== $word) return false;
+    $new = $in['impostorIds'] ?? null;
+    $old = $st['impostorIds'] ?? null;
+    if (!is_array($new) || !is_array($old) || !$new || count($new) >= count($old) || !is_array($incoming['players'] ?? null)) return false;
+    $ids = array_column($incoming['players'], 'id');
+    if (count($ids) !== count($incoming['players'])) return false; // Einträge ohne Id
+    $stillThere = array_values(array_filter($old, fn($id) => in_array($id, $ids, true)));
+    return $new === $stillThere;
 }
 
 // SSE-Stream für eine Spielstand-Datei.
@@ -375,6 +396,7 @@ function gameEndpoint($gamesDir, $defaultTitle, $filterFn = null, $protectFields
         // Geheimfeld-Schutz (Insider/Hochstapler): viewer-gefilterte Clients
         // dürfen die Geheimfelder der laufenden Runde nicht wegschreiben.
         if ($protectFields) {
+            if ($viewerPlayerId === '' && isImpostorKick($incoming, $cur)) $protectFields = array_diff($protectFields, ['impostorIds']);
             $incoming = protectSecretRoundFields($incoming, $cur, $protectFields);
         }
 
