@@ -824,6 +824,12 @@ function resetForm() {
   document.getElementById('f-question').value = '';
   document.getElementById('f-answer').value = '';
   document.getElementById('f-hint').value = '';
+  // .value = '' löst kein input-Event aus: Formel-/Bildvorschauen sonst vom letzten Vorschlag
+  ['f-question', 'f-answer', 'f-hint'].forEach(function (id) {
+    document.getElementById(id).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  var optPrev = document.getElementById('f-option-preview');
+  if (optPrev) { optPrev.innerHTML = ''; optPrev.style.display = 'none'; }
   document.getElementById('f-cat-top').value = '';
   document.getElementById('f-cat-sub').innerHTML = '<option value="">– Direkt in Oberkategorie –</option>';
   document.getElementById('f-subcat-group').style.display = 'none';

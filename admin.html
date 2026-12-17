@@ -977,6 +977,17 @@ async function removeQuestion(catId, subcatId, qId, subsubcatId, l4catId) {
 }
 
 // ── Question Modal ───────────────────────────────────────────────
+// Rich-Content-Vorschauen nach programmatischem Befüllen neu rendern: .value = … löst
+// kein input-Event aus, sonst bliebe die Vorschau der vorher geöffneten Frage stehen.
+function refreshRichPreviews(ids, optionPreviewId) {
+  ids.forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  var op = optionPreviewId && document.getElementById(optionPreviewId);
+  if (op) { op.innerHTML = ''; op.style.display = 'none'; }
+}
+
 function openQuestionModal(catId, subcatId, questionId, subsubcatId, l4catId) {
   editingCatId = catId; editingSubcatId = subcatId || null;
   editingSubsubcatId = subsubcatId || null; editingL4Id = l4catId || null;
@@ -1022,6 +1033,7 @@ function openQuestionModal(catId, subcatId, questionId, subsubcatId, l4catId) {
     renderMcOptions(['', ''], null);
     updateQModalType('open');
   }
+  refreshRichPreviews(['qm-question', 'qm-answer', 'qm-hint'], 'qm-option-preview');
   showAlert('qm-alert', '', '');
   document.getElementById('q-modal').classList.add('open');
 }
@@ -1681,6 +1693,7 @@ function openDraftApproval(id) {
   document.getElementById('dm-answer').value = draft.answer || '';
   document.getElementById('dm-hint').value = draft.hint || '';
   document.getElementById('dm-diff').value = draft.difficulty || 300;
+  refreshRichPreviews(['dm-question', 'dm-answer', 'dm-hint'], 'qm-option-preview');
 
   // Category selector
   const catSel = document.getElementById('dm-cat');
