@@ -80,6 +80,14 @@ function teacher(state, protocol) {
 const settle = env => env.flush(40);
 const MELDUNG = id => ({ teamId: id, teamName: 'T' + id, timestamp: 2000 + id });
 
+// Hinweise der Lehrkraft-Seite mitschneiden (AP-7.fix1, M1)
+function notices(t) {
+  const shown = [];
+  t.env.ctx.__shown = shown;
+  t.env.run('var __origNotice = typeof showSyncNotice === "function" ? showSyncNotice : function () {}; showSyncNotice = function (m) { __shown.push(m); return __origNotice(m); };');
+  return shown;
+}
+
 module.exports = {
   'Risiko: Kern-Objekt _rqCore ist global, Code wird geteilt und gross geschrieben': async () => {
     const { env, sm } = setup();
@@ -621,5 +629,112 @@ module.exports = {
     assert.deepStrictEqual([srv.st.status, srv.st.liveQuestion, srv.st._rev], ['setup', null, 6]);
     await env.run('selectCell(0, 100)');
     assert.ok(!srv.st.pendingCellAction, 'keine Feldwahl im Setup');
+  },
+
+  // ── AP-7.fix1 ──────────────────────────────────────────────────────────────────
+  'M1: fremder Reset (Server kennt neueren resetCount) → ein Hinweis, Serverstand uebernommen, naechste Aktion kommt an': async () => {
+    const t = teacher();
+    t.env.fetch.on('GET', '?f=questions', { body: { categories: copy(CATS) } });
+    const shown = notices(t);
+    const alerts = []; t.env.ctx.alert = m => alerts.push(m);
+    t.env.el('question-modal').classList.add('open');
+    t.env.run('timerRemaining = 30; startTimer(); startTeamActionPoll(); startTakenTeamsPoll();');
+    await settle(t.env);
+    const es = t.env.lastEventSource();
+    t.srv.edit(d => { d.status = 'setup'; d.resetCount = 3; d.liveQuestion = null; d.takenTeams = []; d.boardSlots = []; d.teams.forEach(x => { x.score = 0; }); });
+    t.gd().teams[0].score = 900;
+    t.save(); t.save();
+    await settle(t.env);
+    assert.ok(t.srv.posts.every(p => p.resetCount === 3), 'alter Stand nie geschrieben');
+    assert.strictEqual(t.srv.st.status, 'setup');
+    assert.strictEqual(shown.length, 1, 'genau ein Hinweis');
+    assert.ok(/zurückgesetzt/.test(shown[0]));
+    assert.deepStrictEqual(alerts, [], 'kein blockierendes alert');
+    const g = t.gd();
+    assert.deepStrictEqual([g.resetCount, g.status, g.liveQuestion, g.teams[0].score], [3, 'setup', null, 0]);
+    assert.ok(!t.env.el('question-modal').classList.contains('open'), 'Fragenmodal zu');
+    assert.ok(es.closed, 'Abo beendet');
+    assert.strictEqual(t.env.run('currentQuestionId'), null);
+    const gets = t.env.fetch.callsTo('GET', 'f=game&').length;
+    await t.env.advance(60000); await settle(t.env);
+    assert.strictEqual(t.env.fetch.callsTo('GET', 'f=game&').length, gets, 'kein Dauer-Neuladen, kein Timer wertet nach');
+    assert.strictEqual(t.srv.st.teams[0].score, 0);
+    t.gd().meta.title = 'Neu';
+    t.save();
+    await settle(t.env);
+    assert.deepStrictEqual([t.srv.st.meta.title, t.srv.st.resetCount, t.srv.st.status], ['Neu', 3, 'setup']);
+    assert.strictEqual(shown.length, 1);
+  },
+
+  'M1: Server dauerhaft weiter und laeuft wieder → einmal uebernommen, Altsave waehrend der Uebernahme ohne zweiten Hinweis, danach speichern wieder': async () => {
+    const t = teacher();
+    let free; const gate = new Promise(r => { free = r; });
+    t.env.fetch.on('GET', '?f=questions', () => gate.then(() => ({ body: { categories: copy(CATS) } })));
+    const shown = notices(t);
+    t.srv.edit(d => { d.resetCount = 5; d.liveQuestion = null; d.takenTeams = [2]; });
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(shown.length, 1);
+    t.gd().teams[0].score = 1;   // Aktion, waehrend die Uebernahme noch laedt (alter Stand)
+    t.save();
+    await settle(t.env);
+    free();
+    await settle(t.env);
+    assert.strictEqual(shown.length, 1, 'derselbe Vorfall → kein zweiter Hinweis');
+    assert.strictEqual(t.srv.posts.length, 0, 'nichts Altes geschrieben');
+    assert.deepStrictEqual([t.gd().resetCount, t.gd().status, t.gd().teams[0].score], [5, 'running', 500]);
+    t.gd().teams[0].score = 777;
+    t.save();
+    await settle(t.env);
+    assert.deepStrictEqual([t.srv.st.teams[0].score, t.srv.st.resetCount, t.srv.st.takenTeams], [777, 5, [2]]);
+    await t.env.advance(30000); await settle(t.env);
+    assert.strictEqual(shown.length, 1);
+    t.gd().teams[0].score = 778;
+    t.save();
+    await settle(t.env);
+    assert.strictEqual(t.srv.st.teams[0].score, 778);
+  },
+
+  'M1: Menue → Speichern meldet Erfolg, Fehlschlag als Fehler und beim fremden Reset nur den Hinweis': async () => {
+    const t = teacher();
+    t.env.fetch.on('GET', '?f=questions', { body: { categories: copy(CATS) } });
+    const shown = notices(t);
+    const alerts = []; t.env.ctx.alert = m => alerts.push(m);
+    await t.env.run('saveFromMenu()');
+    assert.deepStrictEqual(alerts, ['Spielstand gespeichert.']);
+    t.srv.fail = true;
+    await t.env.run('saveFromMenu()');
+    assert.strictEqual(alerts.length, 2);
+    assert.ok(/nicht gespeichert/.test(alerts[1]), alerts[1]);
+    t.srv.fail = false;
+    t.srv.edit(d => { d.status = 'setup'; d.resetCount = 3; d.liveQuestion = null; });
+    await t.env.run('saveFromMenu()');
+    await settle(t.env);
+    assert.strictEqual(alerts.length, 2, 'ein Hinweis je Vorfall');
+    assert.strictEqual(shown.length, 1);
+
+    const u = teacher(RUN(), 'file:');   // ohne Server: lokal geschrieben = gespeichert
+    u.env.localStorage.clear();
+    const a2 = []; u.env.ctx.alert = m => a2.push(m);
+    await u.env.run('saveFromMenu()');
+    assert.deepStrictEqual(a2, ['Spielstand gespeichert.']);
+    assert.strictEqual(JSON.parse(u.env.localStorage.getItem(KEY)).resetCount, 2);
+  },
+
+  'G1: Meldung „Ich weiß es!“ vor „Weiß nicht“ im selben Stand → Klau-Kandidat sofort, nichts doppelt': async () => {
+    const t = teacher();
+    t.srv.edit(d => { d.liveQuestion.stealCandidates = [MELDUNG(2)]; d.liveQuestion.teamPassedQuestion = true; });
+    t.env.ctx.__s = copy(t.srv.st);
+    t.env.run('handleTeamAction(__s)');
+    assert.strictEqual(t.env.run('stealPhase'), true);
+    assert.deepStrictEqual(plain(t.gd().liveQuestion.stealCandidates), [MELDUNG(2)]);
+    assert.strictEqual(t.env.el('steal-candidates-list').children.length, 1, 'Kandidat sofort angezeigt');
+    await settle(t.env);
+    t.env.ctx.__s = copy(t.srv.st);
+    t.env.run('handleTeamAction(__s)');
+    await settle(t.env);
+    assert.strictEqual(t.env.el('steal-candidates-list').children.length, 1, 'kein zweites Rendern/kein zweiter Start');
+    assert.deepStrictEqual(t.srv.st.liveQuestion.stealCandidates, [MELDUNG(2)]);
+    assert.strictEqual(t.srv.st.liveQuestion.stealPhase, true);
   },
 };
