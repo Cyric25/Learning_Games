@@ -116,9 +116,12 @@ const StorageManager = {
   // derselben Stelle der Reihe. Der Stand gilt im Aufrufmoment, der lokale Stand wird nie
   // überschrieben. Ein noch wartender Autosave wird durch den neueren ersetzt.
   // opts.handledCell: zuletzt verarbeitete Zellenwahl (JSON), siehe rqMergeTeacherState.
+  // Ergebnis: Stand/Antwort = gespeichert (ohne Server: lokal geschrieben), null = nicht
+  // gespeichert. Kennt der Server schon einen neueren Reset, wird nichts geschrieben (null)
+  // und onTeacherStateOutdated(resetCount des Servers) aufgerufen (game.js übernimmt den Stand).
   saveTeacherState(gameData, opts = {}) {
     const code = this.getGameCode();
-    if (!code) return this.saveGameState(gameData, opts);   // Legacy ohne Code
+    if (!code) return Promise.resolve(this.saveGameState(gameData, opts)).then(() => true);   // Legacy ohne Code: Fehler werden dort verschluckt
     const job = { code, plain: !!opts.withTakenTeams, handledCell: opts.handledCell, snap: _rqSerialize(gameData) };
     const last = this._saveQueue[this._saveQueue.length - 1];
     if (last && !last.plain && !job.plain && last.code === code) {
@@ -134,6 +137,7 @@ const StorageManager = {
   _saveRunning: false,
   _SAVE_LIMIT_MS: 10000,   // so lange darf ein hängender Save die Reihe aufhalten
   isSavingTeacherState() { return this._saveRunning; },
+  onTeacherStateOutdated: null,   // fn(serverResetCount), gesetzt von game.js
 
   async _runSaveQueue() {
     if (this._saveRunning) return;
@@ -153,20 +157,28 @@ const StorageManager = {
       const late = new Promise(resolve => { timer = setTimeout(() => resolve(null), this._SAVE_LIMIT_MS); });
       return Promise.race([promise, late]).finally(() => clearTimeout(timer));
     };
-    if (plain) return limit(_rqCore.save(snap, { code, withTakenTeams: true }));
-    let over = false, outdated = false;
+    // Ohne Server liefert der Kern bei save immer null, obwohl lokal geschrieben → Erfolg
+    const plainSave = async o => (await limit(_rqCore.save(snap, { ...o, code }))) || (this._hasServer() ? null : snap);
+    if (plain) return plainSave({ withTakenTeams: true });
+    let over = false, outdated = null;
     const res = await limit(_rqCore.mutate(draft => {
       if (over) return false;   // Zeitlimit war abgelaufen: nach einem 409 nicht wiederholen
       const merged = rqMergeTeacherState(snap, draft, handledCell);
-      if (!merged) { outdated = true; return false; }
+      if (!merged) { outdated = draft.resetCount || 0; return false; }
       Object.keys(draft).forEach(k => { delete draft[k]; });
       Object.assign(draft, merged);
     }, { code }));
     over = true;
+    if (outdated !== null) {
+      // Der Server kennt einen neueren Reset (zweiter Lehrkraft-Tab): nichts schreiben, auch
+      // nicht als Rückfall; die Seite übernimmt den Serverstand (game.js, einmal je Vorfall)
+      try { if (typeof this.onTeacherStateOutdated === 'function') this.onTeacherStateOutdated(outdated); } catch { }
+      return null;
+    }
     // Rückfall Plain-Save (Laden/Schreiben gescheitert, Dauerkonflikt) – nicht, wenn schon
-    // ein neuerer Stand wartet oder der Server bereits einen neueren Reset kennt
-    if (res || outdated || this._saveQueue.some(j => j.code === code)) return res;
-    return limit(_rqCore.save(snap, { code }));
+    // ein neuerer Stand wartet
+    if (res || this._saveQueue.some(j => j.code === code)) return res;
+    return plainSave({});
   },
 
   // SSE mit Polling-Fallback; gibt { unsubscribe() } zurück

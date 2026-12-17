@@ -215,14 +215,15 @@ async function createNewGame() {
   }
 }
 
-async function loadGame(code) {
+// known: bereits geladener Spielstand (Übernahme nach fremdem Reset), sonst vom Server
+async function loadGame(code, known) {
   StorageManager.setGameCode(code);
   // Für Lehrer-Reentry nach Reload merken (init() entfernt ?code= aus der URL)
   try { localStorage.setItem(TEACHER_CODE_KEY, code); } catch { }
 
   const [qb, gs] = await Promise.all([
     StorageManager.loadQuestions(),
-    StorageManager.loadGameState()
+    known || StorageManager.loadGameState()
   ]);
 
   const state = gs || GameModel.createGame({ gameCode: code });
@@ -664,6 +665,82 @@ function startGame() {
 function autosave(opts) {
   if (!gameData) return Promise.resolve(null);
   return StorageManager.saveTeacherState(gameData, { ...opts, handledCell: handledCellAction });
+}
+
+// ── Fremder Reset (M1): Server kennt einen neueren resetCount ─────────────────
+// Ein zweiter Lehrkraft-Tab (oder ein Gerät) hat zurückgesetzt; der Stand dieser Seite ist
+// überholt und wird nicht mehr gespeichert (saveTeacherState → null). Die Seite übernimmt
+// den Serverstand wie nach F5 (loadGame) und zeigt EINEN Hinweis je Vorfall (= resetCount
+// des Servers). Danach gilt der Serverwert, eigene Saves gehen wieder durch.
+let syncOutdatedCount = 0;   // Zähler der gemeldeten Fälle (Menü → Speichern: kein zweiter Hinweis)
+let syncAdopting = 0;        // resetCount, dessen Übernahme gerade läuft
+let syncNoticeFor = 0;       // resetCount, zu dem der Hinweis schon gezeigt wurde
+StorageManager.onTeacherStateOutdated = onTeacherStateOutdated;
+
+function onTeacherStateOutdated(srvResets) {
+  syncOutdatedCount++;
+  // schon übernommen, Übernahme läuft, oder Altsave aus der Zeit davor → nichts tun
+  if (!gameData || (gameData.resetCount || 0) >= srvResets || syncAdopting >= srvResets) return;
+  adoptServerState(srvResets);
+}
+
+async function adoptServerState(srvResets) {
+  const code = StorageManager.getGameCode();
+  if (!code) return;
+  syncAdopting = srvResets;
+  // Offene Frage, Timer, Abfragen und Abo still beenden (wie beim eigenen Reset)
+  discardQuestion();
+  stopTakenTeamsPoll();
+  ['end-screen', 'correction-modal'].forEach(id => document.getElementById(id)?.classList.remove('open'));
+  document.getElementById('start-modal')?.remove();
+  closeMenu();
+  if (syncNoticeFor !== srvResets) {
+    syncNoticeFor = srvResets;
+    showSyncNotice('Das Spiel wurde in einem anderen Fenster zurückgesetzt. Der aktuelle Stand wurde übernommen – die letzte Änderung hier ist nicht gespeichert.');
+  }
+  let gs = null;
+  try { gs = await StorageManager.loadGameState(); } catch { }
+  try {
+    if (StorageManager.getGameCode() !== code) return;
+    if (!gs || (gs.resetCount || 0) < srvResets) {
+      // Laden gescheitert: beim nächsten Speichern erneut versuchen (ohne neuen Hinweis)
+      showSyncNotice('Der aktuelle Spielstand konnte nicht geladen werden. Bitte die Seite neu laden.');
+      return;
+    }
+    await loadGame(code, gs);
+  } finally {
+    syncAdopting = 0;
+  }
+}
+
+// Nicht blockierender Hinweis oben auf der Seite (schließt per Klick oder nach 10 s)
+let syncNoticeTimer = null;
+function showSyncNotice(msg) {
+  let el = document.getElementById('rq-sync-notice');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rq-sync-notice';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10000;' +
+      'max-width:min(90vw,560px);padding:0.8rem 1.2rem;border-radius:10px;cursor:pointer;' +
+      'background:var(--warning,#f39c12);color:#1a1a1a;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,0.3);';
+    el.addEventListener('click', () => { el.style.display = 'none'; });
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = '';
+  clearTimeout(syncNoticeTimer);
+  syncNoticeTimer = setTimeout(() => { el.style.display = 'none'; }, 10000);
+}
+
+// Menü → Speichern: Erfolg nur, wenn wirklich gespeichert (null = Fehlschlag). Beim fremden
+// Reset informiert schon der Hinweis oben – keine zweite Meldung.
+async function saveFromMenu() {
+  closeMenu();
+  const before = syncOutdatedCount;
+  const res = await autosave();
+  if (res) alert('Spielstand gespeichert.');
+  else if (syncOutdatedCount === before) alert('Spielstand wurde nicht gespeichert (Verbindungsfehler). Bitte noch einmal versuchen.');
 }
 
 // ── Exklusiver Team-Beitritt (E2): Belegung, Verbindungspunkt, Kick ──────────
@@ -1649,19 +1726,20 @@ function handleTeamAction(gs) {
   // Eine MC-Auswahl ohne autoResolved stammt immer von dieser Seite selbst (Echo des eigenen
   // Speicherns) – nicht übernehmen, sonst setzt ein älteres Echo eine neuere Auswahl zurück.
 
+  // Klau-Kandidaten VOR der Steal-Phase synchronisieren (frühes Melden während Timer) –
+  // auch vor „Weiß nicht“: startStealPhase zeigt sie dann sofort (G1)
+  if (!stealPhase && gameData.meta.settings?.stealMode && lq.stealCandidates?.length > 0) {
+    if (gameData.liveQuestion) {
+      gameData.liveQuestion.stealCandidates = [...lq.stealCandidates];
+    }
+  }
+
   // Team hat "Weiß nicht" gedrückt
   if (lq.teamPassedQuestion && !stealPhase && !modalResolved) {
     if (gameData.liveQuestion) gameData.liveQuestion.teamPassedQuestion = false;
     stopTeamActionPoll();
     weissNicht();
     return;
-  }
-
-  // Klau-Kandidaten VOR der Steal-Phase synchronisieren (frühes Melden während Timer)
-  if (!stealPhase && gameData.meta.settings?.stealMode && lq.stealCandidates?.length > 0) {
-    if (gameData.liveQuestion) {
-      gameData.liveQuestion.stealCandidates = [...lq.stealCandidates];
-    }
   }
 
   // Klau-Kandidaten aktualisieren (während Steal-Phase)
@@ -1907,11 +1985,7 @@ function bindEvents() {
   document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
   document.getElementById('menu-backdrop').addEventListener('click', closeMenu);
   document.getElementById('menu-fullscreen').addEventListener('click', () => { toggleFullscreen(); closeMenu(); });
-  document.getElementById('menu-save').addEventListener('click', async () => {
-    closeMenu();
-    await autosave();
-    alert('Spielstand gespeichert.');
-  });
+  document.getElementById('menu-save').addEventListener('click', saveFromMenu);
   document.getElementById('menu-correct-scores').addEventListener('click', openCorrectionModal);
   document.getElementById('menu-admin').addEventListener('click', () => {
     const code = StorageManager.getGameCode() || gameData?.meta?.gameCode || '';
