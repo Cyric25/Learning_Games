@@ -36,7 +36,7 @@ Maßgeblich ist weiterhin **`PLAN-spielverwaltung.md`**: Abschnitt 0 enthält di
 | `risiko-quiz/js/game.js` | `?v=6` · `admin.js?v=4` · `css/game.css?v=3` · `css/admin.css?v=2` |
 | `quizpfad/js/quizpfad.js` | `?v=5` |
 | `Labyrint-Quiz/js/labyrinth.js` | `?v=6` · `play.js?v=5` |
-| `Leiterspiel-quiz/js/leiterspiel.js` | `?v=11` · `css/leiterspiel.css?v=2` |
+| `Leiterspiel-quiz/js/leiterspiel.js` | `?v=12` · `css/leiterspiel.css?v=3` |
 | `schiffeversenken/js/shared.js` | `?v=3` (index, view, board) |
 | `just-one/js/shared.js`, `insider/js/shared.js`, `hochstapler/js/shared.js` | `?v=4` |
 | `just-one/js/game.js` | `?v=2` · `insider/js/game.js?v=2` · `hochstapler/js/game.js?v=3` |

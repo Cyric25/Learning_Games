@@ -598,6 +598,11 @@ body.dark .cat-select-item.selected { background: rgba(255,255,255,0.06); }
   margin-bottom: 4px;
 }
 
+.board-header-right { display: flex; align-items: center; gap: 8px; }
+.header-code strong { color: var(--accent); letter-spacing: 2px; margin: 0 2px; }
+.dice-order-code { margin-top: 1rem; color: var(--text-secondary); font-size: 0.9rem; }
+.dice-order-code strong { color: var(--accent); letter-spacing: 2px; cursor: pointer; }
+
 .board-header h2 {
   font-size: 1.1rem;
   font-weight: 700;

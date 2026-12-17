@@ -19,7 +19,7 @@ dem Designer werden unterstützt.
 
 Das Leiterspiel läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
-`view.html` binden `../js/game-session.js?v=8` ein (`leiterspiel.js?v=11`).
+`view.html` binden `../js/game-session.js?v=8` ein (`leiterspiel.js?v=12`, `css/leiterspiel.css?v=3`).
 
 - **Storage:** `leiterspiel.js` und `view.html` definieren je
   `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,
@@ -30,6 +30,10 @@ Das Leiterspiel läuft über `js/game-session.js`
 - **Spielwähler:** `const selector = gsCreateSelector({storage:_lsCore,
   bannerId:'ls-code-banner', statusLabels:{…'dice-order':'🎲 Startreihe'}, …})`;
   das Lehrermodus-Gate (`body.teacher`, `.gs-teacher-action`) bleibt in `index.html`.
+- **Spielcode ohne schwebendes Badge:** `showCodeBanner()` ruft nicht
+  `selector.showCodeBanner()` auf, sondern füllt feste Stellen: Setup
+  (`#setup-code-banner`), Startreihe (`#dice-order-code`) und die Kopfzeile des
+  Spielfelds (`#ls-header-code`, Link zur Schüleransicht).
 - **Exklusiver Beitritt (neu, bewusste Verhaltensänderung):** Bisher konnte jedes
   Gerät jedes Team wählen. Jetzt `gsCreateTeamSeat({storage:_lsCore,
   exclusive:true, savedKey:c=>'ls_myteam_'+c, …})`: belegte Teams erscheinen in
@@ -47,9 +51,8 @@ Das Leiterspiel läuft über `js/game-session.js`
   `resetCount` aus dem vollständig gehaltenen `gameState` mitschreiben.
   Beim Wechsel zu „Spiel starten“ übernimmt `refreshTakenTeams()` die belegten
   Teams per `load`.
-- **Kleine Textabweichungen (unsichtbar bis klein):** Code-Badge-Klasse
-  `code-val` statt `ls-code-val`; Leerlisten im Spielwähler als
-  `<p class="gs-empty">` statt Inline-Stil; Offline-Poll 500 statt 300 ms.
+- **Kleine Textabweichungen (unsichtbar bis klein):** Leerlisten im Spielwähler
+  als `<p class="gs-empty">` statt Inline-Stil; Offline-Poll 500 statt 300 ms.
 
 ### Verhalten und Grenzen (Stand nach Phase 7)
 

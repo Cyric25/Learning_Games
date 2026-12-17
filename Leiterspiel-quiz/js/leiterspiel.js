@@ -2156,13 +2156,8 @@ const selector = gsCreateSelector({
       showCodeBanner();
     }
   },
-  // Code-Badge wie bisher (id ls-code-banner, Inline-Stil, Link zur Schüleransicht)
-  bannerId: 'ls-code-banner',
-  bannerStyle: 'position:fixed;bottom:12px;right:12px;z-index:999;background:var(--bg-field,#2d4a7a);color:var(--text-primary,#fff);border-radius:12px;padding:10px 16px;font-size:0.85rem;box-shadow:0 2px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:10px;',
-  renderBanner: code =>
-    '<span>📱 Schüler:</span>' +
-    '<strong class="code-val" style="font-size:1.2rem;letter-spacing:2px">' + code + '</strong>' +
-    '<a href="view.html?code=' + code + '" target="_blank" style="color:var(--accent,#e94560);font-size:0.8rem;text-decoration:none">Link ↗</a>'
+  // Kein schwebendes Code-Badge: der Code steht fest in den Screens (showCodeBanner unten)
+  bannerId: 'ls-code-banner'
 });
 
 function showGameSelector() { return selector.show(); }
@@ -2282,7 +2277,17 @@ function confirmQuit() {
 
 // ── Multi-Player: SSE + Code-Banner ──────────────────────────
 
-function showCodeBanner() { selector.showCodeBanner(); }
+// Spielcode fest in den Screens statt schwebend: Setup (#setup-code-banner),
+// Startreihe (#dice-order-code) und Spielfeld-Kopfzeile (#ls-header-code, Link zur Schüleransicht)
+function showCodeBanner() {
+  const code = LsStorage.getCode(); if (!code) return;
+  document.querySelectorAll('#setup-code-value, .ls-code-val').forEach(el => { el.textContent = code; });
+  ['setup-code-banner', 'dice-order-code', 'ls-header-code'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = '';
+  });
+  const link = document.getElementById('ls-header-code');
+  if (link) link.href = 'view.html?code=' + encodeURIComponent(code);
+}
 
 function startSSESubscription() {
   const code = LsStorage.getCode();
