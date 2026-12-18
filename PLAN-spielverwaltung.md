@@ -162,8 +162,9 @@ Verhalten bleiben unverändert.
   Markup (CLAUDE.md → „Einheitlicher Spielwähler-Look") bleiben, wie sie sind.
 - **Keine neuen Abhängigkeiten**, kein Build-System, keine ES-Module
   (`<script src>` mit globalen Funktionen, wie `js/session-guard.js`).
-- **Das Vorhaben `PLAN-datenbank.md`** (Inhalte in MySQL) wird nicht berührt;
-  es klammert Live-Spielstände ausdrücklich aus – beide Pläne sind disjunkt.
+- **Das Vorhaben `PLAN-datenbank.md`** (Inhalte in MySQL) wurde am 2026-12-18
+  verworfen und die Plandatei gelöscht (kein AP begonnen; letzter Stand in der
+  Git-Historie). Es gibt keine Datenbank – alle Inhalte bleiben JSON-Dateien.
 - Bekannte Fehler außerhalb von Spielverwaltung/Anmeldung werden in den
   Phasen 1–6 nicht behoben, sondern in der Übergabenotiz vermerkt UND in die
   Sammelliste (Abschnitt 11) eingetragen. Behoben werden sie in Phase 7
