@@ -33,6 +33,7 @@ Spiele/
     rich-content.js             ← Gemeinsames Rendering: Text + KaTeX-Formeln + Bilder (ALLE Spiele/Editoren)
     lp-gate.js                  ← Passwort-Sperre für Lehrkraft-Seiten (im <head>, teilt sessionStorage 'spiele_lp_mode' mit spiele.html)
     mc-utils.js                 ← MC-Helfer: mcNormalize / mcIsMulti / mcCorrectSet / mcIsCorrect (Multi-Correct, ??0-Falle) — alle Quiz-Spiele
+    qr-code.js                  ← QR-Code-Erzeuger ohne Abhängigkeit (qrMatrix / qrSvg); Einstiegs-QR-Code auf spiele.html (Adresse = aktuelle Seite)
     game-session.js             ← Gemeinsamer Kern aller Multi-Device-Spiele: gsCreateStorage / gsCreateSelector / gsCreateTeamSeat / gsCreateRoster + Session-Guard (sgCreateGuard / sgMarkReset: Beitritt erst nach Spielstart + Reset → alle Schülergeräte zur Code-Eingabe). Läuft in Schiffeversenken, QuizPfad, Labyrinth, Leiterspiel, Just One, Insider, Hochstapler und Risiko-Quiz (alle Seiten, `?v=8`); Helfer für Werte fremder Geräte: `gsSafeId` / `gsSafeNum` / `gsDropBadIds`, Frage-Restzeit nach F5: `gsElapsedSec`; die frühere js/session-guard.js ist gelöscht
   tests/                        ← Node-Tests des Kerns (node tests/run-tests.js, helpers/fake-env.js); nicht im Deploy-ZIP
   tools/                        ← sync-testserver.ps1 (Testserver-Sync), plan-status.ps1 (Dashboard-Export); nicht im Deploy-ZIP

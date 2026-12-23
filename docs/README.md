@@ -46,9 +46,10 @@ und enthält die Styling-Paletten und Copy-Paste-Muster im Detail.
 | `vorschlaege.html` | Formular, mit dem Schüler Fragen-Vorschläge einreichen |
 | `api.php` | PHP-API: Multi-Game, SSE, Registry, Drafts, Escape-Room-Sync |
 | `js/game-session.js` | **Gemeinsamer Kern** der Multi-Device-Spiele: Storage (CAS, SSE/Polling), Spielwähler, Team-Beitritt, Roster, Session-Guard. Neue Spiele müssen ihn nutzen → [architektur.md § 7](architektur.md#schreibmodell) |
+| `js/qr-code.js` | QR-Code-Erzeuger ohne Abhängigkeit (`qrSvg(text)`); Startseite zeigt damit den Einstiegs-QR-Code auf die eigene Adresse |
 | `css/spielwaehler.css` | Einheitlicher Look des Spielwähler-Startscreens |
 | `_templates/spielverwaltung/` | Vorlagen für neue Spiele; Einstieg `game-session-setup.js` und `_templates/README.md` |
-| `tests/`, `tools/` | Node-Tests des Kerns (`node tests/run-tests.js`, 396 Tests) bzw. Testserver-Sync und Dashboard-Export; nicht im Deploy-ZIP |
+| `tests/`, `tools/` | Node-Tests des Kerns (`node tests/run-tests.js`, 402 Tests) bzw. Testserver-Sync und Dashboard-Export; nicht im Deploy-ZIP |
 | `codenames/api.php` | Eigene action-basierte API für Codenames |
 | `.htaccess` | Apache: SSE-Buffering aus, Direktzugriff auf Spielstände gesperrt |
 | `create-zip.ps1` | Erstellt Upload-ZIPs (Delta + Full-Archiv), schließt Spieldaten aus |

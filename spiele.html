@@ -100,6 +100,70 @@
       font-size: clamp(0.85rem, 1.3vw, 1.2rem);
     }
 
+    /* ── QR-Code zum Einstieg (Kopfzeile, Klick vergrößert) ── */
+    .header-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 1rem;
+      padding-bottom: clamp(0.5rem, 1vh, 0.8rem);
+    }
+
+    .header-row .page-header { grid-column: 2; }
+
+    #qr-tile {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+      background: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 0.35rem 0.35rem 0.5rem;
+      width: clamp(6.5rem, 10vw, 9.5rem);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #c73518;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+      transition: transform 0.15s;
+    }
+
+    #qr-tile:hover { transform: scale(1.04); }
+    #qr-tile[hidden] { display: none; }
+    #qr-tile svg, #qr-large svg { display: block; width: 100%; height: auto; }
+
+    #qr-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #qr-modal.open { display: flex; }
+
+    #qr-card {
+      background: #ffffff;
+      color: #1e293b;
+      border-radius: 16px;
+      padding: 1.2rem 1.5rem 1.5rem;
+      width: min(94vw, 720px, calc(100vh - 13rem));
+      min-width: min(94vw, 300px);
+      max-height: calc(100vh - 1rem);
+      max-height: calc(100dvh - 1rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      text-align: center;
+    }
+
+    #qr-card h2 { font-size: 1.5rem; }
+    #qr-url { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; margin-bottom: 0.8rem; }
+    #qr-hint { color: #dc2626; margin-bottom: 0.8rem; }
+    #qr-card .pw-btn { padding: 0.8rem 2rem; }
+
     /* ── Top Bar (Buttons-Zeile) ── */
     .top-bar {
       display: flex;
@@ -483,6 +547,10 @@
       /* Karten-Banner kleiner */
       .card-banner { height: 110px; font-size: 3rem; }
 
+      /* Am Handy ist man schon auf der Seite: kein QR-Code nötig */
+      .header-row { display: block; padding-bottom: 0; }
+      #qr-tile { display: none; }
+
       .page-header { padding-top: clamp(0.3rem, 0.8vh, 0.8rem); }
       .page-header h1 { font-size: clamp(1.4rem, 5vw, 2rem); }
       .page-header p { font-size: 0.85rem; }
@@ -514,6 +582,17 @@
       <button class="pw-btn pw-btn-cancel" onclick="closePasswordModal()">Abbrechen</button>
       <button class="pw-btn pw-btn-confirm" onclick="submitPassword()">Bestätigen</button>
     </div>
+  </div>
+</div>
+
+<!-- ── QR-Code groß (für die Tafel) ───────────────────────── -->
+<div id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-title" onclick="if(event.target===this) closeQrModal()">
+  <div id="qr-card">
+    <h2 id="qr-title">📱 Scannen und mitspielen</h2>
+    <div id="qr-large"></div>
+    <div id="qr-url"></div>
+    <div id="qr-hint" hidden>Diese Adresse funktioniert nur auf diesem Gerät. Öffne die Seite über den Webserver, damit andere Geräte den Code nutzen können.</div>
+    <button class="pw-btn pw-btn-confirm" id="qr-close" onclick="closeQrModal()">Schließen</button>
   </div>
 </div>
 
@@ -554,10 +633,17 @@
     </div>
   </div>
 
-  <header class="page-header">
-    <h1>🎮 Unterrichts<span>spiele</span></h1>
-    <p>Interaktive Lernspiele für den Unterricht – auf der digitalen Tafel</p>
-  </header>
+  <div class="header-row">
+    <!-- QR-Code auf diese Seite (per JS gefüllt, bei file:// verborgen) -->
+    <button id="qr-tile" onclick="openQrModal()" title="QR-Code groß anzeigen" hidden>
+      <span id="qr-small"></span>
+      📱 Einstieg
+    </button>
+    <header class="page-header">
+      <h1>🎮 Unterrichts<span>spiele</span></h1>
+      <p>Interaktive Lernspiele für den Unterricht – auf der digitalen Tafel</p>
+    </header>
+  </div>
 
   <div class="content-box">
 
@@ -934,6 +1020,7 @@
 
 </div>
 
+<script src="js/qr-code.js?v=1"></script>
 <script>
   const STORAGE_KEY   = 'spiele_theme';
   const SESSION_KEY   = 'spiele_lp_mode';
@@ -1110,12 +1197,41 @@
     applyMode(false);
   }
 
+  // ── QR-Code zum Einstieg ─────────────────────────────────
+  // Zeigt immer auf die Adresse, unter der die Seite gerade läuft
+  function initQrCode() {
+    if (!/^https?:$/.test(location.protocol)) return;
+    const url = location.origin + location.pathname;
+    const svg = qrSvg(url);
+    if (!svg) return;
+    document.getElementById('qr-small').innerHTML = svg;
+    document.getElementById('qr-large').innerHTML = svg;
+    document.getElementById('qr-url').textContent = url;
+    document.getElementById('qr-hint').hidden = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    document.getElementById('qr-tile').hidden = false;
+  }
+
+  function openQrModal() {
+    document.getElementById('qr-modal').classList.add('open');
+    document.getElementById('qr-close').focus({ preventScroll: true });
+  }
+
+  function closeQrModal() {
+    const modal = document.getElementById('qr-modal');
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    document.getElementById('qr-tile').focus();
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeQrModal(); });
+
   // ── Init ─────────────────────────────────────────────────
   applyTheme(localStorage.getItem(STORAGE_KEY) === 'dark');
   applyMode(sessionStorage.getItem(SESSION_KEY) === '1');
   migrateNewGames(); // Neue Spiele einmalig aktivieren (nicht bei jedem Lesen)
   applyGameVisibility();
   loadGlobalSettings();
+  initQrCode();
 </script>
 
 </body>
