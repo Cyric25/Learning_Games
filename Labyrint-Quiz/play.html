@@ -6,7 +6,7 @@
   <title>Labyrinth-Quiz – Spieler</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
   <link rel="stylesheet" href="../css/skalierung.css?v=1">
-  <link rel="stylesheet" href="css/labyrinth.css?v=4">
+  <link rel="stylesheet" href="css/labyrinth.css?v=5">
   <style>
     /* ── Play-specific layout ─────────────────────────────────── */
     body { min-height: 100vh; display: flex; flex-direction: column; }
@@ -47,9 +47,10 @@
 
     /* ── Play Screen – horizontales Layout ───────────────────── */
     #play-screen {
+      /* fest an den sichtbaren Bereich gebunden: 100vh zählt auf Tablet/Handy die Browserleiste mit */
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0;
       flex-direction: row;
       align-items: stretch;
-      height: 100vh;
       overflow: hidden;
       min-height: unset;
     }
@@ -89,7 +90,12 @@
     .my-sym-dot { font-size: 0.9rem; opacity: 0.35; }
     .my-sym-dot.found { opacity: 1; }
 
-    #play-area { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 0.7rem; box-sizing: border-box; overflow-y: auto; }
+    #play-area { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: center; padding: 0.7rem; box-sizing: border-box; overflow-y: auto; }
+
+    /* margin:auto statt align-items:center — sonst wird bei wenig Höhe oben abgeschnitten */
+    #play-area > * { margin-top: auto; margin-bottom: auto; }
+    /* Schnelles Tippen auf die Pfeile darf auf iPhone/iPad nicht in die Seite hineinzoomen */
+    #play-screen, #play-screen * { touch-action: manipulation; }
 
     /* ── Waiting ──────────────────────────────────────────────── */
     .wait-screen { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; text-align: center; }
@@ -148,28 +154,22 @@
     .spec-wrong { background: rgba(220,38,38,0.15); color: #dc2626; }
 
     /* ── Handy-Ansicht: Karte oben, Steuerung unten ─────────── */
-    @media (max-width: 640px) {
-      /* svh = Small Viewport Height = sichtbare Höhe inkl. Browser-Chrome.
-         vh allein wäre auf iOS zu groß → Sidebar verschwindet unten. */
+    @media (max-width: 640px) and (orientation: portrait) {
       #play-screen {
         flex-direction: column;
         align-items: stretch;
-        height: 100vh;   /* Fallback für alte Browser */
-        height: 100svh;  /* Immer exakt die sichtbare Fläche */
-        overflow: hidden;
       }
-      /* Karte: restlicher Platz oberhalb der Steuerung */
+      /* Karte: volle Breite, höchstens 2/3 der Höhe */
       .play-canvas-col {
-        flex: 1 1 0;
+        flex: none;
+        height: min(100vw, 67%);
         min-height: 0;
         width: 100%;
       }
-      /* Steuerung: 1/3 der sichtbaren Höhe, immer sichtbar */
+      /* Steuerung: der ganze Rest, mindestens 1/3 */
       .play-sidebar {
-        flex: none;
+        flex: 1 1 0;
         width: 100%;
-        height: 33vh;
-        height: 33svh;
         max-height: none;
         min-height: 0;
         border-left: none;
@@ -195,6 +195,24 @@
       .turn-screen  { gap: 0.4rem; }
       .wait-screen  { gap: 0.4rem; }
       .dir-btn      { width: clamp(46px, 12vw, 58px); height: clamp(46px, 12vw, 58px); }
+    }
+
+    /* Kleines Handy hoch: Pfeile und „Zug beenden“ ohne Scrollen */
+    @media (max-width: 640px) and (orientation: portrait) and (max-height: 620px) {
+      .play-canvas-col { height: min(100vw, 55%); }
+      .dir-btn { width: 44px; height: 44px; }
+      .dir-grid, .dir-row { gap: 0.2rem; }
+      .move-screen, .turn-screen, .wait-screen { gap: 0.25rem; }
+      .dice-val { font-size: 1.2rem; }
+      #play-area { padding: 0.3rem; }
+      #play-area .btn-action, #play-area .btn-skip { padding: 0.4rem 1rem; }
+    }
+    /* Handy quer: wenig Höhe → kompakte Steuerung */
+    @media (orientation: landscape) and (max-height: 480px) {
+      .dir-btn { width: 44px; height: 44px; }
+      .move-screen, .turn-screen, .wait-screen { gap: 0.35rem; }
+      #play-area { padding: 0.35rem; }
+      .play-header { padding: 0.35rem 0.6rem; }
     }
 
     /* ── Question Modal ───────────────────────────────────────── */
@@ -312,7 +330,7 @@
   <script src="js/mc-options.js?v=1"></script>
   <script src="js/maze.js?v=2"></script>
   <script src="js/maze-look.js?v=1"></script>
-  <script src="js/renderer.js?v=2"></script>
+  <script src="js/renderer.js?v=3"></script>
   <script src="../js/game-session.js?v=8"></script>
   <script src="js/play.js?v=8"></script>
 </body>

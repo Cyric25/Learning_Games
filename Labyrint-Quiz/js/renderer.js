@@ -25,6 +25,13 @@ class MazeRenderer {
       }, 200);
     };
     window.addEventListener('resize', this._onResize);
+    // Auch ohne Fensteränderung ändert sich der Platz (Browserleiste, umbrechende Kopfzeile,
+    // Frage-Panel, Screen wird erst sichtbar) → Behälter selbst beobachten
+    this._ro = null;
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      this._ro = new ResizeObserver(() => this.fit());
+      this._ro.observe(canvas.parentElement);
+    }
     // Boden + Mauern ändern sich im Spiel nicht: einmal zeichnen, dann nur noch kopieren
     this._scene = null;
     this._sceneTheme = null;
@@ -39,6 +46,7 @@ class MazeRenderer {
   destroy() {
     window.removeEventListener('resize', this._onResize);
     clearTimeout(this._resizeTimer);
+    if (this._ro) this._ro.disconnect();
     this._offLook();
     this._scene = null;
     this.maze = null;
@@ -73,11 +81,30 @@ class MazeRenderer {
   invalidateColors() { this._colors = null; }
 
   // ── Sizing ─────────────────────────────────────────────────────
+  // Größtes Quadrat, das in den Behälter passt (ohne dessen Innenabstand)
+  _fitSize() {
+    const p = this.canvas.parentElement, s = getComputedStyle(p);
+    const w = p.clientWidth  - (parseFloat(s.paddingLeft) || 0) - (parseFloat(s.paddingRight)  || 0);
+    const h = p.clientHeight - (parseFloat(s.paddingTop)  || 0) - (parseFloat(s.paddingBottom) || 0);
+    return Math.floor(Math.min(w, h));
+  }
+
+  // Neu zeichnen, falls sich der verfügbare Platz geändert hat
+  fit() {
+    if (!this.maze || this._fitSize() === this._size) return;
+    this.resize();
+    if (this.gameState) this.render(this.gameState);
+  }
+
   resize() {
     if (!this.maze || !this.canvas.parentElement) return;
-    const parent = this.canvas.parentElement;
+    // Vor dem Messen ausblenden: die alte Größe darf den Behälter nicht aufspannen
+    this.canvas.style.display = 'none';
+    const size = this._fitSize();
+    this.canvas.style.display = '';
+    if (size <= 0) return;   // Behälter (noch) unsichtbar
+    this._size = size;
     this._scene = null;
-    const size = Math.min(parent.clientWidth, parent.clientHeight);
     const dpr = window.devicePixelRatio || 1;
     this.canvas.style.width  = size + 'px';
     this.canvas.style.height = size + 'px';
@@ -100,6 +127,7 @@ class MazeRenderer {
   // ── Full render ────────────────────────────────────────────────
   render(gs) {
     this.gameState = gs;
+    if (this.maze && this._fitSize() !== this._size) this.resize();   // Platz hat sich geändert
     const ctx = this.ctx;
     const c   = this._c();
     const cs  = this.cellSize;

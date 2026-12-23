@@ -509,7 +509,7 @@ body.dark .maze-lib-item.selected { background: rgba(124,58,237,0.2); }
 /* ── Game Screen ─────────────────────────────────────────────────── */
 #game-screen {
   flex-direction: row;
-  height: 100vh;
+  height: 100%;   /* kein 100vh: zählt auf Tablets die Browserleiste mit */
   background: #111827; /* dark bg around canvas */
 }
 body.dark #game-screen { background: #090c14; }
@@ -542,6 +542,7 @@ body:not(.dark) #maze-canvas        { border-color: var(--border-card); box-shad
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   padding: 0.6rem;
 }
 
@@ -719,6 +720,8 @@ body:not(.dark) #maze-canvas        { border-color: var(--border-card); box-shad
   align-items: center;
   justify-content: center;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 #maze-canvas {
@@ -1068,7 +1071,7 @@ body.dark .modal-result.wrong   { background:#7f1d1d; color:#f87171; }
 .btn-result-secondary { background:var(--bg-card); color:var(--text-primary); }
 
 /* ── Responsive ───────────────────────────────────────────────────── */
-@media (max-width: 768px) {
+@media (max-width: 768px) and (orientation: portrait) {
   #game-screen { flex-direction:column; }
   .sidebar {
     width:100%; border-left:none; border-top:1px solid rgba(255,255,255,0.12);
@@ -1136,4 +1139,10 @@ body.dark .param-input-num { background: rgba(255,255,255,0.05); }
 /* Touchgeräte: hängender Hover darf eine abgewählte Antwort nicht markiert aussehen lassen */
 @media (hover: none) {
   #q-options .answer-btn:hover:not(:disabled):not(.mc-selected):not(.mc-confirm-btn) { border-color: var(--border-card); background: var(--bg-primary); }
+}
+
+/* iPhone/iPad zoomen beim Antippen von Feldern unter 16px hinein und bleiben so —
+   danach wäre das Labyrinth abgeschnitten */
+@media (hover: none) {
+  .settings-text-input, .setup-title-input, .team-name-input, .param-input-num { font-size: max(16px, 1rem); }
 }

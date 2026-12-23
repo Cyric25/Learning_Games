@@ -138,5 +138,10 @@ Auswahl; `activeQuestion.multi` steuert den Hinweis auf Tafel, Zuschauer- und Le
 `mauer.webp`, `tuer.webp` (kachelbar, aus dem Canva-Design „Labyrinth-Texturen“).
 Zum Austauschen gleich benannte quadratische Bilder ablegen und `MAZE_TEX_VERSION`
 erhöhen. Fehlen die Bilder, wird einfarbig gezeichnet.
+**Labyrinth immer ganz sichtbar:** `MazeRenderer` nimmt das größte Quadrat, das in den
+Behälter (`canvas.parentElement`) passt, und prüft das per `ResizeObserver` und vor jedem
+Zeichnen (`fit()`). Dafür braucht der Behälter `min-height:0`/`min-width:0`; Spielansichten
+hängen an `position:fixed`/`height:100%`, nie an `100vh` (zählt auf iPad/Handy die
+Browserleiste mit). Hochformat: Labyrinth oben, Rest darunter; quer: nebeneinander.
 `renderer.js`: `MazeRenderer.render` / `animateMove` / `animateDoorAlpha` /
 `destroy`.

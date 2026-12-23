@@ -858,12 +858,14 @@ function updateTeacherQuestionPanel(aq, state) {
     '<div class="tqp-q">' + renderRichContent(aq.question) + '</div>' +
     contentHtml;
   panel.style.display = '';
+  renderer?.fit();   // Panel nimmt im Hochformat Platz weg
 }
 
 function clearTeacherQuestionPanel() {
   const panel = document.getElementById('teacher-q-panel'); if (!panel) return;
   panel.style.display = 'none';
   panel.innerHTML = '';
+  renderer?.fit();
 }
 
 function showTeacherEvalModal(aq) {
@@ -947,6 +949,7 @@ function renderBoard() {
 
   renderTeamList();
   updateThemeBtnText();
+  renderer.fit();   // Banner/Teamliste können den Platz verändert haben
 }
 
 function renderTeamList() {

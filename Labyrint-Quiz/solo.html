@@ -6,7 +6,7 @@
   <title>Labyrinth-Quiz – Solo</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
   <link rel="stylesheet" href="../css/skalierung.css?v=1">
-  <link rel="stylesheet" href="css/labyrinth.css?v=4">
+  <link rel="stylesheet" href="css/labyrinth.css?v=5">
   <style>
     body { min-height: 100vh; display: flex; flex-direction: column; }
 
@@ -21,7 +21,7 @@
     }
 
     #solo-play {
-      flex-direction: row; height: 100vh; overflow: hidden;
+      flex-direction: row; overflow: hidden;   /* kein 100vh: zählt die Browserleiste mit */
       position: fixed; inset: 0; z-index: 100;
     }
 
@@ -57,9 +57,14 @@
     .solo-sym-dot.found { opacity: 1; }
 
     #solo-play-area {
-      flex: 1; display: flex; align-items: center; justify-content: center;
+      flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: center;
       padding: 0.7rem; box-sizing: border-box; overflow-y: auto;
     }
+
+    /* margin:auto statt align-items:center — sonst wird bei wenig Höhe oben abgeschnitten */
+    #solo-play-area > * { margin-top: auto; margin-bottom: auto; }
+    /* Schnelles Tippen auf die Pfeile darf auf iPhone/iPad nicht in die Seite hineinzoomen */
+    #solo-play, #solo-play * { touch-action: manipulation; }
 
     /* ── Turn / Direction screens ── */
     .turn-screen { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; text-align: center; width: 100%; }
@@ -194,12 +199,31 @@
     .btn-result-secondary { background: var(--bg-card); color: var(--text-primary); }
 
     /* ── Responsive ── */
-    @media (max-width: 640px) {
+    @media (max-width: 640px) and (orientation: portrait) {
       #solo-play { flex-direction: column; }
-      .solo-canvas-col { flex: 1 1 0; min-height: 0; width: 100%; }
-      .solo-sidebar { flex: none; width: 100%; height: 33vh; height: 33svh; border-left: none; border-top: 1px solid var(--border-card); }
+      .solo-canvas-col { flex: none; height: min(100vw, 67%); min-height: 0; width: 100%; }
+      .solo-sidebar { flex: 1 1 0; min-height: 0; width: 100%; border-left: none; border-top: 1px solid var(--border-card); }
       .solo-header { flex-direction: row; align-items: center; justify-content: space-between; }
       #solo-play-area { flex: 1; min-height: 0; overflow-y: auto; padding: 0.5rem; }
+    }
+    /* Kleines Handy hoch: Pfeile und „Zug beenden“ ohne Scrollen */
+    @media (max-width: 640px) and (orientation: portrait) and (max-height: 620px) {
+      .solo-canvas-col { height: min(100vw, 52%); }
+      .solo-header { padding: 0.3rem 0.7rem; }
+      .solo-sidebar > :last-child { padding: 0 !important; }
+      .dir-btn { width: 44px; height: 44px; }
+      .dir-grid, .dir-row { gap: 0.2rem; }
+      .move-screen, .turn-screen, .wait-screen { gap: 0.25rem; }
+      .dice-val { font-size: 1.2rem; }
+      #solo-play-area { padding: 0.3rem; }
+      #solo-play-area .btn-action, #solo-play-area .btn-skip { padding: 0.4rem 1rem; }
+    }
+    /* Handy quer: wenig Höhe → kompakte Steuerung */
+    @media (orientation: landscape) and (max-height: 480px) {
+      .dir-btn { width: 44px; height: 44px; }
+      .move-screen, .turn-screen, .wait-screen { gap: 0.35rem; }
+      #solo-play-area { padding: 0.35rem; }
+      .solo-header { padding: 0.35rem 0.6rem; }
     }
   </style>
   <script src="../lib/katex/katex.min.js"></script>
@@ -362,7 +386,7 @@
   <script src="js/mc-options.js?v=1"></script>
   <script src="js/maze.js?v=2"></script>
   <script src="js/maze-look.js?v=1"></script>
-  <script src="js/renderer.js?v=2"></script>
+  <script src="js/renderer.js?v=3"></script>
   <script>
   'use strict';
 
