@@ -98,6 +98,7 @@ Spiele/
     admin.html                  ← Verweis auf Risiko-Quiz Admin
     js/
       maze.js                   ← SeededRNG + MazeGenerator (16×16, Recursive Backtracker)
+      maze-look.js              ← Aussehen: Boden/Mauern/Türen aus Texturen (img/*.webp, Canva); auch vom Designer genutzt
       renderer.js               ← Canvas-Renderer (Labyrinth, Figuren, Animationen)
       labyrinth.js              ← Spiellogik (Setup, Turns, Fragen, Scoring)
     css/

@@ -25,6 +25,13 @@ class MazeRenderer {
       }, 200);
     };
     window.addEventListener('resize', this._onResize);
+    // Boden + Mauern ändern sich im Spiel nicht: einmal zeichnen, dann nur noch kopieren
+    this._scene = null;
+    this._sceneTheme = null;
+    this._offLook = mazeLookReady(() => {
+      this._scene = null;
+      if (this.maze && this.gameState) this.render(this.gameState);
+    });
   }
 
   // Muss vor dem Ersetzen eines Renderers aufgerufen werden — sonst
@@ -32,6 +39,8 @@ class MazeRenderer {
   destroy() {
     window.removeEventListener('resize', this._onResize);
     clearTimeout(this._resizeTimer);
+    this._offLook();
+    this._scene = null;
     this.maze = null;
     this.gameState = null;
   }
@@ -67,6 +76,7 @@ class MazeRenderer {
   resize() {
     if (!this.maze || !this.canvas.parentElement) return;
     const parent = this.canvas.parentElement;
+    this._scene = null;
     const size = Math.min(parent.clientWidth, parent.clientHeight);
     const dpr = window.devicePixelRatio || 1;
     this.canvas.style.width  = size + 'px';
@@ -83,6 +93,7 @@ class MazeRenderer {
 
   setMaze(maze) {
     this.maze = maze;
+    this._scene = null;
     this.resize();
   }
 
@@ -94,62 +105,47 @@ class MazeRenderer {
     const cs  = this.cellSize;
     const ox  = this.offsetX;
     const oy  = this.offsetY;
-    const grid = this.maze.grid;
-    const rows = grid.length;
-    const cols = grid[0].length;
 
-    // Background (dark stone for canvas area)
+    // 1. Boden + Mauern
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-
-    // 1. Draw all path backgrounds
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++)
-        this._drawPathBg(ctx, x, y, c, cs, ox, oy);
+    this._drawScene(ctx, c, cs, ox, oy);
 
     // 2. Draw valid move highlights
     if (gs && (gs.phase === 'moving' || gs.phase === 'animating-dice')) {
       this._drawValidHighlights(ctx, gs, c, cs, ox, oy);
     }
 
-    // 3. Draw walls (thick, stone)
-    this._drawAllWalls(ctx, grid, c, cs, ox, oy, rows, cols);
-
-    // 4. Draw stone corner squares
-    this._drawCornerSquares(ctx, c, cs, ox, oy, rows, cols);
-
-    // 5. Outer border
-    ctx.strokeStyle = c.wall;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(ox, oy, cols * cs, rows * cs);
-
-    // 6. Door icons
+    // 3. Türen
     if (gs) gs.doors.forEach(d => this._drawDoor(ctx, d, c, cs, ox, oy));
 
-    // 7. Team symbols
+    // 4. Team symbols
     if (gs) this._drawAllSymbols(ctx, gs, c, cs, ox, oy);
 
-    // 8. Start position markers (faint, under figures)
+    // 5. Start position markers (faint, under figures)
     if (gs) this._drawStartMarkers(ctx, gs, c, cs, ox, oy);
 
-    // 9. Team figures
+    // 6. Team figures
     if (gs) this._drawTeamFigures(ctx, gs, c, cs, ox, oy);
   }
 
-  // ── Path background ────────────────────────────────────────────
-  _drawPathBg(ctx, x, y, c, cs, ox, oy) {
-    // Alternating parchment shade for checkerboard texture
-    const shade = (x + y) % 2 === 0 ? c.path : this._darkenHex(c.path, 8);
-    ctx.fillStyle = shade;
-    ctx.fillRect(ox + x * cs, oy + y * cs, cs, cs);
-  }
-
-  _darkenHex(hex, amount) {
-    // Simple darkening: parse rgb, subtract amount
-    hex = hex.replace('#', '');
-    const r = Math.max(0, parseInt(hex.substr(0,2),16) - amount);
-    const g = Math.max(0, parseInt(hex.substr(2,2),16) - amount);
-    const b = Math.max(0, parseInt(hex.substr(4,2),16) - amount);
-    return `rgb(${r},${g},${b})`;
+  // ── Boden + Mauern (zwischengespeichert) ───────────────────────
+  _drawScene(ctx, c, cs, ox, oy) {
+    if (!this.canvas.width) return;
+    if (!this._scene || this._sceneTheme !== this._colorsTheme) {
+      const layer = document.createElement('canvas');
+      layer.width = this.canvas.width;
+      layer.height = this.canvas.height;
+      const lctx = layer.getContext('2d');
+      lctx.setTransform(ctx.getTransform());
+      drawMazeScene(lctx, this.maze.grid, cs, ox, oy,
+        { dark: this._colorsTheme === 'dark', wall: c.wall, path: c.path });
+      this._scene = layer;
+      this._sceneTheme = this._colorsTheme;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this._scene, 0, 0);
+    ctx.restore();
   }
 
   // ── Valid move highlights ──────────────────────────────────────
@@ -175,36 +171,6 @@ class MazeRenderer {
     }
   }
 
-  // ── Walls ──────────────────────────────────────────────────────
-  _drawAllWalls(ctx, grid, c, cs, ox, oy, rows, cols) {
-    ctx.strokeStyle = c.wall;
-    ctx.lineWidth = Math.max(2.5, cs * 0.12);
-    ctx.lineCap = 'square';
-
-    ctx.beginPath();
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const px = ox + x * cs;
-        const py = oy + y * cs;
-        const cell = grid[y][x];
-        if (cell.walls & 1) { ctx.moveTo(px, py);      ctx.lineTo(px + cs, py);      } // N
-        if (cell.walls & 2) { ctx.moveTo(px + cs, py); ctx.lineTo(px + cs, py + cs); } // E
-        if (cell.walls & 4) { ctx.moveTo(px, py + cs); ctx.lineTo(px + cs, py + cs); } // S
-        if (cell.walls & 8) { ctx.moveTo(px, py);      ctx.lineTo(px, py + cs);      } // W
-      }
-    }
-    ctx.stroke();
-  }
-
-  // ── Corner squares (stone block joints) ───────────────────────
-  _drawCornerSquares(ctx, c, cs, ox, oy, rows, cols) {
-    const sq = Math.max(2, Math.ceil(cs * 0.13));
-    ctx.fillStyle = c.wall;
-    for (let y = 0; y <= rows; y++)
-      for (let x = 0; x <= cols; x++)
-        ctx.fillRect(ox + x * cs - sq / 2, oy + y * cs - sq / 2, sq, sq);
-  }
-
   // ── Rotating door (wall segment) ──────────────────────────────
   _drawDoor(ctx, door, c, cs, ox, oy) {
     const alpha = door._alpha !== undefined ? door._alpha : 1;
@@ -218,22 +184,7 @@ class MazeRenderer {
     ctx.translate(ax, ay);
     ctx.rotate(baseRad + openRad);
 
-    const isFlipped = (door.angle || 0) !== 0;
-    const lw = Math.max(3, cs * 0.13);
-    ctx.strokeStyle = isFlipped ? '#a0702a' : '#8B4513';
-    ctx.lineWidth = lw;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(cs, 0);
-    ctx.stroke();
-
-    // Hinge dot
-    ctx.fillStyle = '#5c2d0a';
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(2, cs * 0.07), 0, Math.PI * 2);
-    ctx.fill();
-
+    drawMazeDoor(ctx, cs, { dark: this._colorsTheme === 'dark' });
     ctx.restore();
   }
 

@@ -129,5 +129,10 @@ siehe `CLAUDE.md → ## Exklusiver Team-Beitritt`).
 `chooseDirection` · `showQuestionModal` · `resolveQuestionResult` · `postState` ·
 `handleKicked`.
 `maze.js`: `MazeGenerator.generate` / `addExtraConnections`.
+`maze-look.js`: `drawMazeScene` (Boden, Schatten, Mauern) / `drawMazeDoor` /
+`mazeLookReady`; auch vom Designer genutzt. Texturen `Labyrint-Quiz/img/boden.webp`,
+`mauer.webp`, `tuer.webp` (kachelbar, aus dem Canva-Design „Labyrinth-Texturen“).
+Zum Austauschen gleich benannte quadratische Bilder ablegen und `MAZE_TEX_VERSION`
+erhöhen. Fehlen die Bilder, wird einfarbig gezeichnet.
 `renderer.js`: `MazeRenderer.render` / `animateMove` / `animateDoorAlpha` /
 `destroy`.

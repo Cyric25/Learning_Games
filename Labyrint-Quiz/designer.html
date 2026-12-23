@@ -80,6 +80,7 @@ canvas{cursor:crosshair;display:block;image-rendering:pixelated}
 <div class="stb" id="sb">Klicke auf eine Zellseite um Wände oder Türen zu bearbeiten.</div>
 
 <script src="js/maze.js?v=2"></script>
+<script src="js/maze-look.js?v=1"></script>
 <script>
 // ── State ──────────────────────────────────────────────────────────
 let mazeSize = 12, grid = null, doors = [], editId = null, tool = 'wall';
@@ -95,6 +96,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initMaze();
   resize();
   render();
+  mazeLookReady(render);   // Texturen nachträglich einzeichnen
   loadSavedList();
   canvas.addEventListener('click', onCanvasClick);
   canvas.addEventListener('mousemove', onHover);
@@ -155,12 +157,8 @@ function render() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#0e0c1e'; ctx.fillRect(0, 0, logSz, logSz);
 
-  // Cell fills
-  for (let y = 0; y < mazeSize; y++)
-    for (let x = 0; x < mazeSize; x++) {
-      ctx.fillStyle = (x+y)%2===0 ? '#f5e6c8' : '#ecdfc0';
-      ctx.fillRect(OX+x*CS, OY+y*CS, CS, CS);
-    }
+  // Boden + Mauern wie im Spiel
+  drawMazeScene(ctx, grid, CS, OX, OY, { dark: false, wall: '#2c1810', path: '#f5e6c8' });
 
   // Hover highlight
   if (hov && !hov.isOuter) {
@@ -173,27 +171,6 @@ function render() {
     else if (dir==='W') ctx.fillRect(px-m, py, m*2, CS);
     else ctx.fillRect(px+CS-m, py, m*2, CS);
   }
-
-  // Walls
-  ctx.strokeStyle = '#2c1810'; ctx.lineWidth = Math.max(2, CS*0.12); ctx.lineCap = 'square';
-  ctx.beginPath();
-  for (let y = 0; y < mazeSize; y++) for (let x = 0; x < mazeSize; x++) {
-    const p = OX+x*CS, q = OY+y*CS, w = grid[y][x].walls;
-    if (w&1) { ctx.moveTo(p,q); ctx.lineTo(p+CS,q); }
-    if (w&2) { ctx.moveTo(p+CS,q); ctx.lineTo(p+CS,q+CS); }
-    if (w&4) { ctx.moveTo(p,q+CS); ctx.lineTo(p+CS,q+CS); }
-    if (w&8) { ctx.moveTo(p,q); ctx.lineTo(p,q+CS); }
-  }
-  ctx.stroke();
-
-  // Corner squares
-  const sq = Math.max(2, Math.ceil(CS*0.13)); ctx.fillStyle = '#2c1810';
-  for (let y = 0; y <= mazeSize; y++) for (let x = 0; x <= mazeSize; x++)
-    ctx.fillRect(OX+x*CS-sq/2, OY+y*CS-sq/2, sq, sq);
-
-  // Outer border
-  ctx.strokeStyle = '#2c1810'; ctx.lineWidth = 3;
-  ctx.strokeRect(OX, OY, mazeSize*CS, mazeSize*CS);
 
   // Start markers
   const sp = getTeamStartPositions(mazeSize, mazeSize);
@@ -215,9 +192,7 @@ function drawDoor(d) {
   switch(d.corner) { case 'NW': ax=px; ay=py; break; case 'NE': ax=px+CS; ay=py; break; case 'SE': ax=px+CS; ay=py+CS; break; case 'SW': ax=px; ay=py+CS; break; }
   const base = BASE_A[d.corner][d.blockedDir];
   ctx.save(); ctx.translate(ax,ay); ctx.rotate(base + d.rotDir*(d.angle||0)*Math.PI/180);
-  ctx.strokeStyle = '#8B4513'; ctx.lineWidth = Math.max(3,CS*0.13); ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(CS,0); ctx.stroke();
-  ctx.fillStyle = '#5c2d0a'; ctx.beginPath(); ctx.arc(0,0,Math.max(2,CS*0.07),0,Math.PI*2); ctx.fill();
+  drawMazeDoor(ctx, CS, { dark: false });
   ctx.restore();
 }
 
