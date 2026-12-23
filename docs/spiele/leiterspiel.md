@@ -13,13 +13,16 @@ dem Designer werden unterstützt.
 | `Leiterspiel-quiz/view.html` | Schülergerät (Team wählen, würfeln, MC) |
 | `Leiterspiel-quiz/solo.html` | Einzelspieler (rein lokal, Highscores) |
 | `Leiterspiel-quiz/designer.html` | Brett-Designer (Polygon-Felder, Leitern/Schlangen) |
+| `Leiterspiel-quiz/js/board-themes.js` | `LsThemes`: Themenbretter (Spielpläne, Zeichnung der Leitern/Schlangen, Auswahlkarten), genutzt von index, view und solo |
+| `Leiterspiel-quiz/css/board-themes.css` | Bilder, Feldfarben und Rahmen je Thema (`.lt-<id>`), Brettgröße, Auswahlkarten |
+| `Leiterspiel-quiz/img/bretter/` | `<id>.webp` (Brett) und `<id>-klein.webp` (Auswahlkarte), aus Canva |
 | `Leiterspiel-quiz/admin.html` | Verweis auf `../admin.html` |
 
 ## Aufbau über den gemeinsamen Kern (seit Phase 3)
 
 Das Leiterspiel läuft über `js/game-session.js`
 ([architektur.md → Kern](../architektur.md#schreibmodell)); `index.html` und
-`view.html` binden `../js/game-session.js?v=8` ein (`leiterspiel.js?v=12`, `css/leiterspiel.css?v=3`).
+`view.html` binden `../js/game-session.js?v=8` ein (`leiterspiel.js?v=14`, `css/leiterspiel.css?v=3`).
 
 - **Storage:** `leiterspiel.js` und `view.html` definieren je
   `_lsCore = gsCreateStorage({apiPrefix:'ls-', lsKey:c=>'ls_gs_'+c,
@@ -81,10 +84,37 @@ Das Leiterspiel läuft über `js/game-session.js`
   Startreihenfolge (`dice-order`; N9, akzeptiert: Beitritte dort werden mit dem
   Wechsel auf `playing` per `refreshTakenTeams` nachgeladen).
 
-## Standard-Brett
+## Themenbretter
 
-- 5 Leitern: 4→14, 9→31, 21→42, 28→84, 51→67
-- 5 Schlangen: 16→6, 47→26, 62→19, 93→73, 98→87
+Die Lehrkraft wählt das Brett im Setup (`#theme-picker`), im Solomodus wählt die
+spielende Person selbst. Jedes Thema hat ein eigenes Bild, eigene Feldfarben, einen
+eigenen Zeichenstil **und einen eigenen Spielplan**:
+
+| Id | Name | Leitern | Schlangen |
+|----|------|---------|-----------|
+| `klassisch` | Klassisch | 4→14, 9→31, 21→42, 28→84, 51→67 | 16→6, 47→26, 62→19, 93→73, 98→87 |
+| `buecher` | Bibliothek | 6→29, 24→57, 25→48, 53→93, 77→97 | 42→2, 43→23, 67→46, 92→71, 98→62 |
+| `chemie` | Moleküle | 3→39, 14→32, 26→48, 37→62, 65→82, 75→96 | 21→2, 30→9, 60→40, 71→50, 74→54, 92→53 |
+| `labor` | Labor | 5→25, 28→48, 29→50, 34→64, 38→58, 76→98 | 26→7, 41→19, 73→53, 92→70, 94→67 |
+| `dschungel` | Dschungel | 3→45, 12→49, 31→71, 33→67, 38→62 | 30→10, 34→14, 35→16, 61→39, 94→74, 98→55, 99→63 |
+| `weltall` | Weltall | 10→73, 23→79, 25→84, 26→85 | 78→24, 80→20, 86→27, 92→50 |
+
+- **Spielstand:** `gameState.boardTheme` (Themen-Id; `null` bei eigenem Brett aus dem
+  Designer). Fehlt das Feld oder ist es unbekannt, gilt `klassisch` (`LsThemes.id`).
+  Leitern und Schlangen selbst stehen wie bisher in `board[n].ladderTo/snakeTo`.
+- **Themenbrett und eigenes Brett schließen sich aus:** Wer das eine wählt, hebt das
+  andere auf.
+- **Neues Thema:** Eintrag in `THEMES`, CSS-Block `.lt-<id>` und `.lt-card-<id>`, zwei
+  Bilder. `tests/leiterspiel-bretter.test.js` prüft Spielpläne, Bilder und CSS.
+- **Ebenen:** `isolation: isolate` gehört an den Container, nicht an `.board-grid`,
+  sonst liegen die Figuren unter den Schlangen.
+- **Größe:** Auf dem Schülergerät zeichnet ein `ResizeObserver` Leitern und Schlangen
+  bei jeder Größenänderung neu; im Querformat begrenzt `max-width` das Brett, damit
+  der Würfel sichtbar bleibt.
+- Solo-Bestenlisten gelten für alle Bretter gemeinsam.
+
+## Regeln auf allen Brettern
+
 - Zeitlimits: leicht 30 s, mittel 45 s, schwer 60 s · Punkte: 10/20/30
 - Bonusfelder: `roll_again`, `free_move`, `swap` (ein pro Zeile)
 
@@ -126,6 +156,6 @@ Gerendert werden sie als SVG (`renderCustomBoardSVG`), das Standardbrett als Gri
 ## Wichtige Funktionen (`js/leiterspiel.js`)
 
 `convertRQtoLeiterspiel` · `generateBoard` / `getFieldCount` ·
-`renderBoard` / `renderCustomBoardSVG` / `drawLaddersAndSnakes` · `rollDice` ·
+`renderThemePicker` · `renderBoard` / `renderCustomBoardSVG` / `drawLaddersAndSnakes` (→ `LsThemes.draw`) · `rollDice` ·
 `askQuestion` · `resolveQuestion` · `moveTeam` / `freeMove` · `showBonusModal` ·
 `nextTurn` · `showWinner` · `onSSEUpdate` · `_gsEnter`.

@@ -80,6 +80,7 @@ const LS = extra => Object.assign({
   activeCategoryIds: ['k'], customBoardId: null, singlePlayerMode: false, lastAnswerCorrect: true, _rev: 9 }, extra || {});
 async function ladders(state) {
   const p = page('Leiterspiel-quiz', 'ls-', { AB12: state || LS() });
+  p.env.load('Leiterspiel-quiz/js/board-themes.js');
   p.env.load('Leiterspiel-quiz/js/leiterspiel.js');
   p.env.run(`renderBoard = renderTeamList = updateActiveBanner = updateDiceButton = drawLaddersAndSnakes = () => {}; showScreen = () => {};`);
   p.gs = () => p.env.run('gameState');

@@ -107,8 +107,7 @@ const ANIMALS = [
   { id: 'bird',  emoji: '🐦', name: 'Vogel' }
 ];
 
-const LADDERS = { 4: 14, 9: 31, 21: 42, 28: 84, 51: 67 };
-const SNAKES  = { 16: 6, 47: 26, 62: 19, 93: 73, 98: 87 };
+// Spielpläne (Leitern/Schlangen) und Aussehen der Bretter: js/board-themes.js (LsThemes)
 
 // Custom board support (populated from localStorage when a designer-brett is loaded)
 let _customBoard = null;
@@ -145,20 +144,13 @@ const TEAM_COLORS = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c'
 
 const CAT_ICONS = ['📚','🔬','🌍','⚡','🎯','🏛️','🧮','🌿','⚗️','🎨','🏃','💡','🔭','🎵','📊','🌊','🧩','🦋','🌺','🚀'];
 
-// Fields that have ladders or snakes (cannot be bonus)
-const LADDER_SNAKE_FIELDS = new Set([
-  ...Object.keys(LADDERS).map(Number),
-  ...Object.values(LADDERS),
-  ...Object.keys(SNAKES).map(Number),
-  ...Object.values(SNAKES)
-]);
-
 // ── State ────────────────────────────────────────────────────
 let fragenBank = null;
 let rawCategories = [];
 let selectedCategoryIds = new Set();
 let activeFragenBank = null;
 let selectedCustomBoardId = null; // set in setup screen, cleared on reset
+let selectedThemeId = 'klassisch'; // Themenbrett aus dem Setup; gilt nur ohne Custom-Brett
 
 // Anfangszustand: beim Laden der Seite, für jedes neue Spiel und beim Zurück zum
 // Spielwähler. Immer ein neues Objekt, damit nichts (resetCount, createdAt, …) aus dem
@@ -202,6 +194,7 @@ function later(fn, ms) {
 document.addEventListener('DOMContentLoaded', async () => {
   renderModeSelector();
   renderTeamCountSelector(4);
+  renderThemePicker();
   await loadFragen();
   const urlCode = new URLSearchParams(window.location.search).get('code');
   if (urlCode) {
@@ -706,6 +699,7 @@ async function proceedFromCategories() {
     _customBoard = null;
     gameState.customBoardId = null;
   }
+  gameState.boardTheme = _customBoard ? null : selectedThemeId;
 
   generateBoard();
 
@@ -743,6 +737,9 @@ function generateBoard() {
     return;
   }
   const board = new Array(FIELD_COUNT + 1);
+  const { ladders, snakes } = LsThemes.get(gameState.boardTheme);
+  // Felder mit Leiter/Schlange (Anfang und Ende) bekommen keinen Bonus
+  const ladderSnakeFields = new Set([ladders, snakes].flatMap(m => Object.entries(m).flat().map(Number)));
 
   // Assign difficulties
   for (let i = 1; i <= FIELD_COUNT; i++) {
@@ -759,8 +756,8 @@ function generateBoard() {
     board[i] = {
       number: i,
       difficulty: difficulty,
-      ladderTo: LADDERS[i] || null,
-      snakeTo: SNAKES[i] || null,
+      ladderTo: ladders[i] || null,
+      snakeTo: snakes[i] || null,
       bonusType: null
     };
   }
@@ -778,7 +775,7 @@ function generateBoard() {
     const candidates = [];
     for (let f = start; f <= end; f++) {
       if (f === 1 || f === 100) continue;
-      if (LADDER_SNAKE_FIELDS.has(f)) continue;
+      if (ladderSnakeFields.has(f)) continue;
       candidates.push(f);
     }
     if (candidates.length > 0) {
@@ -1012,6 +1009,7 @@ function fieldToGridPosition(fieldNum) {
 }
 
 function renderBoard() {
+  LsThemes.apply(document.getElementById('game-screen'), _customBoard ? null : gameState.boardTheme);
   if (_customBoard) { renderCustomBoardSVG(); return; }
   const grid = document.getElementById('board-grid');
   grid.innerHTML = '';
@@ -1257,142 +1255,8 @@ function renderCustomBoardSVG() {
 // ── SVG Ladders & Snakes ─────────────────────────────────────
 function drawLaddersAndSnakes() {
   if (_customBoard) return;
-  const svg = document.getElementById('svg-overlay');
-  const grid = document.getElementById('board-grid');
-  if (!svg || !grid) return;
-
-  const gridRect = grid.getBoundingClientRect();
-  const containerRect = svg.parentElement.getBoundingClientRect();
-
-  svg.style.left = (gridRect.left - containerRect.left) + 'px';
-  svg.style.top  = (gridRect.top  - containerRect.top)  + 'px';
-  svg.setAttribute('width',   gridRect.width);
-  svg.setAttribute('height',  gridRect.height);
-  svg.setAttribute('viewBox', '0 0 ' + gridRect.width + ' ' + gridRect.height);
-  svg.innerHTML = '';
-
-  function getFieldCenter(fieldNum) {
-    const el = document.getElementById('field-' + fieldNum);
-    if (!el) return null;
-    const fr = el.getBoundingClientRect();
-    return {
-      x: fr.left - gridRect.left + fr.width  / 2,
-      y: fr.top  - gridRect.top  + fr.height / 2
-    };
-  }
-
-  function el(tag, attrs) {
-    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    return e;
-  }
-
-  // ── Leitern ──────────────────────────────────────────────
-  Object.entries(LADDERS).forEach(([from, to]) => {
-    const a = getFieldCenter(Number(from));
-    const b = getFieldCenter(Number(to));
-    if (!a || !b) return;
-
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const len = Math.sqrt(dx*dx + dy*dy);
-    const W = 5.5;
-    const nx = -dy / len * W, ny = dx / len * W;
-
-    // Schatten
-    svg.appendChild(el('line', { x1: a.x+nx+2, y1: a.y+ny+2.5, x2: b.x+nx+2, y2: b.y+ny+2.5, stroke:'#000','stroke-width':'5',opacity:'0.1','stroke-linecap':'round' }));
-    svg.appendChild(el('line', { x1: a.x-nx+2, y1: a.y-ny+2.5, x2: b.x-nx+2, y2: b.y-ny+2.5, stroke:'#000','stroke-width':'5',opacity:'0.1','stroke-linecap':'round' }));
-
-    // Holme (dunkelbraun)
-    svg.appendChild(el('line', { x1: a.x+nx, y1: a.y+ny, x2: b.x+nx, y2: b.y+ny, stroke:'#5D2E0C','stroke-width':'4',opacity:'1','stroke-linecap':'round' }));
-    svg.appendChild(el('line', { x1: a.x-nx, y1: a.y-ny, x2: b.x-nx, y2: b.y-ny, stroke:'#5D2E0C','stroke-width':'4',opacity:'1','stroke-linecap':'round' }));
-    // Holme Highlight
-    svg.appendChild(el('line', { x1: a.x+nx*0.3, y1: a.y+ny*0.3, x2: b.x+nx*0.3, y2: b.y+ny*0.3, stroke:'#A0622D','stroke-width':'1.5',opacity:'0.5','stroke-linecap':'round' }));
-    svg.appendChild(el('line', { x1: a.x-nx*0.3, y1: a.y-ny*0.3, x2: b.x-nx*0.3, y2: b.y-ny*0.3, stroke:'#A0622D','stroke-width':'1.5',opacity:'0.5','stroke-linecap':'round' }));
-
-    // Sprossen
-    const rungCount = Math.max(3, Math.floor(len / 14));
-    for (let i = 1; i < rungCount; i++) {
-      const t = i / rungCount;
-      const rx = a.x + dx*t, ry = a.y + dy*t;
-      svg.appendChild(el('line', { x1: rx+nx, y1: ry+ny, x2: rx-nx, y2: ry-ny, stroke:'#8B4513','stroke-width':'3',opacity:'0.95','stroke-linecap':'round' }));
-      svg.appendChild(el('line', { x1: rx+nx*0.3, y1: ry+ny*0.3, x2: rx-nx*0.3, y2: ry-ny*0.3, stroke:'#C47A3A','stroke-width':'1.2',opacity:'0.5','stroke-linecap':'round' }));
-    }
-
-    // Kreise an Fuß (grün) und Kopf (dunkelgrün)
-    svg.appendChild(el('circle', { cx: a.x, cy: a.y, r:'6',   fill:'#43A047', opacity:'0.95' }));
-    svg.appendChild(el('circle', { cx: a.x, cy: a.y, r:'3.5', fill:'#fff',    opacity:'0.5'  }));
-    svg.appendChild(el('circle', { cx: b.x, cy: b.y, r:'6',   fill:'#1B5E20', opacity:'0.95' }));
-    svg.appendChild(el('circle', { cx: b.x, cy: b.y, r:'3.5', fill:'#fff',    opacity:'0.4'  }));
-
-    // Pfeil nach oben an der Spitze
-    const ah = 8, udx = dx/len, udy = dy/len;
-    const ap = 'M '+(b.x-udx*ah-nx*0.7)+' '+(b.y-udy*ah-ny*0.7)+
-               ' L '+b.x+' '+b.y+
-               ' L '+(b.x-udx*ah+nx*0.7)+' '+(b.y-udy*ah+ny*0.7);
-    svg.appendChild(el('path', { d:ap, fill:'none', stroke:'#1B5E20','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round',opacity:'0.95' }));
-  });
-
-  // ── Schlangen ─────────────────────────────────────────────
-  const snakeColors = ['#C62828','#E65100','#6A1B9A','#1565C0','#2E7D32'];
-  let snakeIdx = 0;
-
-  Object.entries(SNAKES).forEach(([from, to]) => {
-    const a = getFieldCenter(Number(from)); // Kopf (oben)
-    const b = getFieldCenter(Number(to));   // Schwanz (unten)
-    if (!a || !b) return;
-
-    const color = snakeColors[snakeIdx++ % snakeColors.length];
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const len = Math.sqrt(dx*dx + dy*dy);
-    const waves = Math.max(3, Math.floor(len / 20));
-    const amplitude = Math.min(20, len * 0.09);
-    const nx = -dy / len, ny = dx / len;
-
-    // Wellenpath generieren
-    function buildPath(ox, oy) {
-      let d = 'M '+(a.x+ox)+' '+(a.y+oy);
-      for (let i = 1; i <= waves * 2; i++) {
-        const t = i / (waves * 2);
-        const px = a.x + dx*t + ox, py = a.y + dy*t + oy;
-        const side = i % 2 === 0 ? 1 : -1;
-        const cpx = a.x + dx*(t - 0.5/(waves*2)) + nx*amplitude*side + ox;
-        const cpy = a.y + dy*(t - 0.5/(waves*2)) + ny*amplitude*side + oy;
-        d += ' Q '+cpx+' '+cpy+' '+px+' '+py;
-      }
-      return d;
-    }
-
-    // Schatten
-    svg.appendChild(el('path', { d: buildPath(2,3), fill:'none', stroke:'#000','stroke-width':'8', opacity:'0.1','stroke-linecap':'round' }));
-    // Körper (dicker Außen)
-    svg.appendChild(el('path', { d: buildPath(0,0), fill:'none', stroke:'#000','stroke-width':'8', opacity:'0.15','stroke-linecap':'round' }));
-    // Körper (Farbe)
-    svg.appendChild(el('path', { d: buildPath(0,0), fill:'none', stroke:color,'stroke-width':'6', opacity:'0.92','stroke-linecap':'round' }));
-    // Schuppenmuster (heller Streifen)
-    svg.appendChild(el('path', { d: buildPath(0,0), fill:'none', stroke:'#fff','stroke-width':'1.5',opacity:'0.25','stroke-linecap':'round','stroke-dasharray':'8 12' }));
-
-    // Kopf (großer Kreis)
-    svg.appendChild(el('circle', { cx: a.x, cy: a.y, r:'8',   fill:color, opacity:'0.97' }));
-    svg.appendChild(el('circle', { cx: a.x, cy: a.y, r:'5.5', fill:'#000',opacity:'0.12' }));
-
-    // Augen
-    const enx = nx*2.8, eny = ny*2.8;
-    const ebx = dx/len*2, eby = dy/len*2;
-    svg.appendChild(el('circle', { cx: a.x+enx-ebx, cy: a.y+eny-eby, r:'2.2', fill:'#fff', opacity:'1' }));
-    svg.appendChild(el('circle', { cx: a.x-enx-ebx, cy: a.y-eny-eby, r:'2.2', fill:'#fff', opacity:'1' }));
-    svg.appendChild(el('circle', { cx: a.x+enx-ebx, cy: a.y+eny-eby, r:'1.1', fill:'#000', opacity:'0.9' }));
-    svg.appendChild(el('circle', { cx: a.x-enx-ebx, cy: a.y-eny-eby, r:'1.1', fill:'#000', opacity:'0.9' }));
-
-    // Zunge
-    const tx = a.x - dx/len*10, ty = a.y - dy/len*10;
-    const tongue = 'M '+a.x+' '+a.y+' L '+tx+' '+ty+
-                   ' M '+(tx)+' '+ty+' L '+(tx-nx*4-dx/len*3)+' '+(ty-ny*4-dy/len*3)+
-                   ' M '+(tx)+' '+ty+' L '+(tx+nx*4-dx/len*3)+' '+(ty+ny*4-dy/len*3);
-    svg.appendChild(el('path', { d:tongue, fill:'none', stroke:'#FF1744','stroke-width':'1.5','stroke-linecap':'round',opacity:'0.9' }));
-
-    // Schwanzspitze
-    svg.appendChild(el('circle', { cx: b.x, cy: b.y, r:'3', fill:color, opacity:'0.7' }));
-  });
+  LsThemes.draw(document.getElementById('svg-overlay'), document.getElementById('board-grid'),
+    gameState.board, 'field-', gameState.boardTheme);
 }
 
 // ── Sidebar ──────────────────────────────────────────────────
@@ -2186,6 +2050,7 @@ async function openCustomBoardPicker() {
       item.addEventListener('mouseleave', () => item.style.borderColor = 'rgba(255,255,255,0.1)');
       item.addEventListener('click', () => {
         selectedCustomBoardId = b.id;
+        renderThemePicker();
         const nameEl = document.getElementById('custom-board-name');
         if (nameEl) nameEl.textContent = b.name || 'Brett';
         const preview = document.getElementById('custom-board-preview');
@@ -2205,6 +2070,15 @@ function clearCustomBoard() {
   if (preview) preview.style.display = 'none';
   const btn = document.getElementById('btn-custom-board');
   if (btn) btn.textContent = 'Brett wählen…';
+  renderThemePicker();
+}
+
+// Themenbretter im Setup; ein gewähltes Custom-Brett hebt die Auswahl auf und umgekehrt
+function renderThemePicker() {
+  LsThemes.renderPicker(document.getElementById('theme-picker'), selectedCustomBoardId ? null : selectedThemeId, tid => {
+    selectedThemeId = tid;
+    if (selectedCustomBoardId) clearCustomBoard();
+  });
 }
 
 window.openCustomBoardPicker = openCustomBoardPicker;
@@ -2242,7 +2116,7 @@ function resetToSetup() {
   window.removeEventListener('resize', drawLaddersAndSnakes);
   // Clean up custom board state
   _customBoard = null;
-  selectedCustomBoardId = null;
+  clearCustomBoard();
   const container = document.querySelector('.board-container');
   if (container) {
     container.classList.remove('is-custom');

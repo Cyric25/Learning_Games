@@ -18,6 +18,7 @@ const LS = extra => Object.assign({
   pendingDice: null, singlePlayerMode: false, _rev: 5 }, extra || {});
 async function ladders(state) {
   const p = page('Leiterspiel-quiz', 'ls-', { AB12: state || LS() });
+  p.env.load('Leiterspiel-quiz/js/board-themes.js');
   p.env.load('Leiterspiel-quiz/js/leiterspiel.js');
   p.env.run(`renderBoard = renderTeamList = updatePieces = updateTeamList = updateActiveBanner = drawLaddersAndSnakes = renderDiceOrderList = spawnConfetti = () => {};
     showScreen = () => {}; getFieldCount = () => 10;

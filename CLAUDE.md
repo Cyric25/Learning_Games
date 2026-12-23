@@ -91,8 +91,11 @@ Spiele/
     admin.html                  ← Verweis auf Risiko-Quiz Admin
     js/
       leiterspiel.js            ← Spiellogik (Board, Leitern, Schlangen, Fragen)
+      board-themes.js           ← LsThemes: Themenbretter (Spielpläne, Zeichnung, Auswahl) für index/view/solo
     css/
       leiterspiel.css           ← Styles (Light default, body.dark)
+      board-themes.css          ← Bilder, Feldfarben, Brettgröße der Themenbretter
+    img/bretter/                ← Brettbilder <id>.webp + <id>-klein.webp (Canva)
   Labyrint-Quiz/
     index.html                  ← Labyrinth-Quiz (Setup + Canvas-Board + Modals)
     admin.html                  ← Verweis auf Risiko-Quiz Admin
@@ -1024,8 +1027,7 @@ function advanceTurn(ns, lq) {
 - Einzel- und Mehrspielermodus
 
 ### Spielmechanik
-- 5 Leitern: 4→14, 9→31, 21→42, 28→84, 51→67
-- 5 Schlangen: 16→6, 47→26, 62→19, 93→73, 98→87
+- Sechs Bretter zur Auswahl (`gameState.boardTheme`: `klassisch`, `buecher`, `chemie`, `labor`, `dschungel`, `weltall`), jedes mit eigenem Spielplan in `js/board-themes.js` — Leitern/Schlangen nie woanders hartkodieren, immer `board[n].ladderTo/snakeTo` bzw. `LsThemes.get(id)`
 - Zeitlimits: leicht=30s, mittel=45s, schwer=60s
 - Punkte: leicht=10, mittel=20, schwer=30
 

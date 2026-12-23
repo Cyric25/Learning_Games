@@ -6,6 +6,7 @@
   <title>Schlangen &amp; Leitern – Solomodus</title>
   <link rel="stylesheet" href="../css/skalierung.css?v=1">
   <link rel="stylesheet" href="css/leiterspiel.css?v=4">
+  <link rel="stylesheet" href="css/board-themes.css?v=2">
   <style>
     #screen-setup {
       position: fixed; inset: 0;
@@ -68,6 +69,7 @@
   <script src="../lib/katex/katex.min.js"></script>
   <script src="../js/rich-content.js"></script>
   <script src="../js/mc-utils.js"></script>
+  <script src="js/board-themes.js?v=1"></script>
 </head>
 <body>
 
@@ -83,6 +85,9 @@
 
     <div class="settings-section-label">Spielfigur wählen</div>
     <div class="animal-picker" id="solo-animal-picker" style="margin-bottom:1.5rem;gap:6px;"></div>
+
+    <div class="settings-section-label">Spielbrett wählen</div>
+    <div class="lt-picker" id="theme-picker" style="margin-bottom:1.5rem;"></div>
 
     <div class="settings-section-label">Kategorien</div>
     <div class="cat-select-actions">
@@ -231,8 +236,6 @@ function shuffleArray(arr) {
 
 // ── Constants ──────────────────────────────────────────────────
 const FIELD_COUNT = 100;
-const LADDERS = { 4: 14, 9: 31, 21: 42, 28: 84, 51: 67 };
-const SNAKES  = { 16: 6, 47: 26, 62: 19, 93: 73, 98: 87 };
 const TIMER_SECONDS = { leicht: 30, mittel: 45, schwer: 60 };
 const POINTS = { leicht: 10, mittel: 20, schwer: 30 };
 const DICE_FACES = ['⚀','⚁','⚂','⚃','⚄','⚅'];
@@ -244,10 +247,6 @@ const ANIMALS = [
   { id: 'horse', emoji: '🐴' }, { id: 'bird',  emoji: '🐦' }
 ];
 const CAT_ICONS = ['📚','🔬','🌍','⚡','🎯','🏛️','🧮','🌿','⚗️','🎨','🏃','💡','🔭','🎵','📊','🌊','🧩','🦋','🌺','🚀'];
-const LADDER_SNAKE_FIELDS = new Set([
-  ...Object.keys(LADDERS).map(Number), ...Object.values(LADDERS),
-  ...Object.keys(SNAKES).map(Number),  ...Object.values(SNAKES)
-]);
 
 // ── Game State ─────────────────────────────────────────────────
 let fragenBank = null;
@@ -264,6 +263,7 @@ let correctCount = 0;
 let wrongCount = 0;
 let startTime = null;
 let board = [];
+let boardTheme = 'klassisch';   // Themenbrett (js/board-themes.js)
 let currentQuestion = null;
 let questionResolved = false;
 let lastAnswerCorrect = false;
@@ -524,11 +524,13 @@ function startGame() {
 // ── Board Generation ──────────────────────────────────────────
 function generateBoard() {
   board = new Array(FIELD_COUNT + 1);
+  const { ladders, snakes } = LsThemes.get(boardTheme);
+  const ladderSnakeFields = new Set([ladders, snakes].flatMap(m => Object.entries(m).flat().map(Number)));
   for (let i = 1; i <= FIELD_COUNT; i++) {
     const r = Math.random();
     const difficulty = i === 1 ? 'leicht' : i === 100 ? 'schwer' :
       (r < 0.4 ? 'leicht' : r < 0.75 ? 'mittel' : 'schwer');
-    board[i] = { number: i, difficulty, ladderTo: LADDERS[i] || null, snakeTo: SNAKES[i] || null, bonusType: null };
+    board[i] = { number: i, difficulty, ladderTo: ladders[i] || null, snakeTo: snakes[i] || null, bonusType: null };
   }
   const bonusTypes = ['roll_again','roll_again','roll_again','roll_again',
                       'free_move','free_move','free_move','free_move',
@@ -538,7 +540,7 @@ function generateBoard() {
     const start = row * 10 + 1;
     const candidates = [];
     for (let f = start; f <= start + 9; f++) {
-      if (f === 1 || f === 100 || LADDER_SNAKE_FIELDS.has(f)) continue;
+      if (f === 1 || f === 100 || ladderSnakeFields.has(f)) continue;
       candidates.push(f);
     }
     if (candidates.length > 0) {
@@ -556,6 +558,7 @@ function fieldToGridPosition(fieldNum) {
 }
 
 function renderBoard() {
+  LsThemes.apply(document.getElementById('screen-game'), boardTheme);
   const grid = document.getElementById('board-grid');
   grid.innerHTML = '';
   const dm = { leicht: 'easy', mittel: 'medium', schwer: 'hard' };
@@ -617,88 +620,7 @@ function updateSidebar() {
 
 // ── SVG Ladders & Snakes ──────────────────────────────────────
 function drawLaddersAndSnakes() {
-  const svg = document.getElementById('svg-overlay');
-  const grid = document.getElementById('board-grid');
-  if (!svg || !grid) return;
-  const gridRect = grid.getBoundingClientRect();
-  const containerRect = svg.parentElement.getBoundingClientRect();
-  svg.style.left = (gridRect.left - containerRect.left) + 'px';
-  svg.style.top  = (gridRect.top  - containerRect.top)  + 'px';
-  svg.setAttribute('width', gridRect.width); svg.setAttribute('height', gridRect.height);
-  svg.setAttribute('viewBox', '0 0 ' + gridRect.width + ' ' + gridRect.height);
-  svg.innerHTML = '';
-
-  function gc(fn) {
-    const el = document.getElementById('field-' + fn); if (!el) return null;
-    const fr = el.getBoundingClientRect();
-    return { x: fr.left - gridRect.left + fr.width / 2, y: fr.top - gridRect.top + fr.height / 2 };
-  }
-  function svgEl(tag, attrs) {
-    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    return e;
-  }
-
-  // Leitern
-  Object.entries(LADDERS).forEach(([from, to]) => {
-    const a = gc(Number(from)), b = gc(Number(to)); if (!a || !b) return;
-    const dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx*dx + dy*dy), W = 5.5;
-    const nx = -dy / len * W, ny = dx / len * W;
-    svg.appendChild(svgEl('line', { x1:a.x+nx+2,y1:a.y+ny+2.5,x2:b.x+nx+2,y2:b.y+ny+2.5,stroke:'#000','stroke-width':'5',opacity:'0.1','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('line', { x1:a.x-nx+2,y1:a.y-ny+2.5,x2:b.x-nx+2,y2:b.y-ny+2.5,stroke:'#000','stroke-width':'5',opacity:'0.1','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('line', { x1:a.x+nx,y1:a.y+ny,x2:b.x+nx,y2:b.y+ny,stroke:'#5D2E0C','stroke-width':'4',opacity:'1','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('line', { x1:a.x-nx,y1:a.y-ny,x2:b.x-nx,y2:b.y-ny,stroke:'#5D2E0C','stroke-width':'4',opacity:'1','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('line', { x1:a.x+nx*0.3,y1:a.y+ny*0.3,x2:b.x+nx*0.3,y2:b.y+ny*0.3,stroke:'#A0622D','stroke-width':'1.5',opacity:'0.5','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('line', { x1:a.x-nx*0.3,y1:a.y-ny*0.3,x2:b.x-nx*0.3,y2:b.y-ny*0.3,stroke:'#A0622D','stroke-width':'1.5',opacity:'0.5','stroke-linecap':'round' }));
-    const rungCount = Math.max(3, Math.floor(len / 14));
-    for (let i = 1; i < rungCount; i++) {
-      const t = i / rungCount, rx = a.x + dx*t, ry = a.y + dy*t;
-      svg.appendChild(svgEl('line', { x1:rx+nx,y1:ry+ny,x2:rx-nx,y2:ry-ny,stroke:'#8B4513','stroke-width':'3',opacity:'0.95','stroke-linecap':'round' }));
-      svg.appendChild(svgEl('line', { x1:rx+nx*0.3,y1:ry+ny*0.3,x2:rx-nx*0.3,y2:ry-ny*0.3,stroke:'#C47A3A','stroke-width':'1.2',opacity:'0.5','stroke-linecap':'round' }));
-    }
-    svg.appendChild(svgEl('circle', { cx:a.x,cy:a.y,r:'6',fill:'#43A047',opacity:'0.95' }));
-    svg.appendChild(svgEl('circle', { cx:a.x,cy:a.y,r:'3.5',fill:'#fff',opacity:'0.5' }));
-    svg.appendChild(svgEl('circle', { cx:b.x,cy:b.y,r:'6',fill:'#1B5E20',opacity:'0.95' }));
-    svg.appendChild(svgEl('circle', { cx:b.x,cy:b.y,r:'3.5',fill:'#fff',opacity:'0.4' }));
-    const ah = 8, udx = dx/len, udy = dy/len;
-    const ap = 'M '+(b.x-udx*ah-nx*0.7)+' '+(b.y-udy*ah-ny*0.7)+' L '+b.x+' '+b.y+' L '+(b.x-udx*ah+nx*0.7)+' '+(b.y-udy*ah+ny*0.7);
-    svg.appendChild(svgEl('path', { d:ap,fill:'none',stroke:'#1B5E20','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round',opacity:'0.95' }));
-  });
-
-  // Schlangen
-  const snakeColors = ['#C62828','#E65100','#6A1B9A','#1565C0','#2E7D32'];
-  let snakeIdx = 0;
-  Object.entries(SNAKES).forEach(([from, to]) => {
-    const a = gc(Number(from)), b = gc(Number(to)); if (!a || !b) return;
-    const color = snakeColors[snakeIdx++ % snakeColors.length];
-    const dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx*dx + dy*dy);
-    const waves = Math.max(3, Math.floor(len / 20)), amplitude = Math.min(20, len * 0.09);
-    const nx = -dy / len, ny = dx / len;
-    function buildPath(ox, oy) {
-      let d = 'M '+(a.x+ox)+' '+(a.y+oy);
-      for (let i = 1; i <= waves * 2; i++) {
-        const t = i / (waves * 2), px = a.x + dx*t + ox, py = a.y + dy*t + oy;
-        const side = i % 2 === 0 ? 1 : -1;
-        d += ' Q '+(a.x+dx*(t-0.5/(waves*2))+nx*amplitude*side+ox)+' '+(a.y+dy*(t-0.5/(waves*2))+ny*amplitude*side+oy)+' '+px+' '+py;
-      }
-      return d;
-    }
-    svg.appendChild(svgEl('path', { d:buildPath(2,3),fill:'none',stroke:'#000','stroke-width':'8',opacity:'0.1','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('path', { d:buildPath(0,0),fill:'none',stroke:'#000','stroke-width':'8',opacity:'0.15','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('path', { d:buildPath(0,0),fill:'none',stroke:color,'stroke-width':'6',opacity:'0.92','stroke-linecap':'round' }));
-    svg.appendChild(svgEl('path', { d:buildPath(0,0),fill:'none',stroke:'#fff','stroke-width':'1.5',opacity:'0.25','stroke-linecap':'round','stroke-dasharray':'8 12' }));
-    svg.appendChild(svgEl('circle', { cx:a.x,cy:a.y,r:'8',fill:color,opacity:'0.97' }));
-    svg.appendChild(svgEl('circle', { cx:a.x,cy:a.y,r:'5.5',fill:'#000',opacity:'0.12' }));
-    const enx = nx*2.8, eny = ny*2.8, ebx = dx/len*2, eby = dy/len*2;
-    svg.appendChild(svgEl('circle', { cx:a.x+enx-ebx,cy:a.y+eny-eby,r:'2.2',fill:'#fff',opacity:'1' }));
-    svg.appendChild(svgEl('circle', { cx:a.x-enx-ebx,cy:a.y-eny-eby,r:'2.2',fill:'#fff',opacity:'1' }));
-    svg.appendChild(svgEl('circle', { cx:a.x+enx-ebx,cy:a.y+eny-eby,r:'1.1',fill:'#000',opacity:'0.9' }));
-    svg.appendChild(svgEl('circle', { cx:a.x-enx-ebx,cy:a.y-eny-eby,r:'1.1',fill:'#000',opacity:'0.9' }));
-    const tx = a.x - dx/len*10, ty = a.y - dy/len*10;
-    const tongue = 'M '+a.x+' '+a.y+' L '+tx+' '+ty+' M '+tx+' '+ty+' L '+(tx-nx*4-dx/len*3)+' '+(ty-ny*4-dy/len*3)+' M '+tx+' '+ty+' L '+(tx+nx*4-dx/len*3)+' '+(ty+ny*4-dy/len*3);
-    svg.appendChild(svgEl('path', { d:tongue,fill:'none',stroke:'#FF1744','stroke-width':'1.5','stroke-linecap':'round',opacity:'0.9' }));
-    svg.appendChild(svgEl('circle', { cx:b.x,cy:b.y,r:'3',fill:color,opacity:'0.7' }));
-  });
+  LsThemes.draw(document.getElementById('svg-overlay'), document.getElementById('board-grid'), board, 'field-', boardTheme);
 }
 
 // ── Dice Rolling ──────────────────────────────────────────────
@@ -1009,6 +931,7 @@ function goToSetup() {
 // ── Init ──────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
   buildAnimalPicker();
+  LsThemes.renderPicker(document.getElementById('theme-picker'), boardTheme, tid => { boardTheme = tid; });
   await loadFragen();
   if (fragenBank) buildCategoryUI();
 });
