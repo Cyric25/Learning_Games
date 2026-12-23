@@ -625,23 +625,8 @@ function skipTurn() {
   showWaiting(newState.teams[newState.currentTeamIdx]);
 }
 
-// ── Multi-Correct Hilfsfunktionen ─────────────────────────────────
-function isMcCorrect(q, selectedArr) {
-  const correct = (Array.isArray(q.correctIndices) && q.correctIndices.length > 0)
-    ? [...q.correctIndices].sort((a,b)=>a-b) : [q.correctIndex ?? 0];
-  const sel = [...selectedArr].sort((a,b)=>a-b);
-  return correct.length === sel.length && correct.every((v,i) => v === sel[i]);
-}
-function correctSet(q) {
-  return new Set((Array.isArray(q.correctIndices) && q.correctIndices.length > 0)
-    ? q.correctIndices : [q.correctIndex ?? 0]);
-}
-function isMultiCorrect(q) {
-  return Array.isArray(q.correctIndices) && q.correctIndices.length > 0;
-}
-
 // ── Frage ─────────────────────────────────────────────────────────
-let _mcPending = new Set(); // aktuelle Multi-Correct Auswahl
+let _mcOptions = null; // Antwortauswahl der laufenden MC-Frage (js/mc-options.js)
 
 function matchesMode(q) {
   const mode = remoteState.config?.questionMode || 'mixed';
@@ -673,10 +658,8 @@ function showQuestionModal() {
     questionResult: null, needsTeacherEval: !isMC
   };
   if (isMC) {
-    const correctOpts = isMultiCorrect(q)
-      ? q.correctIndices.map(i => q.options[i])
-      : [q.options[q.correctIndex ?? 0]];
-    Object.assign(newState.activeQuestion, { options: q.options, correctOptions: correctOpts, answer: correctOpts.join(', ') });
+    const correctOpts = [...mcCorrectSet(q)].map(i => q.options[i]);
+    Object.assign(newState.activeQuestion, { options: q.options, multi: mcIsMulti(q), correctOptions: correctOpts, answer: correctOpts.join(', ') });
   } else {
     newState.activeQuestion.answer = q.answer || q.hint || '';
   }
@@ -738,44 +721,12 @@ function renderQuestion(q) {
 
   const isMC = q.type === 'multiple_choice' && q.options?.length > 0;
   _waitingForTeacher = !isMC;
+  _mcOptions = null;
 
   if (isMC) {
     // MC: Spieler antwortet selbst (Tür und Symbol)
-    optEl.style.display = ''; openSec.style.display = 'none'; optEl.innerHTML = '';
-
-    if (isMultiCorrect(q)) {
-      _mcPending = new Set();
-      q.options.forEach((opt, i) => {
-        const btn = document.createElement('button');
-        btn.className = 'answer-btn';
-        btn.innerHTML = renderRichContent(opt);
-        btn.dataset.idx = i;
-        btn.onclick = () => {
-          if (btn.disabled) return;
-          if (_mcPending.has(i)) { _mcPending.delete(i); btn.classList.remove('mc-selected'); }
-          else { _mcPending.add(i); btn.classList.add('mc-selected'); }
-          const confirmBtn = document.getElementById('q-mc-confirm');
-          if (confirmBtn) confirmBtn.disabled = _mcPending.size === 0;
-        };
-        optEl.appendChild(btn);
-      });
-      const hint = document.createElement('div');
-      hint.className = 'mc-multi-hint';
-      hint.textContent = 'Mehrere Antworten möglich – alle auswählen und bestätigen.';
-      optEl.appendChild(hint);
-      const confirmBtn = document.createElement('button');
-      confirmBtn.id = 'q-mc-confirm';
-      confirmBtn.className = 'answer-btn mc-confirm-btn';
-      confirmBtn.textContent = '✓ Bestätigen';
-      confirmBtn.disabled = true;
-      confirmBtn.onclick = () => resolveMultiChoice();
-      optEl.appendChild(confirmBtn);
-    } else {
-      q.options.forEach((opt, i) => {
-        const btn = document.createElement('button'); btn.className = 'answer-btn'; btn.innerHTML = renderRichContent(opt);
-        btn.onclick = () => resolveChoice(i); optEl.appendChild(btn);
-      });
-    }
+    optEl.style.display = ''; openSec.style.display = 'none';
+    _mcOptions = labMcOptions(optEl, q, correct => { clearTimer(); resolveQuestionResult(correct); });
   } else {
     // Offen: Lehrkraft bewertet — Timer ist Bedenkzeit, danach wartet Schüler
     optEl.style.display = 'none'; openSec.style.display = '';
@@ -795,37 +746,6 @@ function renderQuestion(q) {
   return isMC;
 }
 
-function resolveChoice(idx) {
-  clearTimer();
-  const q = questionContext.question;
-  const correct = idx === (q.correctIndex ?? 0);
-  const cs = correctSet(q);
-  document.querySelectorAll('#q-options .answer-btn').forEach((btn, i) => {
-    btn.disabled = true;
-    if (cs.has(i)) btn.classList.add('correct');
-    else if (i === idx && !correct) btn.classList.add('wrong');
-  });
-  resolveQuestionResult(correct);
-}
-
-function resolveMultiChoice() {
-  clearTimer();
-  const q = questionContext.question;
-  const selected = [..._mcPending];
-  const correct = isMcCorrect(q, selected);
-  const cs = correctSet(q);
-  document.querySelectorAll('#q-options .answer-btn').forEach((btn, i) => {
-    btn.disabled = true;
-    if (btn.id === 'q-mc-confirm') { btn.style.display = 'none'; return; }
-    btn.classList.remove('mc-selected');
-    if (cs.has(i)) btn.classList.add('correct');
-    else if (selected.includes(i)) btn.classList.add('wrong');
-  });
-  const hint = document.querySelector('#q-options .mc-multi-hint');
-  if (hint) hint.style.display = 'none';
-  resolveQuestionResult(correct);
-}
-
 function showOpenAnswer() {
   document.getElementById('q-open-answer').style.display = '';
   document.getElementById('q-show-answer').style.display = 'none';
@@ -840,7 +760,7 @@ function resolveQuestionResult(correct) {
   const resultEl = document.getElementById('q-result');
   const myTeam = remoteState.teams[myTeamId];
 
-  document.querySelectorAll('.answer-btn').forEach(b => b.disabled = true);
+  if (_mcOptions) _mcOptions.finish();   // Zeitablauf/F5: Auswahl sperren, Lösung zeigen
   document.getElementById('q-open-actions').style.display = 'none';
   const waitEl = document.getElementById('q-teacher-wait');
   if (waitEl) waitEl.style.display = 'none';
@@ -1035,8 +955,8 @@ function showSpectatorQuestion(aq, activeTeam) {
     <div class="spec-q-screen">
       <div class="spec-q-team">${activeTeam?.emoji || ''} ${_escHtml(activeTeam?.name || '')}</div>
       <div class="spec-q-context">${contextIcon} ${contextLabel}</div>
-      <div class="spec-q-text">${_escHtml(aq.question)}</div>
-      <div class="spec-q-wait">${aq.needsTeacherEval ? '⏳ Lehrkraft bewertet…' : '⏳ Team beantwortet…'}</div>
+      <div class="spec-q-text">${renderRichContent(aq.question)}</div>
+      <div class="spec-q-wait">${aq.needsTeacherEval ? '⏳ Lehrkraft bewertet…' : aq.multi ? '☑ Mehrere Antworten sind richtig · ⏳ Team beantwortet…' : '⏳ Team beantwortet…'}</div>
     </div>`;
 }
 
@@ -1046,7 +966,7 @@ function showSpectatorResult(aq, activeTeam) {
   area.innerHTML = `
     <div class="spec-q-screen">
       <div class="spec-q-team">${activeTeam?.emoji || ''} ${_escHtml(activeTeam?.name || '')}</div>
-      <div class="spec-q-text">${_escHtml(aq.question)}</div>
+      <div class="spec-q-text">${renderRichContent(aq.question)}</div>
       <div class="spec-q-result ${correct ? 'spec-correct' : 'spec-wrong'}">
         ${correct ? '✓ Richtig!' : '✗ Falsch!'}
       </div>

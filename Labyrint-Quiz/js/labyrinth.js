@@ -112,18 +112,6 @@ function convertRQtoLabyrinth(rqData) {
   return fragen;
 }
 
-// ── Multi-Correct Hilfsfunktionen ─────────────────────────────────
-function isMcCorrect(q, selectedArr) {
-  const correct = (Array.isArray(q.correctIndices) && q.correctIndices.length > 0)
-    ? [...q.correctIndices].sort((a,b)=>a-b) : [q.correctIndex ?? 0];
-  const sel = [...selectedArr].sort((a,b)=>a-b);
-  return correct.length === sel.length && correct.every((v,i) => v === sel[i]);
-}
-function correctSet(q) {
-  return new Set((Array.isArray(q.correctIndices) && q.correctIndices.length > 0)
-    ? q.correctIndices : [q.correctIndex ?? 0]);
-}
-
 // ── copyCode ──────────────────────────────────────────────────────
 function copyCode(el) {
   if (!el) return;
@@ -850,15 +838,16 @@ function updateTeacherQuestionPanel(aq, state) {
   } else if (aq.options?.length) {
     // MC: Optionen anzeigen, korrekte hervorheben
     const correctSet = new Set(aq.correctOptions || []);
-    contentHtml = '<div style="display:flex;flex-direction:column;gap:0.2rem;margin-top:0.3rem;">' +
+    contentHtml = (aq.multi ? '<div style="font-size:0.78rem;font-style:italic;margin-top:0.3rem;">☑ Mehrere Antworten sind richtig</div>' : '') +
+      '<div style="display:flex;flex-direction:column;gap:0.2rem;margin-top:0.3rem;">' +
       aq.options.map(opt => {
         const ok = correctSet.has(opt);
         return '<div style="padding:0.2rem 0.5rem;border-radius:4px;font-size:0.82rem;' +
           (ok ? 'background:rgba(22,163,74,0.15);color:var(--success);font-weight:700;border:1px solid rgba(22,163,74,0.3)'
-              : 'color:var(--text-secondary)') + '">' + escapeHtml(opt) + '</div>';
+              : 'color:var(--text-secondary)') + '">' + renderRichContent(opt) + '</div>';
       }).join('') + '</div>';
   } else if (aq.answer) {
-    contentHtml = '<div class="tqp-a">💡 ' + escapeHtml(aq.answer) + '</div>';
+    contentHtml = '<div class="tqp-a">💡 ' + renderRichContent(aq.answer) + '</div>';
   }
 
   panel.innerHTML =
@@ -866,7 +855,7 @@ function updateTeacherQuestionPanel(aq, state) {
       '<span class="tqp-team-badge" style="background:' + (team?.color || '#888') + '">' + (team?.emoji || '') + ' ' + escapeHtml(team?.name || '') + '</span>' +
       '<span class="tqp-ctx">' + contextIcon + '</span>' +
     '</div>' +
-    '<div class="tqp-q">' + escapeHtml(aq.question) + '</div>' +
+    '<div class="tqp-q">' + renderRichContent(aq.question) + '</div>' +
     contentHtml;
   panel.style.display = '';
 }

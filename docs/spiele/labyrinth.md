@@ -129,6 +129,10 @@ siehe `CLAUDE.md → ## Exklusiver Team-Beitritt`).
 `chooseDirection` · `showQuestionModal` · `resolveQuestionResult` · `postState` ·
 `handleKicked`.
 `maze.js`: `MazeGenerator.generate` / `addExtraConnections`.
+`mc-options.js`: `labMcOptions(container, q, onDone)` → `{ finish() }`, gemeinsame
+MC-Antwortauswahl für `play.html` und `solo.html`. Bei mehreren richtigen Antworten
+(`mcIsMulti`) an-/abwählen + „Auswahl bestätigen“, richtig nur bei exakt vollständiger
+Auswahl; `activeQuestion.multi` steuert den Hinweis auf Tafel, Zuschauer- und Lehrkraft-Ansicht.
 `maze-look.js`: `drawMazeScene` (Boden, Schatten, Mauern) / `drawMazeDoor` /
 `mazeLookReady`; auch vom Designer genutzt. Texturen `Labyrint-Quiz/img/boden.webp`,
 `mauer.webp`, `tuer.webp` (kachelbar, aus dem Canva-Design „Labyrinth-Texturen“).

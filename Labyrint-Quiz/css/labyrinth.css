@@ -1123,3 +1123,17 @@ body.dark .param-input-num { background: rgba(255,255,255,0.05); }
   font-size: 0.8rem; color: var(--success);
   background: rgba(22,163,74,0.08); border-radius: 6px; padding: 0.3rem 0.5rem;
 }
+
+/* Mehrere richtige Antworten (js/mc-options.js) — #q-options überstimmt die Inline-Stile der Seiten */
+#q-options .mc-multi-hint { grid-column: 1 / -1; font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); }
+#q-options.mc-multi .answer-btn:not(.mc-confirm-btn)::before { content: '☐ '; font-weight: 700; }
+#q-options.mc-multi .answer-btn.mc-selected::before { content: '☑ '; }
+#q-options.mc-multi .answer-btn.correct::before { content: '✓ '; }
+#q-options.mc-multi .answer-btn.wrong::before { content: '✗ '; }
+#q-options .answer-btn.mc-selected { background: rgba(124,58,237,0.18); border-color: #7c3aed; font-weight: 700; }
+#q-options .mc-confirm-btn { grid-column: 1 / -1; text-align: center; background: var(--accent); color: #fff; font-weight: 700; border-color: var(--accent); }
+#q-options .mc-confirm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Touchgeräte: hängender Hover darf eine abgewählte Antwort nicht markiert aussehen lassen */
+@media (hover: none) {
+  #q-options .answer-btn:hover:not(:disabled):not(.mc-selected):not(.mc-confirm-btn) { border-color: var(--border-card); background: var(--bg-primary); }
+}

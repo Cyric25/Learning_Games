@@ -6,7 +6,7 @@
   <title>Labyrinth-Quiz – Tafelansicht</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
   <link rel="stylesheet" href="../css/skalierung.css?v=1">
-  <link rel="stylesheet" href="css/labyrinth.css?v=3">
+  <link rel="stylesheet" href="css/labyrinth.css?v=4">
   <style>
     html, body { height: 100%; margin: 0; padding: 0; }
     body { overflow: hidden; }
@@ -373,7 +373,8 @@
     _bqLastId = aq.id;
 
     const optionsHtml = aq.options?.length
-      ? '<div style="display:flex;flex-direction:column;gap:0.35rem;margin-top:0.4rem;">' +
+      ? (aq.multi ? '<div style="font-style:italic;color:var(--text-secondary);margin-top:0.4rem;">☑ Mehrere Antworten sind richtig</div>' : '') +
+        '<div style="display:flex;flex-direction:column;gap:0.35rem;margin-top:0.4rem;">' +
           aq.options.map(opt =>
             '<div style="padding:0.3rem 0.7rem;border-radius:6px;font-size:clamp(0.82rem,1.5vw,0.95rem);' +
             'background:var(--bg-primary);color:var(--text-primary);border:1px solid var(--border-card);">' +

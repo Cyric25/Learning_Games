@@ -6,7 +6,7 @@
   <title>Labyrinth-Quiz – Solo</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>">
   <link rel="stylesheet" href="../css/skalierung.css?v=1">
-  <link rel="stylesheet" href="css/labyrinth.css?v=3">
+  <link rel="stylesheet" href="css/labyrinth.css?v=4">
   <style>
     body { min-height: 100vh; display: flex; flex-direction: column; }
 
@@ -359,6 +359,7 @@
     </div>
   </div>
 
+  <script src="js/mc-options.js?v=1"></script>
   <script src="js/maze.js?v=2"></script>
   <script src="js/maze-look.js?v=1"></script>
   <script src="js/renderer.js?v=2"></script>
@@ -923,6 +924,7 @@
   }
 
   // ── Question Modal ────────────────────────────────────────────────
+  let mcOptions=null;   // Antwortauswahl der laufenden MC-Frage (js/mc-options.js)
   function showQuestionModal() {
     const cats=[...activeCategories];
     const used=soloState.usedQuestionIds;
@@ -944,17 +946,13 @@
     document.getElementById('q-result').className='modal-result';
     document.getElementById('q-continue').className='modal-continue';
 
+    mcOptions=null;
     const optEl=document.getElementById('q-options');
     const openSec=document.getElementById('q-open-section');
 
     if (q.type==='multiple_choice'&&q.options?.length) {
-      optEl.style.display=''; openSec.style.display='none'; optEl.innerHTML='';
-      q.options.forEach((opt,i)=>{
-        const btn=document.createElement('button');
-        btn.className='answer-btn'; btn.innerHTML=renderRichContent(opt);
-        btn.onclick=()=>resolveChoice(i);
-        optEl.appendChild(btn);
-      });
+      optEl.style.display=''; openSec.style.display='none';
+      mcOptions=labMcOptions(optEl,q,correct=>{ clearTimer(); resolveQuestionResult(correct); });
       startTimer(soloCfg.timerSeconds);
     } else {
       optEl.style.display='none'; openSec.style.display='';
@@ -969,19 +967,6 @@
     document.getElementById('question-modal').classList.add('active');
   }
 
-  function resolveChoice(idx) {
-    clearTimer();
-    const q=questionCtx.question;
-    const cs=new Set((Array.isArray(q.correctIndices)&&q.correctIndices.length>0)?q.correctIndices:[q.correctIndex??0]);
-    const correct=cs.has(idx);
-    document.querySelectorAll('#q-options .answer-btn').forEach((btn,i)=>{
-      btn.disabled=true; btn.onclick=null;
-      if (cs.has(i)) btn.classList.add('correct');
-      else if (i===idx&&!correct) btn.classList.add('wrong');
-    });
-    resolveQuestionResult(correct);
-  }
-
   function showOpenAnswer() {
     document.getElementById('q-open-answer').className='open-answer-text visible';
     document.getElementById('q-show-answer').style.display='none';
@@ -991,6 +976,7 @@
   function resolveOpen(correct) { clearTimer(); resolveQuestionResult(correct); }
 
   function resolveQuestionResult(correct) {
+    if (mcOptions) mcOptions.finish();   // Zeitablauf: Auswahl sperren, Lösung zeigen
     document.getElementById('q-open-actions').className='open-actions';
     const resultEl=document.getElementById('q-result');
     if (correct) {
