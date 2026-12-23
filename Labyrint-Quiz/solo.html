@@ -359,7 +359,7 @@
     </div>
   </div>
 
-  <script src="js/maze.js"></script>
+  <script src="js/maze.js?v=2"></script>
   <script src="js/renderer.js"></script>
   <script>
   'use strict';
@@ -371,11 +371,6 @@
     s: { dx: 0, dy:  1, wall: 4, opp: 1 },
     w: { dx:-1, dy:  0, wall: 8, opp: 2 }
   };
-  const DOOR_OTHER_DIR = {
-    NE: { N:'E', E:'N' }, NW: { W:'N', N:'W' },
-    SE: { E:'S', S:'E' }, SW: { S:'W', W:'S' }
-  };
-  const WALL_BIT = { N:1, E:2, S:4, W:8 };
   const DICE_CHARS = ['⚀','⚁','⚂','⚃','⚄','⚅'];
   const TEAM_COLORS = ['#1a3a8f','#8f1a1a','#1a6b1a','#6b1a6b','#8f5a1a','#1a6b6b'];
   const TEAM_SYMBOL_ICONS = ['👑','⚔️','💎','🔮','🗝️','📜'];
@@ -798,36 +793,11 @@
   }
 
   // ── Movement ──────────────────────────────────────────────────────
-  function checkDoorOnPassage(doors, x, y, dir, grid) {
-    const d = DMAP[dir];
-    const nx = x+d.dx, ny = y+d.dy;
-    const DIR_UP = dir.toUpperCase();
-    const OPP = {n:'S',s:'N',e:'W',w:'E'}[dir];
-    let matchedDoor=null, isNeighborMatch=false;
-    for (const dr of (doors||[])) {
-      const isFlipped = (dr.angle||0)!==0;
-      const curDir = isFlipped ? (DOOR_OTHER_DIR[dr.corner]?.[dr.blockedDir]||dr.blockedDir) : dr.blockedDir;
-      if (dr.cellX===x&&dr.cellY===y&&curDir===DIR_UP) { matchedDoor=dr; isNeighborMatch=false; break; }
-      if (dr.cellX===nx&&dr.cellY===ny&&curDir===OPP)  { matchedDoor=dr; isNeighborMatch=true;  break; }
-    }
-    if (!matchedDoor) return null;
-    if (!isNeighborMatch) return { door:matchedDoor, canOpen:false };
-    if (grid) {
-      const isFlipped=(matchedDoor.angle||0)!==0;
-      const targetDir=isFlipped ? matchedDoor.blockedDir : (DOOR_OTHER_DIR[matchedDoor.corner]?.[matchedDoor.blockedDir]);
-      if (targetDir&&(grid[matchedDoor.cellY]?.[matchedDoor.cellX]?.walls&WALL_BIT[targetDir]))
-        return { door:matchedDoor, canOpen:false };
-    }
-    return { door:matchedDoor, canOpen:true };
-  }
-
   function computeValidDirs() {
     if (!soloState||!localGrid) return {};
     const {x,y}=soloState.team, valid={};
     for (const [key,d] of Object.entries(DMAP)) {
       if (localGrid[y][x].walls&d.wall) continue;
-      const dc=checkDoorOnPassage(soloState.doors,x,y,key,localGrid);
-      if (dc&&!dc.canOpen) continue;
       valid[key]=true;
     }
     return valid;
@@ -842,11 +812,8 @@
       if (localGrid[cy][cx].walls&d.wall) break;
       const nx=cx+d.dx, ny=cy+d.dy;
       if (nx<0||nx>=W||ny<0||ny>=H) break;
-      const doorCheck=checkDoorOnPassage(soloState.doors,cx,cy,dir,localGrid);
-      if (doorCheck) {
-        if (!doorCheck.canOpen) break;
-        return {stop:'door',teamX:cx,teamY:cy,doorX:nx,doorY:ny,door:doorCheck.door};
-      }
+      const door=getDoorOnPassage(soloState.doors,cx,cy,dir);
+      if (door) return {stop:'door',teamX:cx,teamY:cy,doorX:nx,doorY:ny,door};
       const cell=localGrid[ny][nx];
       if (cell.type==='symbol'&&cell.symTeamId===0) {
         const sym=soloState.symbols.find(s=>s.x===nx&&s.y===ny&&!s.found);

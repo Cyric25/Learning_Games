@@ -91,6 +91,11 @@ Gerät aus dem Seed neu erzeugt (`buildLocalGrid`). Das hält die Spielstände k
 | Ziel + alle Symbole | +50 Bonus |
 | Falsche Antwort | 0 |
 
+**Türen** sind von beiden Seiten passierbar (`getDoorOnPassage` in `maze.js`, genutzt
+von `play.js` und `solo.html`): Frage richtig → Team steht dahinter, die Tür bleibt an
+ihrem Platz und muss beim nächsten Durchgang neu geöffnet werden. Früher ging das nur
+von einer Seite; seit Türen nicht mehr umschwenken, sperrte das Teams dauerhaft aus.
+
 Exklusiver Team-Beitritt über `takenTeams` (jetzt `gsCreateTeamSeat` im Kern,
 siehe `CLAUDE.md → ## Exklusiver Team-Beitritt`).
 

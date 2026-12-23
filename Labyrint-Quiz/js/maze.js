@@ -236,3 +236,28 @@ class MazeGenerator {
     return startPositions.every(p => visited.has(`${p.x},${p.y}`));
   }
 }
+
+// ── Türen ─────────────────────────────────────────────────────────
+// Ecke + blockedDir → Seite, die eine umgeschwenkte Tür (angle ≠ 0, alte Spielstände) versperrt
+const DOOR_OTHER_DIR = {
+  NE: { N: 'E', E: 'N' },
+  NW: { W: 'N', N: 'W' },
+  SE: { E: 'S', S: 'E' },
+  SW: { S: 'W', W: 'S' },
+};
+
+// Tür auf dem Durchgang von Feld (x,y) in Richtung dir ('n'|'e'|'s'|'w') oder null.
+// Türen sind von BEIDEN Seiten passierbar (Frage richtig → durch): sie bleiben nach dem
+// Öffnen an ihrem Platz, eine nur einseitig bedienbare Tür würde Teams dauerhaft aussperren.
+function getDoorOnPassage(doors, x, y, dir) {
+  const here = dir.toUpperCase(), d = DIR[here];
+  const nx = x + d.dx, ny = y + d.dy;
+  const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[here];
+  return (doors || []).find(dr => {
+    const side = (dr.angle || 0) !== 0
+      ? (DOOR_OTHER_DIR[dr.corner]?.[dr.blockedDir] || dr.blockedDir)
+      : dr.blockedDir;
+    return (dr.cellX === x && dr.cellY === y && side === here)
+        || (dr.cellX === nx && dr.cellY === ny && side === opp);
+  }) || null;
+}
