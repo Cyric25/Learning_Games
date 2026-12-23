@@ -511,7 +511,7 @@ function showDirectionLocal(state) {
     <div class="move-screen">
       <div class="steps-indicator">
         <span class="dice-val">${diceStr}</span>
-        <span class="steps-left">${movesLeft} Zug${movesLeft !== 1 ? 'züge' : ''}</span>
+        <span class="steps-left">${movesLeft} ${movesLeft !== 1 ? 'Züge' : 'Zug'}</span>
       </div>
       <div class="dir-grid">
         <div class="dir-row">${mkBtn('n','▲')}</div>
@@ -578,7 +578,7 @@ function chooseDirection(dir) {
   newState.teams[myTeamId].y = res.teamY;
 
   if (res.stop === 'door') {
-    newState.stepsRemaining = 0;
+    newState.stepsRemaining--;   // Tür/Symbol kostet einen Zug, der Rest bleibt erhalten
     newState.phase = 'question';
     postState(newState);
     renderCanvas(newState);
@@ -588,7 +588,7 @@ function chooseDirection(dir) {
   }
 
   if (res.stop === 'symbol') {
-    newState.stepsRemaining = 0;
+    newState.stepsRemaining--;   // Tür/Symbol kostet einen Zug, der Rest bleibt erhalten
     newState.phase = 'question';
     postState(newState);
     renderCanvas(newState);
@@ -879,12 +879,15 @@ function continueAfterQuestion() {
   newState.usedQuestionIds = [...used];
 
   let isDoorPass = false;
+  let symBehindDoor = null;   // eigenes Symbol direkt hinter der Tür → gleich die Symbolfrage stellen
 
   if (ctx.type === 'door' && wasCorrect) {
     // Tür bleibt bei angle=0 — schließt sich optisch hinter dem Team
     newState.teams[myTeamId].x = ctx.target.x;
     newState.teams[myTeamId].y = ctx.target.y;
     isDoorPass = true;
+    symBehindDoor = (newState.symbols || []).find(s => !s.found && s.x === ctx.target.x && s.y === ctx.target.y
+      && (newState.config?.allSymbols || s.teamId === myTeamId)) || null;
   } else if (ctx.type === 'symbol' && wasCorrect) {
     const sym = newState.symbols.find(s => s.x === ctx.target.x && s.y === ctx.target.y && !s.found);
     if (sym) { sym.found = true; sym.foundBy = myTeamId; }
@@ -902,25 +905,35 @@ function continueAfterQuestion() {
     }
   }
 
-  newState.phase = 'rolling';
-  newState.diceValue = 0;
-  newState.stepsRemaining = 0;
-  newState.currentTeamIdx = (newState.currentTeamIdx + 1) % newState.teams.length;
+  if (symBehindDoor) {
+    newState.phase = 'question';
+  } else if (wasCorrect && newState.stepsRemaining > 0) {
+    newState.phase = 'direction';   // richtig beantwortet: mit den übrigen Zügen weitergehen
+  } else {
+    newState.phase = 'rolling';
+    newState.diceValue = 0;
+    newState.stepsRemaining = 0;
+    newState.currentTeamIdx = (newState.currentTeamIdx + 1) % newState.teams.length;
+  }
 
   applyStateToGrid(localGrid, newState.symbols || []);
   postState(newState);
 
   function doAdvance() {
-    renderCanvas(newState);
-    if (newState.currentTeamIdx !== myTeamId) {
-      showWaiting(newState.teams[newState.currentTeamIdx]);
-    } else {
-      applyState(newState);
+    // remoteState statt newState: während der Animation kann ein neuerer Stand gekommen sein
+    if (myTeamId === null || !remoteState) return;
+    renderCanvas(remoteState);
+    if (symBehindDoor && remoteState.phase === 'question' && remoteState.currentTeamIdx === myTeamId) {
+      questionContext = { type: 'symbol', target: { x: symBehindDoor.x, y: symBehindDoor.y }, sym: symBehindDoor };
+      showQuestionModal();
+      return;
     }
+    applyState(remoteState);
   }
 
   // Tür-Animation: verschwinden → Team bewegt sich durch → auftauchen
   if (isDoorPass && renderer && ctx.door) {
+    document.getElementById('play-area').innerHTML = '';   // alte Richtungsknöpfe weg
     const animTeams = (remoteState.teams || []).map(t => ({...t}));
     const animDoor  = (remoteState.doors  || []).find(d => d.id === ctx.door.id);
     const animRS = {

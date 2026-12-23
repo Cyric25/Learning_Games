@@ -91,6 +91,11 @@ Gerät aus dem Seed neu erzeugt (`buildLocalGrid`). Das hält die Spielstände k
 | Ziel + alle Symbole | +50 Bonus |
 | Falsche Antwort | 0 |
 
+**Weitergehen nach einer Frage:** Eine Tür- oder Symbolfrage kostet einen Zug. Bei
+richtiger Antwort geht das Team mit den übrigen Zügen weiter (`phase = 'direction'`),
+bei falscher Antwort oder ohne Restzüge ist das nächste Team dran (Solo: neu würfeln).
+Liegt direkt hinter der Tür ein eigenes Symbol, folgt sofort die Symbolfrage.
+
 **Türen** sind von beiden Seiten passierbar (`getDoorOnPassage` in `maze.js`, genutzt
 von `play.js` und `solo.html`): Frage richtig → Team steht dahinter, die Tür bleibt an
 ihrem Platz und muss beim nächsten Durchgang neu geöffnet werden. Früher ging das nur

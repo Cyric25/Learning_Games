@@ -952,7 +952,7 @@ function renderBoard() {
   // Phase display
   const phaseEl = document.getElementById('phase-display');
   if (phaseEl) {
-    const phaseMap = { rolling:'🎲 Würfeln', direction:`🧭 ${gameState.stepsRemaining} Zug${gameState.stepsRemaining !== 1 ? 'züge' : ''}`, question:'❓ Frage', finished:'🏆 Fertig' };
+    const phaseMap = { rolling:'🎲 Würfeln', direction:`🧭 ${gameState.stepsRemaining} ${gameState.stepsRemaining !== 1 ? 'Züge' : 'Zug'}`, question:'❓ Frage', finished:'🏆 Fertig' };
     phaseEl.textContent = phaseMap[gameState.phase] || gameState.phase;
   }
 
